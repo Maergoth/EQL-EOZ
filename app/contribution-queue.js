@@ -16,6 +16,10 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
     let evictedDiscoveries=0;
     const encode=value=>new TextEncoder().encode(value).length;
     const serialized=(overrides={})=>JSON.stringify({schemaVersion:1,sequence,cursor,candidates,archive,automaticSourceReceipts,automaticSourceDecisions,registry:[...registry.values()].slice(-2000),ignored:[...ignored].slice(-2000),seenLogIds:[...seenLogIds].slice(-2000),...overrides});
+    function prepareSave(overrides){
+        const text=serialized(overrides);
+        return {text,bytes:encode(text)};
+    }
     function warnSave(reason,message){if(saveWarning!==reason){saveWarning=reason;onWarning(message);}}
     function storageStatus({includeBytes=true}={}){
         const recheckBytes=automaticPause&&automaticPause.reason!=='drafts'&&workRevision!==automaticPause.revision;
@@ -50,6 +54,16 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
     function resolver(){const current=pack(),version=current.meta?.manifestVersion||current.meta?.version||'',entities=current.wikiEntities,complete=`${current.meta?.wikiEntitiesComplete===true}:${current.meta?.sample===true}`;if(catalogCache?.pack!==current||catalogCache.entities!==entities||catalogCache.version!==version||catalogCache.complete!==complete||catalogCache.items!==current.items||catalogCache.npcs!==current.npcs||catalogCache.zones!==current.zones)catalogCache={pack:current,entities,version,complete,items:current.items,npcs:current.npcs,zones:current.zones,resolver:createWikiResolver(current)};return catalogCache.resolver;}
     const canonicalKey=(kind,name,zone='')=>{const resolved=resolver().resolve(kind,name);return candidateKey(kind,resolved.canonicalTitle||name,zone);};
     const spawnEligible=candidate=>candidate?.kind==='npc'&&[candidate.name,candidate.title||candidate.name].every(name=>classifyNpcEvidence(name,resolver().resolve('npc',name)).eligible);
+    function unfamiliarArchive(candidate){
+        // The old loader did not inspect optional fields on archived drafts.
+        // Preserve unexpected shapes without restoring or retiring the record.
+        if(candidate.title!=null&&typeof candidate.title!=='string')return true;
+        if(candidate.fields!=null&&(typeof candidate.fields!=='object'||Array.isArray(candidate.fields)))return true;
+        return ['sources','relations','evidence'].some(field=>{
+            const entries=candidate[field];
+            return entries!=null&&(!Array.isArray(entries)||entries.some(entry=>!entry||typeof entry!=='object'||Array.isArray(entry)));
+        });
+    }
     const protectedDraft=candidate=>Boolean(
         candidate.planId||candidate.baseRecovery||candidate.baseVerification||candidate.attachment||candidate.manual===true||
         candidate.userEvidence||Array.isArray(candidate.evidence)&&candidate.evidence.some(entry=>['ocr','manual','screen-read'].includes(entry?.kind))||
@@ -145,16 +159,16 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
         for(const id of (Array.isArray(saved.seenLogIds)?saved.seenLogIds:[]).slice(-2000))if(typeof id==='string'&&id.length<=240)seenLogIds.add(id);
         for(const entry of (Array.isArray(saved.registry)?saved.registry:[]).slice(-2000))if(entry&&typeof entry.key==='string'&&entry.key.length<800&&['queued','submitted','partial','ignored','notified'].includes(entry.state))registry.set(entry.key,entry);
     }}catch{readBlocked=true;onWarning('The saved contribution queue could not be read and was preserved. Recover it before saving new drafts.');}
-    function save(overrides={},automatic=false){
+    function save(automatic=false,prepared){
         if(readBlocked)return false;
         try{
-            const value=serialized(overrides);
-            if(encode(value)>CONTRIBUTION_QUEUE_BYTES){if(!automatic)unsavedChanges=true;warnSave('size','Recent contribution changes exceed the 10 MB local save limit and have not been saved. Keep Eye of Zomm open. Process the queue or remove an unwanted screenshot in Contribute, then retry.');return false;}
+            const {text,bytes}=prepared??prepareSave();
+            if(bytes>CONTRIBUTION_QUEUE_BYTES){if(!automatic)unsavedChanges=true;warnSave('size','Recent contribution changes exceed the 10 MB local save limit and have not been saved. Keep Eye of Zomm open. Process the queue or remove an unwanted screenshot in Contribute, then retry.');return false;}
             // Passing null explicitly selects the existing in-memory mode.
             // The desktop adapter must confirm that it accepted the save.
             if(storage!==null){
                 if(typeof storage?.setItem!=='function')throw Error('Storage unavailable');
-                storage.setItem(KEY,value);
+                storage.setItem(KEY,text);
             }
             saveWarning='';unsavedChanges=false;return true;
         }catch(error){
@@ -232,7 +246,8 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
         const nextCandidates=previous?candidates.map(value=>value===previous?candidate:value):[...candidates,candidate];
         const nextRegistry=new Map(registry);rememberState(kind,candidate.name,candidate.status==='submitted'?'submitted':candidate.status==='partial'?'partial':'queued','missing-page','',nextRegistry);
         const proposal={candidates:nextCandidates,sequence:previous?sequence:sequence+1,registry:[...nextRegistry.values()]};
-        const bytes=encode(serialized(proposal));
+        let prepared=prepareSave(proposal);
+        const {bytes}=prepared;
         const byteLimit=automatic?CONTRIBUTION_AUTOMATIC_QUEUE_BYTES:CONTRIBUTION_QUEUE_BYTES;
         const draftLimit=automatic?CONTRIBUTION_AUTOMATIC_DRAFTS:CONTRIBUTION_QUEUE_DRAFTS;
         const overCount=!previous&&nextCandidates.length>draftLimit;
@@ -255,9 +270,10 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
                     if(!remaining.has(entity)&&nextRegistry.get(key)?.state==='queued')nextRegistry.delete(key);
                 }
                 proposal.registry=[...nextRegistry.values()];
+                prepared=prepareSave(proposal);
             }
         }
-        const persisted=save(proposal,automatic);if(!persisted&&(automatic||removed?.size))return null;
+        const persisted=save(automatic,prepared);if(!persisted&&(automatic||removed?.size))return null;
         if(previous)Object.assign(previous,candidate);else{candidates.push(candidate);sequence++;}
         if(removed?.size){
             candidates=candidates.filter(value=>!removed.has(value));evictedDiscoveries+=removed.size;automaticPause=null;
@@ -268,7 +284,7 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
         return structuredClone(candidate);
     }
     function consume(observation){
-        const saveObservation=()=>save({},observation?.kind==='game-log');
+        const saveObservation=()=>save(observation?.kind==='game-log');
         cursor=Math.max(cursor,Number(observation?.sequence)||0);
         const kind=observation?.subject?.kind==='monster'?'npc':observation?.subject?.kind;
         if(observation?.owner==='character'||!['item','npc','zone'].includes(kind)){saveObservation();return null;}
@@ -307,7 +323,10 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
             const zoneFields={...(population.length?{knownNPCs:population}:{}),...(loot.length?{knownLoot:loot}:{})};
             if(kind!=='zone'&&(population.length||loot.length)){const proposal=add({kind:'zone',name:zone,zone,instance,fields:zoneFields,evidence:observation,relations});if(proposal)relatedCandidate??=proposal;}
         }
-        saveObservation();return result||relatedCandidate;
+        // An admitted draft save already includes the observation cursor and
+        // replay IDs. Avoid sending the same queue to storage a second time.
+        if(!result&&!relatedCandidate)saveObservation();
+        return result||relatedCandidate;
     }
     function consumeLog(event,context={}){
         if(event?.type==='kill'&&entityIgnored('npc',event.victim)||['loot','item-link'].includes(event?.type)&&entityIgnored('item',itemExaltationBaseIdentity(event.item)))return {candidate:null,prompt:null,locationCaptured:null};
@@ -332,7 +351,9 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
             const pending=armed;
             const afterBoundary=pending&&at>=Math.floor(pending.armedAt/1000)*1000&&(Number.isSafeInteger(pending.cursor)&&Number.isSafeInteger(observation.input.cursor)?observation.input.cursor>pending.cursor:at>=pending.armedAt);
             const candidate=pending&&candidates.find(value=>value.id===pending.candidateId&&value.kind==='npc'&&contributionNameKey(value.zone)===contributionNameKey(zone));
-            if(!candidate||!afterBoundary){save({},true);return {candidate:null,prompt:null,locationCaptured:null};}
+            // Movement can generate many location lines per second. No draft
+            // changed, so carry replay state into the next ordinary save.
+            if(!candidate||!afterBoundary)return {candidate:null,prompt:null,locationCaptured:null};
             armed=null;const location=observation.location,display=[location.y,location.x,location.z].join(', ');
             const evidence={...observation,subject:{kind:'monster',name:candidate.name},evidence:{text:`Player requested the next /loc for ${candidate.name} in ${zone}: ${display}. Spawn location still requires review.`,logLine:observation.evidence.logLine}};
             const updated=add({kind:'npc',name:candidate.name,zone,fields:{location:display},evidence,relations:[{type:'spawn-location',name:candidate.name,zone,evidence:'player-requested-next-loc',location,eventId:observation.id,at:observation.capturedAt}]});
@@ -351,7 +372,7 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
     function armSpawnLocation(candidateId,{persistent=false}={}){const candidate=candidates.find(value=>value.id===candidateId&&value.kind==='npc');if(candidate&&!spawnEligible(candidate))return {ok:false,error:'Pets do not have wiki spawn locations.'};if(!candidate||!lastLog?.zone||contributionNameKey(candidate.zone)!==contributionNameKey(lastLog.zone))return {ok:false,error:'Return to the monster’s zone before recording its spawn location.'};const armedAt=now();armed={candidateId,source:lastLog.source,zone:lastLog.zone,cursor:lastLog.cursor,armedAt,expiresAt:persistent===true?null:armedAt+300000,...(persistent===true?{persistent:true}:{})};return {ok:true,candidateId,name:candidate.name,zone:candidate.zone,expiresAt:armed.expiresAt,...(persistent===true?{persistent:true}:{})};}
     function trimAutomaticHistory(){
         const disposable=new Set(['known-complete','duplicate','generated-pet','owned-pet','passive-monster-observation','chat-caption-covered','chat-trade-caption-covered','automatic-source-receipt','automatic-source-decision']);
-        const history=archive.map((candidate,index)=>({candidate,index,at:Date.parse(candidate.archive?.at)})).filter(({candidate})=>!protectedDraft(candidate)&&disposable.has(candidate.archive?.reason));
+        const history=archive.map((candidate,index)=>({candidate,index,at:typeof candidate.archive?.at==='string'?Date.parse(candidate.archive.at):NaN})).filter(({candidate})=>disposable.has(candidate.archive?.reason)&&!unfamiliarArchive(candidate)&&!protectedDraft(candidate));
         history.sort((a,b)=>(Number.isFinite(b.at)?b.at:0)-(Number.isFinite(a.at)?a.at:0)||b.index-a.index);
         let retained=0,bytes=0;const cutoff=now()-30*86400000,removed=new Set();
         for(const {candidate,at}of history){
@@ -367,8 +388,10 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
         // Quiet decisions are scoped to their dataset. Restore an unresolved
         // suggestion when that scope changes; publication receipts remain valid.
         if(apply)for(const archived of [...archive]){
-            if(archived.archive?.reason!=='automatic-source-decision'||archived.archive.datasetVersion===datasetVersion())continue;
-            const {archive:history,...original}=archived,classification=contributionReasons(original,resolver(),{pack:pack()});
+            if(archived.archive?.reason!=='automatic-source-decision'||archived.archive.datasetVersion===datasetVersion()||unfamiliarArchive(archived)||protectedDraft(archived))continue;
+            const {archive:history,...original}=archived;
+            original.fields??={};original.sources??=[];original.relations??=[];original.evidence??=[];
+            const classification=contributionReasons(original,resolver(),{pack:pack()});
             const restored={...original,membership:classification.resolved.membership,reasons:classification.reasons};
             if(classification.excluded||!classification.reasons.length||automaticSourceDraftComplete(restored,sourceDecisionKeys(),{resolver:resolver()})||candidates.some(candidate=>canonicalKey(candidate.kind,candidate.name,candidate.zone)===canonicalKey(restored.kind,restored.name,restored.zone)))continue;
             if(candidates.length>=CONTRIBUTION_AUTOMATIC_DRAFTS)continue;
@@ -412,7 +435,7 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
             if(retiredHistory)changed=true;
         }
         const retrySave=Boolean(saveWarning)||storage?.status?.(KEY)?.failed===true;
-        const persisted=!apply||!changed&&!retrySave||save({},!unsavedChanges);if(apply&&!persisted){candidates=before.candidates;archive=before.archive;armed=before.armed;}else if(apply&&changed)workRevision++;
+        const persisted=!apply||!changed&&!retrySave||save(!unsavedChanges);if(apply&&!persisted){candidates=before.candidates;archive=before.archive;armed=before.armed;}else if(apply&&changed)workRevision++;
         return {version:1,applied:apply&&persisted,changed:changed&&persisted,rows,active:candidates.length,archived:archive.length,retiredHistory:persisted?retiredHistory:0,blocked:readBlocked,persisted,...(!persisted?{error:'Reconciliation could not be saved; the active queue was retained.'}:{})};
     }
     function ensureReconciled(){const current=resolver();if(autoReconcile&&lastReconciled!==current){lastReconciled=current;return reconcile({apply:true,retireSources:true,trimHistory:true});}return null;}

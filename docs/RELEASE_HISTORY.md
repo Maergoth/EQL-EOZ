@@ -1,5 +1,19 @@
 # Browsable release history
 
+The 1.0.16 image shows the production Settings → Help and support controls,
+including Open app logs, its successful native folder request and expanded
+manual recovery instructions. The production main/preload fixture uses isolated
+synthetic profiles and records the fixed folder request instead of opening a
+file browser. Its native assertions cover unconfigured/missing game logs,
+unexpected archived contribution fields, a blank startup, renderer exceptions
+and rejections, crash recording and privacy. No installed profile, real game
+log, player data or public wiki request is used. Reproduce with
+`node scripts/test-app-logging.mjs --screenshot <private-output.png>`.
+The image is separate from production support reproduction and packaged-release
+acceptance. Its visually reviewed, version-owned PNG has SHA-256
+`2a9ce425ca65f7eedcd66dba5a977e2508276839d3628b7f37a93c6527eba8ae`.
+All previous release entries and image bytes remain unchanged.
+
 The 1.0.15 image shows the actual Contribute component after a new synthetic
 discovery replaces the oldest untouched automatic suggestion in a 900-entry
 queue. The isolated sandboxed Electron check retains the selected authored item

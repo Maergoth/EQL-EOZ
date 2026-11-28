@@ -209,6 +209,7 @@ export const PACKAGED_RUNTIME_SOURCES = Object.freeze([
     'app/zoneviewer/navigation.worker.js',
     'app/workers/recast-route.worker.js',
     'desktop/main.cjs',
+    'desktop/app-log.cjs',
     'desktop/window-placement.cjs',
     'desktop/preload.cjs',
     'desktop/app-updater.cjs',

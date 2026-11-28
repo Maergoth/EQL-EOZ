@@ -377,9 +377,21 @@ sources. It does not inspect game-process memory, inject code, patch game files
 or synthesize gameplay input. See [SAFETY.md](SAFETY.md).
 
 When [reporting an issue](https://github.com/Maergoth/EQL-EOZ/issues), include
-the app version and relevant visible status. Keep private logs/exports, chat
+the app version and relevant visible status. Keep game logs/exports, chat
 screenshots and account information out of public reports. Settings offers a
 sanitized diagnostic export.
+
+In **1.0.16** and later, reproduce the problem and then go to **Settings → Help
+and support → Open app logs**. Share `eye-of-zomm.log` with support. The file
+records EoZ startup and app errors separately from EverQuest game activity. It
+excludes game log contents, chat, account credentials and private paths.
+
+If the app window is blank, **Open app logs** is also available from the EoZ tray
+menu. On Windows, press **Win+R** and enter
+`%APPDATA%\EQLWiki - Eye of Zomm\logs`. The usual Linux folder is
+`~/.config/EQLWiki - Eye of Zomm/logs`. `eye-of-zomm.previous.log` retains the
+previous rotated log. An older build cannot reconstruct errors from before
+app logging was installed.
 
 Use [DEVELOPMENT.md](DEVELOPMENT.md) for setup, architecture, component/style
 contracts and validation; [CONTRIBUTING.md](CONTRIBUTING.md) describes contribution

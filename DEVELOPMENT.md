@@ -219,6 +219,34 @@ log identity remain available to enabled consumers. Add regressions for both
 disabled startup and disable/re-enable after those surfaces have rendered.
 The user-facing control guide is [Feature controls](docs/FEATURE_CONTROLS.md).
 
+### App diagnostics and failure recovery
+
+App diagnostics are separate from the player's game log and the map/session
+snapshot exported by [app/diagnostics.js](app/diagnostics.js). The persistent
+logger in [desktop/app-log.cjs](desktop/app-log.cjs) is created before native
+startup. Main-process startup stages, request failures, renderer load/crash
+events and bounded renderer reports enter local rotating logs under the private
+profile's `logs/` directory. The current and previous files are
+`eye-of-zomm.log` and `eye-of-zomm.previous.log`.
+
+[desktop/preload.cjs](desktop/preload.cjs) exposes a narrow app-log API to the
+exact main frame. Reports use allowlisted event/stage names and sanitized error
+type/code or known application source locations. Never serialize arbitrary
+error messages, request bodies, game/chat lines, credentials, account identities
+or private paths. A log failure must not break startup, normal use or recovery.
+Renderer error/rejection listeners run before the module's asynchronous setup;
+native console/load listeners also cover failures before that module can run.
+`renderer.ready` marks the first usable main render, independently of later
+dataset or log availability. Repeated polling failures must remain bounded.
+
+Settings → Help and support and the native tray offer **Open app logs**. The tray
+and fixed manual folder paths remain useful when a blank renderer cannot open
+Settings. Preserve the separate redacted snapshot export. Test failure capture,
+rotation, privacy, malformed reports and unavailable-storage behavior with
+synthetic fixtures. Run `npm run test:app-logging` to exercise the real app with
+an isolated profile, an absent game log, an old archive and a renderer crash.
+App logs are available starting in 1.0.16.
+
 ### Logs, identity, combat and sessions
 
 [app/parser.js](app/parser.js) turns supported log messages into typed events;

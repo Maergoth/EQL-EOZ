@@ -735,7 +735,7 @@ test('the session window hides only while recoverable panels remain and otherwis
             BrowserWindow:class extends Window { constructor(options) { super(options); windows.push(this); } },
             ipcMain:{ handle() {} }
         } : nativeRequire(name),
-        __dirname:path.dirname(fileURLToPath(mainPath)), process, console, Buffer, URL,
+        __dirname:path.dirname(fileURLToPath(mainPath)), process, console, Buffer, URL, setTimeout, clearTimeout,
         fixtureHost:{ hasVisiblePanels:() => state.visible, hasRecoveryControl:() => state.recovery, markSessionUnavailable() {}, noteSessionRestart:() => { state.restarts += 1; } }
     });
     vm.runInContext(await readFile(mainPath, 'utf8'), context);

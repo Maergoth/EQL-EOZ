@@ -264,7 +264,9 @@ relationship. New automatic drop-source suggestions are bounded at 100 per
 item; historical and deliberate source edits are preserved. Automatic updates
 are checked before replacing draft content, so a rejected discovery cannot
 leave an unsavable draft behind. Manual/OCR edits and explicitly requested
-spawn captures can use the reserved space.
+spawn captures can use the reserved space. An accepted discovery saves its
+draft and replay metadata together. Ordinary movement without an armed spawn
+capture keeps replay state in memory until the next queue save.
 
 The Discovery queue shows a persistent saving, saved, paused or unsaved status.
 Native writes show saved only after the storage service acknowledges them;
@@ -295,7 +297,9 @@ retaining edited, reviewed and partial plans and real patch tasks. Processing
 also moves fully submitted drafts into the local archive, preserving submission
 details. The archive admits up to 1,000 entries. Only untouched obsolete automatic
 suggestions have retention applied: at most the newest 200 within 2,000,000 bytes
-and 30 days. Authored, reviewed, submitted and partial work is retained. A failed
+and 30 days. Older archive records with unfamiliar fields are kept as they
+are and skipped during automatic cleanup and restoration. Authored, reviewed,
+submitted and partial work is retained. A failed
 save rolls back reconciliation. Existing private profiles are not changed by a
 source update; back up and inspect any explicit installed-profile operation
 before claiming the user's list is cleaned. No player list or private backup

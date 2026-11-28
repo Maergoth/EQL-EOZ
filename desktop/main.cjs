@@ -4,11 +4,15 @@ const electron = require('electron');
 const { app, BrowserWindow, clipboard, dialog, ipcMain, shell } = electron;
 const { configureLinuxRuntime } = require('./linux-runtime.cjs');
 configureLinuxRuntime(app, { platform:process.platform, env:process.env });
+const path = require('node:path');
+const { createAppLog } = require('./app-log.cjs');
+const APP_VERSION = app.getVersion();
+const appLog = createAppLog({directory:path.join(app.getPath('userData'),'logs'),version:APP_VERSION,sourceRoot:path.join(__dirname,'..')});
+let startupStage = 'profile';
 const http = require('node:http');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const { atomicWriteJson:writeJsonAtomically } = require('./atomic-write-json.cjs');
-const path = require('node:path');
 const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const { URL } = require('node:url');
@@ -42,7 +46,6 @@ const {
     resolveConfiguredLog
 } = require('./log-selection.cjs');
 
-const APP_VERSION = app.getVersion();
 const HOST = '127.0.0.1';
 const DEFAULT_PORT = 53147;
 const INITIAL_TAIL_BYTES = 512 * 1024;
@@ -98,6 +101,34 @@ let dataPackRefreshTimer = null;
 let dataPackRefreshEnabled = false;
 let dataPackCheckStartedUtc = '';
 let nextDataPackCheckUtc = '';
+let rendererStartupTimer = null;
+let lastLogAvailability;
+
+function recordStartupStage(stage) {
+    startupStage=stage;
+    appLog.record('app.startup.stage',{stage});
+}
+
+function recordLogAvailability(available) {
+    if(lastLogAvailability===available)return;
+    lastLogAvailability=available;
+    appLog.record(available?'log.ready':'log.missing',{stage:'game-log'});
+}
+
+async function openAppLogs() {
+    if(!appLog.filePath)return {ok:false};
+    const error=await shell.openPath(path.dirname(appLog.filePath)).catch(()=>true);
+    return {ok:!error};
+}
+
+function rendererLogSource(value) {
+    if(typeof value!=='string'||value.length>512)return undefined;
+    try {
+        const url=new URL(value);
+        if(url.origin===`http://${HOST}:${port}`)return url.pathname==='/'?'app/index.html':`app${url.pathname}`;
+    } catch {}
+    return undefined;
+}
 
 function getAppUpdater() {
     if (!appUpdater) appUpdater = new AppUpdater({
@@ -152,7 +183,8 @@ function showMainWindow(focus = true) {
         // recovery shortcut. Reload only the app-owned root, never a frame URL.
         // Active timers restore from their saved deadlines; parse history is
         // reconstructed from the available log tail by the new session owner.
-        void windowRef.loadURL(`http://${HOST}:${port}/`).catch(() => {
+        void windowRef.loadURL(`http://${HOST}:${port}/`).catch(error => {
+            appLog.record('window.load-failed',{stage:'renderer',error});
             sessionNeedsReload = true;
             overlayHost?.markSessionUnavailable();
         });
@@ -170,7 +202,7 @@ async function reloadMainWindow(url=`http://${HOST}:${port}/`) {
     try{
         if(rendererDrain && !await rendererDrain.drain()){rendererDrain.resume();dialog.showErrorBox('Eye of Zomm could not save pending observations','The current page has been kept open. Check available disk space, then try again.');return;}
         await windowRef.loadURL(url);
-    }catch{sessionNeedsReload=true;overlayHost?.markSessionUnavailable();}
+    }catch(error){appLog.record('window.load-failed',{stage:'renderer',error});sessionNeedsReload=true;overlayHost?.markSessionUnavailable();}
     finally{reloading=false;}
 }
 
@@ -226,8 +258,12 @@ function updateConfig(values) {
     return operation;
 }
 
-async function resolveLogPath() {
-    return resolveConfiguredLog(await readConfig());
+async function resolveLogPath(config) {
+    const started=Date.now();
+    const warning=setTimeout(()=>appLog.record('log.lookup-slow',{stage:'log-discovery',durationMs:Date.now()-started}),2000);
+    warning.unref?.();
+    try{return await resolveConfiguredLog(config||await readConfig(),fsp,error=>appLog.record('log.info-failed',{stage:'log-discovery',error}));}
+    finally{clearTimeout(warning);}
 }
 
 async function selectEqRoot({ firstRun = false } = {}) {
@@ -236,6 +272,7 @@ async function selectEqRoot({ firstRun = false } = {}) {
     const standardLegendsRoot = process.platform === 'win32' && fs.existsSync('C:\\EverQuest Legends')
         ? 'C:\\EverQuest Legends'
         : '';
+    appLog.record('log.choose',{stage:'game-folder'});
     const result = await dialog.showOpenDialog(windowRef || undefined, {
         title: firstRun ? 'Choose your EverQuest Legends folder' : 'Change EverQuest Legends folder',
         message: 'Choose the folder that contains Logs, Maps, and the EverQuest game files.',
@@ -243,15 +280,21 @@ async function selectEqRoot({ firstRun = false } = {}) {
         defaultPath: knownRoot || standardLegendsRoot || undefined,
         properties: ['openDirectory', 'dontAddToRecent']
     });
-    if (result.canceled || !result.filePaths[0]) return { canceled: true, config };
+    if (result.canceled || !result.filePaths[0]) {
+        appLog.record('log.choose',{stage:'game-folder',reason:'cancelled'});
+        return { canceled: true, config };
+    }
     const eqRootPath = path.resolve(inferEqRootPath(result.filePaths[0]));
     const next = await updateConfig({ eqRootPath, logPath: '', logSelection: 'automatic' });
-    return { canceled: false, config: next, logPath: await resolveConfiguredLog(next) };
+    appLog.record('log.choose',{stage:'game-folder',reason:'selected'});
+    return { canceled: false, config: next, logPath: await resolveLogPath(next) };
 }
 
 async function selectLogFile() {
+    appLog.record('log.choose',{stage:'log-discovery'});
     const config = await readConfig();
-    const current = await resolveConfiguredLog(config);
+    const current = await resolveLogPath(config);
+    appLog.record('log.choose',{stage:'log-picker'});
     const result = await dialog.showOpenDialog(windowRef || undefined, {
         title: 'Choose a specific EverQuest log',
         buttonLabel: 'Use this log',
@@ -259,7 +302,10 @@ async function selectLogFile() {
         properties: ['openFile', 'dontAddToRecent'],
         filters: [{ name: 'EverQuest logs', extensions: ['txt'] }]
     });
-    if (result.canceled || !result.filePaths[0]) return '';
+    if (result.canceled || !result.filePaths[0]) {
+        appLog.record('log.choose',{stage:'log-picker',reason:'cancelled'});
+        return '';
+    }
     const logPath = path.resolve(result.filePaths[0]);
     if (!isEqLogName(path.basename(logPath))) {
         await dialog.showMessageBox(windowRef || undefined, {
@@ -274,12 +320,14 @@ async function selectLogFile() {
         logPath,
         logSelection: 'manual'
     });
+    appLog.record('log.choose',{stage:'log-picker',reason:'selected'});
     return logPath;
 }
 
 async function useAutomaticLogSelection() {
     const config = await updateConfig({ logPath: '', logSelection: 'automatic' });
-    return resolveConfiguredLog(config);
+    appLog.record('log.choose',{stage:'log-discovery',reason:'automatic'});
+    return resolveLogPath(config);
 }
 
 async function readPackState() {
@@ -494,6 +542,7 @@ async function performStaticDataPackUpdate(force = false) {
 
         return { ok: true, skipped: false, status: 'updated', version: state.version, productionPack: true, dataPack:state };
     } catch (error) {
+        appLog.record('dataset.refresh-failed',{stage:'pack-refresh',error});
         state.lastStatus = 'unavailable';
         state.lastError = String(error?.message || error);
         await savePackState(state);
@@ -512,12 +561,14 @@ async function performStaticDataPackUpdate(force = false) {
 async function readLogWindow(offsetValue) {
     const logPath = await resolveLogPath();
     if (!logPath || !fs.existsSync(logPath)) {
+        recordLogAvailability(false);
         automaticLogReader?.reset();
         logContextHistory.reset();servedLogPath='';
         return { logPath, logExists: false, startOffset: 0, newOffset: 0, reset: true, text: '' };
     }
 
     const handle = await fsp.open(logPath, 'r').catch(error=>{automaticLogReader?.reset();throw error;});
+    recordLogAvailability(true);
     try {
         const stat = await handle.stat();
         const length = stat.size;
@@ -701,11 +752,13 @@ async function apiInfo() {
     const logPath = await resolveLogPath();
     const state = await readPackState();
     const config = await readConfig();
+    const logExists=Boolean(logPath&&fs.existsSync(logPath));
+    recordLogAvailability(logExists);
     return {
         version: APP_VERSION,
         server: `${HOST}:${port}`,
         logPath,
-        logExists: Boolean(logPath && fs.existsSync(logPath)),
+        logExists,
         eqRootPath: String(config.eqRootPath || inferEqRootPath(logPath)),
         eqRootExists: Boolean(config.eqRootPath && fs.existsSync(config.eqRootPath)),
         logSelection: config.logSelection === 'manual' ? 'manual' : 'automatic',
@@ -729,6 +782,7 @@ function trustedMutation(req, pathname) {
 }
 
 async function requestHandler(req, res) {
+    let pathname;
     try {
         if (!validRequestHost(req)) return sendJson(res, 403, { error: 'Forbidden host' });
         const contentLength = Number(req.headers['content-length'] || 0);
@@ -737,7 +791,7 @@ async function requestHandler(req, res) {
         }
 
         const url = new URL(req.url, `http://${HOST}:${port}`);
-        const pathname = url.pathname;
+        pathname = url.pathname;
         const isMutation = [
             '/api/select-eq-root', '/api/select-log', '/api/log/automatic',
             '/api/update-pack'
@@ -790,6 +844,9 @@ async function requestHandler(req, res) {
         const body = await fsp.readFile(target);
         return sendBuffer(req, res, 200, mimeType(target), body, 'no-store');
     } catch (error) {
+        if(pathname==='/api/info')appLog.record('log.info-failed',{stage:'log-discovery',error});
+        if(pathname==='/api/log')appLog.record('log.read-failed',{stage:'log-read',error});
+        if(['/api/select-log','/api/select-eq-root','/api/log/automatic'].includes(pathname))appLog.record('log.choose-failed',{stage:'log-picker',error});
         console.error('[Eye of Zomm] request error', error);
         return sendJson(res, 500, { error: 'Internal error' });
     }
@@ -874,6 +931,7 @@ function createWindow(config = {}, savedPlacement = {}) {
     });
 
     windowRef.once('ready-to-show', () => {
+        appLog.record('window.ready',{stage:'renderer'});
         if (desktopSettings.startMinimized) {
             if (desktopSettings.minimizeToTray && overlayHost?.tray) windowRef.hide();
             else windowRef.minimize();
@@ -897,29 +955,60 @@ function createWindow(config = {}, savedPlacement = {}) {
         }
     });
     const unavailable = () => { sessionNeedsReload = true; overlayHost?.markSessionUnavailable(); };
-    windowRef.webContents.on('render-process-gone', unavailable);
+    windowRef.webContents.on('render-process-gone', (_event, details) => {
+        clearTimeout(rendererStartupTimer);
+        appLog.record('renderer.gone',{stage:'renderer',reason:details?.reason,exitCode:details?.exitCode});
+        unavailable();
+    });
     windowRef.webContents.on('render-process-gone',()=>rendererDrain?.reset());
     windowRef.webContents.on('render-process-gone', () => {discoveryHost?.clear();void captureHost?.stop().catch(()=>{});});
-    windowRef.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
-        if (isMainFrame && !isInPlace) {rendererDrain?.reset();discoveryHost?.clear();void captureHost?.stop().catch(()=>{});}
+    windowRef.webContents.on('did-start-navigation', (details, _url, isInPlace, isMainFrame) => {
+        if (!(details.isMainFrame??isMainFrame)||(details.isSameDocument??isInPlace))return;
+        rendererDrain?.reset();discoveryHost?.clear();void captureHost?.stop().catch(()=>{});
+        appLog.record('window.load',{stage:'renderer'});
+        clearTimeout(rendererStartupTimer);
+        const started=Date.now();
+        rendererStartupTimer=setTimeout(()=>appLog.record('renderer.startup-stalled',{stage:'renderer',durationMs:Date.now()-started}),15000);
+        rendererStartupTimer.unref?.();
     });
-    windowRef.webContents.on('unresponsive', unavailable);
-    windowRef.webContents.on('responsive', () => { sessionNeedsReload = false; });
+    windowRef.webContents.on('did-fail-load', (_event, errorCode, _description, _url, isMainFrame) => {
+        // Chromium uses -3 when a navigation is intentionally replaced.
+        if(!isMainFrame||errorCode===-3)return;
+        clearTimeout(rendererStartupTimer);
+        appLog.record('window.load-failed',{stage:'renderer',exitCode:errorCode});
+    });
+    windowRef.webContents.on('preload-error', (_event, _preloadPath, error) => {
+        appLog.record('window.preload-failed',{stage:'renderer',error});
+    });
+    windowRef.webContents.on('console-message', details => {
+        if(details.level!=='error'||details.frame!==windowRef?.webContents.mainFrame)return;
+        // Early errors can precede app.js or its listeners. Keep the error
+        // family and location, never Chromium's free-form message text.
+        const match=String(details.message||'').slice(0,160).match(/^(?:Uncaught(?: \(in promise\))? (?:((?:Type|Reference|Syntax|Range|Eval|URI)Error|Error)\b)?|((?:Type|Reference|Syntax|Range|Eval|URI)Error)\b)/);
+        if(!match)return;
+        appLog.record('renderer.error',{stage:'renderer',error:{name:match[1]||match[2]||'Error'},source:rendererLogSource(details.sourceId),line:details.lineNumber});
+    });
+    windowRef.webContents.on('unresponsive', () => {appLog.record('window.unresponsive',{stage:'renderer'});unavailable();});
+    windowRef.webContents.on('responsive', () => {appLog.record('window.responsive',{stage:'renderer'});sessionNeedsReload=false;});
     windowRef.webContents.on('did-start-loading', () => overlayHost?.markSessionUnavailable());
     // Hidden overlay windows still count as open Electron windows. Once the
     // session window really closes, quit rather than leaving orphaned panels.
-    windowRef.on('closed', () => { void windowPlacement?.dispose().catch(error=>console.warn('[Eye of Zomm] window placement:',error?.message));windowRef = null; if (!quitting) app.quit(); });
-    void windowRef.loadURL(`http://${HOST}:${port}/`);
+    windowRef.on('closed', () => { clearTimeout(rendererStartupTimer);void windowPlacement?.dispose().catch(error=>console.warn('[Eye of Zomm] window placement:',error?.message));windowRef = null; if (!quitting) app.quit(); });
+    void windowRef.loadURL(`http://${HOST}:${port}/`).catch(error=>appLog.record('window.load-failed',{stage:'renderer',error}));
 }
 
 async function bootstrap() {
+    appLog.record('app.ready',{stage:'profile'});
+    recordStartupStage('profile');
     await ensureUserDirs();
+    recordStartupStage('loopback');
     await startServer();
     let config = await readConfig();
     featureRegistry=await import('../app/feature-registry.js');
     featureControls=new FeatureControls({registry:featureRegistry,initial:config.features,persist:features=>updateConfig({features}),prepare:prepareFeatureState,apply:applyFeatureState,
         allowed:event=>Boolean(windowRef&&!windowRef.isDestroyed()&&event.sender===windowRef.webContents&&event.senderFrame===windowRef.webContents.mainFrame&&event.senderFrame?.url===`http://${HOST}:${port}/`),
         onChanged:state=>{if(windowRef&&!windowRef.isDestroyed())windowRef.webContents.send('eye-of-zomm:features-changed',state);}});
+    recordStartupStage('game-folder');
     if (!config.eqRootPath || !fs.existsSync(config.eqRootPath)) {
         await selectEqRoot({ firstRun: true });
         config = await readConfig();
@@ -928,11 +1017,13 @@ async function bootstrap() {
     // Never delay first paint on remote data. The cached/bootstrap pack loads immediately;
     // a tiny GitHub manifest check runs now and hourly while EoZ stays open.
     void startDataPackRefresh().catch(error => console.warn('[Eye of Zomm] data sync:', error));
+    recordStartupStage('overlay');
     overlayHost = new OverlayHost({
         electron,
         origin:`http://${HOST}:${port}`,
         getMainWindow:() => windowRef,
         showMain:showMainWindow,
+        openAppLogs,
         readPreferences:() => readJson(overlayPreferencesPath(), {}),
         isPanelEnabled:id=>featureRegistry.featurePanelEnabled(featureControls.snapshot().features,id),
         getFeatureState:()=>featureControls.snapshot().features,
@@ -941,14 +1032,17 @@ async function bootstrap() {
     await overlayHost.initialize();
     // Previous releases cached unversioned HTML/JS for an hour. Discard that
     // cache on upgrade so the new executable also displays its new interface.
+    recordStartupStage('frontend-cache');
     if (config.frontendCacheVersion !== APP_VERSION) {
         await electron.session.defaultSession.clearCache();
         config=await updateConfig({frontendCacheVersion:APP_VERSION});
     }
+    recordStartupStage('contribution-storage');
     characterStorage = new CharacterStorage({directory:userDataDir(),electron,origin:`http://${HOST}:${port}`,getMainWindow:()=>windowRef,
-        warn:message=>console.warn('[Eye of Zomm]',message)});
+        warn:message=>{appLog.record('storage.warning',{stage:'contribution-storage'});console.warn('[Eye of Zomm]',message);}});
     await characterStorage.initialize();
-    characterRepository=new CharacterRepository({directory:path.join(userDataDir(),'character-repository'),electron,origin:`http://${HOST}:${port}`,getMainWindow:()=>windowRef,readConfig,getPack:automaticWikiCatalog,featureLease,isFeatureEnabled:()=>featureEnabled('character'),retireLegacy:source=>characterStorage.retireCharacterData({directory:path.join(userDataDir(),'character-repository'),source}),warn:message=>console.warn('[Eye of Zomm]',message)});
+    recordStartupStage('character-storage');
+    characterRepository=new CharacterRepository({directory:path.join(userDataDir(),'character-repository'),electron,origin:`http://${HOST}:${port}`,getMainWindow:()=>windowRef,readConfig,getPack:automaticWikiCatalog,featureLease,isFeatureEnabled:()=>featureEnabled('character'),retireLegacy:source=>characterStorage.retireCharacterData({directory:path.join(userDataDir(),'character-repository'),source}),warn:message=>{appLog.record('storage.warning',{stage:'character-storage'});console.warn('[Eye of Zomm]',message);}});
     await characterRepository.initialize();
     inventoryFileHost = new InventoryFileHost({electron,origin:`http://${HOST}:${port}`,getMainWindow:()=>windowRef,readConfig,featureLease});
     achievementFileHost = new AchievementFileHost({electron,origin:`http://${HOST}:${port}`,getMainWindow:()=>windowRef,readConfig,featureLease});
@@ -971,6 +1065,7 @@ async function bootstrap() {
         onObservation:record=>automaticLootSources.observe(record)});
     iconFinderHost = new IconFinderHost({session:wikiHost.session,stateDir:path.join(userDataDir(),'wiki-icons'),nativeImage:electron.nativeImage});
     const observationStartup=createObservationStartup();
+    recordStartupStage('observations');
     observationHost = new DropObservationHost({electron,origin:`http://${HOST}:${port}`,getMainWindow:()=>windowRef,
         stateDir:path.join(userDataDir(),'drop-observations'),client:wikiHost.client,version:APP_VERSION,isFeatureEnabled:()=>featureEnabled('dropObservations'),startupAccountReady:observationStartup.ready});
     await observationHost.ready;
@@ -980,6 +1075,7 @@ async function bootstrap() {
         featureLease,isScreenReadingEnabled:()=>featureEnabled('screenReading')&&captureHost.readingEnabled,isFeatureEnabled:()=>featureEnabled('contributions'),
         verifyDiscovery:value=>wikiHost.verifyDiscovery(value),isContributionIgnored:target=>getContributionIgnores().isIgnored(target),
         itemExistence:new WikiItemExistence({getPack:automaticWikiCatalog,entryVerifier:wikiHost.discoveryVerifier,fetchImpl:(url,options)=>electron.net.fetch(url,{...options,credentials:'omit',useSessionCookies:false})})});
+    recordStartupStage('create-window');
     createWindow(config,await readJson(windowPlacementPath(),{}));
     // Only native collection waits for this quiet account restore. WikiHost's
     // revision guard prevents a late startup response from overriding a login.
@@ -988,6 +1084,15 @@ async function bootstrap() {
     // request or the saved opt-in; a staged installer never runs on startup.
     void getAppUpdater().startup().catch(() => console.warn('[Eye of Zomm] application update check unavailable.'));
 }
+
+const rendererLogEvents=new Set(['renderer.ready','renderer.error','renderer.rejection','log.info-failed','log.read-failed','log.choose-failed','dataset.refresh-failed']);
+const trustedAppLogSender=event=>Boolean(windowRef&&!windowRef.isDestroyed()&&event.sender===windowRef.webContents&&event.senderFrame===windowRef.webContents.mainFrame&&event.senderFrame?.url===`http://${HOST}:${port}/`);
+ipcMain.handle('eye-of-zomm:app-log:record',(event, name, details)=>{
+    if(!trustedAppLogSender(event)||!rendererLogEvents.has(name)||!details||typeof details!=='object'||Array.isArray(details))return false;
+    if(name==='renderer.ready')clearTimeout(rendererStartupTimer);
+    return appLog.record(name,{stage:details.stage,error:details.error,source:rendererLogSource(details.source),line:details.line,column:details.column});
+});
+ipcMain.handle('eye-of-zomm:app-log:open',event=>trustedAppLogSender(event)?openAppLogs():{ok:false});
 
 ipcMain.handle('eye-of-zomm:app-update', async (event, action, value) => {
     // Only the main local application frame can control an installer. The
@@ -1060,14 +1165,29 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
     app.quit();
 } else {
+    appLog.record('app.start',{stage:'main-process'});
+    // Observe fatal errors without changing Node's normal exit behavior.
+    process.on('uncaughtExceptionMonitor',(error,origin)=>{
+        appLog.record(origin==='unhandledRejection'?'app.promise-rejection':'app.fatal',{stage:'main-process',error});
+    });
+    app.on('child-process-gone',(_event,details)=>{
+        if(details?.reason==='clean-exit')return;
+        appLog.record('child.gone',{stage:'main-process',reason:details?.reason,exitCode:details?.exitCode,processType:details?.type});
+    });
+    app.on('quit',()=>appLog.record('app.shutdown',{stage:'shutdown'}));
     app.on('second-instance', () => {
         showMainWindow();
     });
 
     app.whenReady().then(bootstrap).catch(error => {
+        appLog.record('app.startup.failed',{stage:startupStage,error});
         console.error(error);
-        dialog.showErrorBox('EQLWiki - Eye of Zomm failed to start', String(error?.stack || error));
-        app.quit();
+        void dialog.showMessageBox({
+            type:'error',title:'Eye of Zomm could not start',
+            message:'Eye of Zomm could not start.',
+            detail:'Open app logs and share eye-of-zomm.log with support so they can see where startup stopped.',
+            buttons:['Open app logs','Close'],cancelId:1
+        }).then(result=>result.response===0?openAppLogs():undefined).catch(()=>{}).finally(()=>app.quit());
     });
 }
 

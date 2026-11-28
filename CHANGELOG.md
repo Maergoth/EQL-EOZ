@@ -5,6 +5,14 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.0.16 - App logs and safer startup
+
+- Keep bounded local app startup and error logs, separate from EverQuest game logs. Native startup, renderer failures and slow log lookup leave useful records even when the main page is blank.
+- Open app logs from Settings → Help and support or the EoZ tray. Logs exclude raw exception messages, private paths, game/chat contents and credentials; errors from before this update cannot be reconstructed.
+- Preserve unexpected fields in older archived contribution records without letting their shape stop the main interface from opening.
+- Avoid repeating full contribution-queue serialization while accepting a discovery, reducing work during busy log sessions.
+- Keep fatal promise-rejection evidence recordable when repeated nonfatal errors reach the diagnostic rate limit.
+
 ## 1.0.15 - Reliable contribution drafts
 
 - Expand private contribution storage to 10 MB, reserving room for edits and reviewed evidence instead of letting automatic log discoveries use the whole allowance.

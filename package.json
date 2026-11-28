@@ -1,7 +1,7 @@
 {
   "name": "eqlwiki-eye-of-zomm",
   "productName": "EQLWiki - Eye of Zomm",
-  "version": "1.0.15",
+  "version": "1.0.16",
   "desktopName": "com.eqlwiki.eyeofzomm.desktop",
   "homepage": "https://github.com/Maergoth/EQL-EOZ",
   "description": "Local-first EQLWiki desktop app for EverQuest Legends logs, maps, NPCs, items, and wiki intelligence.",
@@ -33,6 +33,7 @@
     "test:chat-item-boundaries": "node scripts/test-chat-item-boundaries.mjs",
     "test:discovery-capture-workspace": "node scripts/test-discovery-capture-workspace.mjs",
     "test:window-lifecycle": "node scripts/test-window-lifecycle.mjs",
+    "test:app-logging": "node scripts/test-app-logging.mjs",
     "test:map-layout": "node scripts/test-map-layout.mjs && node scripts/test-map-player-marker.mjs",
     "test:map-overlay-3d": "node scripts/test-map-overlay-3d.mjs",
     "test:appearance": "node scripts/test-appearance.mjs",

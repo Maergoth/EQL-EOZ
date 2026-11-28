@@ -137,12 +137,13 @@ function sessionCommand(action, payload) {
 }
 
 class OverlayHost {
-    constructor({ electron, origin, getMainWindow, showMain, readPreferences, writePreferences, trayIcon, now = Date.now, warn = console.warn, platform = process.platform, isPanelEnabled=()=>true, getFeatureState=()=>({}) }) {
+    constructor({ electron, origin, getMainWindow, showMain, openAppLogs, readPreferences, writePreferences, trayIcon, now = Date.now, warn = console.warn, platform = process.platform, isPanelEnabled=()=>true, getFeatureState=()=>({}) }) {
         this.electron = electron;this.isPanelEnabled=isPanelEnabled;this.getFeatureState=getFeatureState;this.featureSuspended=new Set();
         this.platform = platform;
         this.origin = origin.replace(/\/$/, '');
         this.getMainWindow = getMainWindow;
         this.showMain = showMain;
+        this.openAppLogs = openAppLogs;
         this.readPreferences = readPreferences;
         this.writePreferences = writePreferences;
         this.trayIcon = trayIcon;
@@ -614,7 +615,8 @@ class OverlayHost {
         const action = (name, id) => () => { void this.control(name, id).catch(this.warn); };
         const panels=PANEL_IDS.filter(id=>this.isPanelEnabled(id));this.tray.setToolTip(panels.length?'Eye of Zomm overlays':'Eye of Zomm');
         this.tray.setContextMenu(this.electron.Menu.buildFromTemplate([
-            { label:'Open Eye of Zomm', click:() => this.showMain() }, { type:'separator' },
+            { label:'Open Eye of Zomm', click:() => this.showMain() },
+            ...(this.openAppLogs?[{label:'Open app logs',click:()=>void this.openAppLogs()}]:[]), { type:'separator' },
             ...panels.map(id => ({ label:PANEL_NAMES[id], type:'checkbox', checked:this.isPanelEnabled(id)&&!this.featureSuspended.has(id)&&this.preferences.panels[id].visible, enabled:this.isPanelEnabled(id), click:action('toggle', id) })),
             ...(panels.length?[{ type:'separator' }, { label:'Show all overlays', click:action('show-all') }, { label:'Hide all overlays', click:action('hide-all') },
             { label:'Unlock all overlays', click:action('unlock-all') }, { label:'Restore overlay mouse interaction', click:action('restore-mouse') },
