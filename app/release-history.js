@@ -2,6 +2,28 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.0.16",
+  "title": "App logs and safer startup",
+  "changes": [
+    "Record bounded local app startup and error logs separately from EverQuest game logs, including failures before the main page becomes usable.",
+    "Open app logs from Settings → Help and support or the EoZ tray, with manual folder instructions available when the window is blank.",
+    "Preserve unfamiliar archived contribution fields without letting them block startup, and reduce repeated queue serialization during discoveries.",
+    "Exclude raw exception messages, private paths, game/chat contents and credentials. Keep fatal evidence available when repeated errors are rate limited."
+  ],
+  "steps": [
+    {
+      "title": "Collect the app log after a problem",
+      "image": "1.0.16/app-error-logs",
+      "view": "settings",
+      "action": "Open Settings",
+      "copy": "After updating, reproduce the problem once. In Settings → Help and support, select Open app logs and share eye-of-zomm.log with support. If the app window is blank, use Open app logs in the EoZ tray or the manual folder instructions. These are app diagnostics, not your EverQuest logs; they cannot recover errors from before this update.",
+      "alt": "Actual Eye of Zomm Settings Help and support page with the Open app logs button, successful folder-open status and expanded Windows and Linux recovery paths.",
+      "caption": "Production main, preload and Settings in isolated sandboxed Electron with a disposable synthetic profile. The actual logging IPC requests the fixed app-log folder; the fixture records that request without opening a file browser. Native checks cover missing game logs, a blank renderer, crash recording and privacy. No installed profile, real game logs, player data or public wiki requests were used.",
+      "imageSha256": "2a9ce425ca65f7eedcd66dba5a977e2508276839d3628b7f37a93c6527eba8ae"
+    }
+  ]
+},
+{
   "version": "1.0.15",
   "title": "Reliable contribution drafts",
   "changes": [

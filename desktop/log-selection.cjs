@@ -28,7 +28,12 @@ function isEqLogName(name) {
     return /^eqlog_.+\.txt$/i.test(String(name || ''));
 }
 
-async function newestEqLog(eqRootPath, fileApi = fsp) {
+function reportLookupError(onError,error) {
+    if(error?.code==='ENOENT')return;
+    try{onError?.(error);}catch{/* Diagnostics must not change log selection. */}
+}
+
+async function newestEqLog(eqRootPath, fileApi = fsp, onError) {
     let directory = logsDirectory(eqRootPath);
     if (!directory) return '';
     let entries;
@@ -38,7 +43,7 @@ async function newestEqLog(eqRootPath, fileApi = fsp) {
         // Wine/Proton installations may contain "logs" on a case-sensitive host.
         // Resolve only the selected game's immediate directory, keeping the
         // original on-disk spelling. Ambiguous case variants stay unselected.
-        if (error?.code !== 'ENOENT') return '';
+        if (error?.code !== 'ENOENT') {reportLookupError(onError,error);return '';}
         try {
             const root = inferEqRootPath(eqRootPath);
             const matches = (await fileApi.readdir(root, { withFileTypes:true }))
@@ -46,7 +51,7 @@ async function newestEqLog(eqRootPath, fileApi = fsp) {
             if (matches.length !== 1) return '';
             directory = pathApi(root).join(root, matches[0].name);
             entries = await fileApi.readdir(directory, { withFileTypes:true });
-        } catch { return ''; }
+        } catch (fallbackError) {reportLookupError(onError,fallbackError);return '';}
     }
 
     const api = pathApi(directory);
@@ -57,7 +62,7 @@ async function newestEqLog(eqRootPath, fileApi = fsp) {
         try {
             const stat = await fileApi.stat(fullPath);
             candidates.push({ fullPath, mtimeMs: Number(stat.mtimeMs) || 0, name: entry.name });
-        } catch {}
+        } catch(error) {reportLookupError(onError,error);}
     }
     candidates.sort((a, b) => b.mtimeMs - a.mtimeMs || b.name.localeCompare(a.name));
     return candidates[0]?.fullPath || '';
@@ -73,16 +78,16 @@ async function fileExists(filePath, fileApi = fs) {
     }
 }
 
-async function resolveConfiguredLog(config = {}, fileApi = fsp) {
+async function resolveConfiguredLog(config = {}, fileApi = fsp, onError) {
     const explicitPath = String(config.logPath || '').trim();
     if (config.logSelection === 'manual' && explicitPath) {
         try {
             await fileApi.access(explicitPath);
             return explicitPath;
-        } catch {}
+        } catch(error) {reportLookupError(onError,error);}
     }
     const root = String(config.eqRootPath || inferEqRootPath(explicitPath));
-    return (await newestEqLog(root, fileApi)) || explicitPath;
+    return (await newestEqLog(root,fileApi,onError)) || explicitPath;
 }
 
 function isPathInside(rootPath, candidatePath) {

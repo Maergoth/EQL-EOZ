@@ -405,9 +405,16 @@
                         <p>Version information and troubleshooting.</p>
                     </header>
                     <div class="settings-group-panels">
+                        <article class="panel" id="app-log-settings" data-settings-keywords="error crash freeze blank startup troubleshooting">
+                            <h2>App logs</h2>
+                            <p class="settings-helper">Startup and app errors are recorded separately from your game logs. Reproduce the problem, then share the app log with support. Game log contents, chat and account credentials are excluded.</p>
+                            <button id="open-app-logs" class="secondary-button" type="button">Open app logs</button>
+                            <p id="app-log-status" class="settings-helper" role="status"></p>
+                            <details><summary>Find logs if the app window is blank</summary><p class="settings-helper">Select Open app logs from the EoZ tray menu. On Windows, press Win+R and enter <code>%APPDATA%\EQLWiki - Eye of Zomm\logs</code>. On Linux, the usual folder is <code>~/.config/EQLWiki - Eye of Zomm/logs</code>. The current file is <code>eye-of-zomm.log</code>; the previous file is <code>eye-of-zomm.previous.log</code>.</p></details>
+                        </article>
                         <article class="panel" id="diagnostics-settings">
                             <h2>Support diagnostics</h2>
-                            <p class="settings-helper">Export route, map, and setup state for troubleshooting. Character names, log contents, and filesystem paths are excluded.</p>
+                            <p class="settings-helper">Export current route, map, and setup state for troubleshooting. This snapshot is separate from app error logs. Character names, log contents, and filesystem paths are excluded.</p>
                             <button id="export-diagnostics" class="secondary-button" type="button">Export redacted diagnostics</button>
                         </article>
                         <article class="panel" id="about-settings">

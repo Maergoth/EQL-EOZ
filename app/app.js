@@ -3,6 +3,14 @@ import {FEATURE_IDS,normalizeFeatures,validateFeaturePatch,featureEnabled as reg
 import {mountFeatureControls} from './feature-controls.js';
 import {mountFeatureVisibility} from './feature-visibility.js';
 import {mountSettingsNavigation} from './settings-navigation.js';
+function recordAppLog(event,error=null,details={}){
+    try{
+        if(error&&typeof error==='object')details={...details,error:{...details.error,name:typeof error.name==='string'?error.name:'Error',...(typeof error.code==='string'?{code:error.code}:{})}};
+        const pending=window.eyeOfZommAppLog?.record?.(event,details);pending?.catch?.(()=>{});
+    }catch{/* App logging must not stop the UI or its recovery controls. */}
+}
+window.addEventListener('error',event=>recordAppLog('renderer.error',event.error,{stage:'renderer',source:event.filename,line:event.lineno,column:event.colno}));
+window.addEventListener('unhandledrejection',event=>recordAppLog('renderer.rejection',event.reason,{stage:'renderer',...(typeof event.reason?.stack==='string'?{error:{stack:event.reason.stack.slice(0,16000)}}:{})}));
 const fallbackFeatureKey='eql-eye-of-zomm-features-v1';
 let featureState;
 try{featureState=window.eyeOfZommFeatures?await window.eyeOfZommFeatures.getState():{schemaVersion:1,revision:0,features:JSON.parse(localStorage.getItem(fallbackFeatureKey)||'{}')};}
@@ -441,6 +449,7 @@ async function loadPack() {
     }
 
     if (!pack.zones.length && !pack.npcs.length && !pack.items.length) {
+        recordAppLog('dataset.refresh-failed',lastError,{stage:'pack-refresh'});
         throw lastError || new Error('No Eye of Zomm data pack could be loaded.');
     }
 
@@ -503,6 +512,7 @@ async function connectBridge() {
             updateViewerFolderStatus('missing');
         }
     } catch (error) {
+        recordAppLog('log.info-failed',error,{stage:'log-discovery'});
         $('#bridge-status').textContent = 'Bridge offline';
         $('#bridge-status').className = 'status-pill status-bad';
         schedulePoll(2000);
@@ -540,7 +550,7 @@ async function checkForDesktopPackRefresh() {
             await loadPack();
         }
         renderPackSyncStatus(info.dataPack);
-    } catch {}
+    } catch(error){recordAppLog('dataset.refresh-failed',error,{stage:'pack-refresh'});}
     schedulePackRefreshCheck(30000);
 }
 
@@ -651,6 +661,7 @@ async function pollLog() {
         logCatchupBurst = backlog ? (logCatchupBurst + 1) % 4 : 0;
     } catch (error) {
         if (!mapSourceContextMatches(requestSource)) { schedulePoll(0); return; }
+        recordAppLog('log.read-failed',error,{stage:'log-read'});
         $('#bridge-status').textContent = 'Reconnecting';
         $('#bridge-status').className = 'status-pill status-warn';
         schedulePoll(1800);
@@ -2214,6 +2225,17 @@ function exportDiagnostics() {
     showNotice('Redacted diagnostics exported. Character names, log contents, and filesystem paths were excluded.', { tone:'success' });
 }
 
+async function openAppLogs(){
+    const button=$('#open-app-logs'),status=$('#app-log-status');
+    button.disabled=true;status.textContent='Opening app logs…';
+    try{
+        if(typeof window.eyeOfZommAppLog?.openFolder!=='function'){status.textContent='This build cannot open app logs. Use the manual folder locations below, or include your app version when contacting support.';return;}
+        const result=await window.eyeOfZommAppLog.openFolder();
+        status.textContent=result?.ok===true?'App logs opened. Reproduce the problem, then share eye-of-zomm.log with support.':'The folder could not be opened. Use the manual folder locations below to find eye-of-zomm.log.';
+    }catch{status.textContent='The folder could not be opened. Use the manual folder locations below, or select Open app logs from the tray menu.';}
+    finally{button.disabled=false;}
+}
+
 async function applyLogSelection(info) {
     const previousRoot = String(bridgeInfo?.eqRootPath || '');
     const previousLog = String(bridgeInfo?.logPath || '');
@@ -2391,11 +2413,13 @@ function wireUi() {
             $('#pack-update-status').textContent = result.status || (result.ok ? 'current' : 'unavailable');
             if (result.productionPack) await loadPack();
             if (!result.ok && result.error) {
+                recordAppLog('dataset.refresh-failed',null,{stage:'pack-refresh'});
                 showNotice(`Using the last valid dataset. Update unavailable: ${result.error}`, { tone:'warning' });
             } else {
                 showNotice('EQLWiki dataset is current.', { tone:'success' });
             }
         } catch (error) {
+            recordAppLog('dataset.refresh-failed',error,{stage:'pack-refresh'});
             $('#pack-update-status').textContent = 'unavailable';
             showNotice(`Using the last valid dataset. Unable to sync: ${error.message}`, { tone:'error' });
         } finally {
@@ -2404,6 +2428,7 @@ function wireUi() {
     });
     $('#settings-routing-enabled').addEventListener('change', event => { settings.routingEnabled = event.target.checked; prefs.save(settings); renderAll(); });
     $('#export-diagnostics').addEventListener('click', exportDiagnostics);
+    $('#open-app-logs').addEventListener('click',()=>void openAppLogs());
     $('#wiki-search-form').addEventListener('submit', e => { e.preventDefault(); runWikiSearch(); });
     $('#wiki-search-button').addEventListener('click', runWikiSearch);
     $('#settings-minimize-to-tray').addEventListener('change', event => { void saveWindowSetting('minimizeToTray', event.target.checked); });
@@ -2595,3 +2620,4 @@ setView(settings.lastView || 'overview', { remember:false });
 loadPack();
 connectBridge();
 renderAll();
+recordAppLog('renderer.ready',null,{stage:'renderer'});

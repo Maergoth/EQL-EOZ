@@ -359,4 +359,28 @@ for(const failureKind of ['quota','storage']){
     assert.equal(f.mount().storageStatus().completedHistory,0,'Confirmed removal survives restart');
 }
 
+{
+    const archived=[
+        candidate(8000,{sources:{legacy:'Keep the original record'},archive:{reason:'known-complete',at:'2025-01-01T00:00:00.000Z'}}),
+        ...[{relations:{}},{relations:[null]},{evidence:{}},{evidence:[null]}].map((patch,index)=>candidate(8010+index,{...patch,archive:{reason:'automatic-source-decision',datasetVersion:'older'}}))
+    ];
+    const f=fixture([candidate(8001,{manual:true})],pack,archived);
+    const queue=createContributionQueue({storage:f.storage,getPack:()=>pack,now:()=>at});
+    assert.deepEqual(queue.archived(),archived,'Unfamiliar older archive fields remain intact and do not prevent startup or restore unusable drafts');
+    assert.equal(queue.snapshot()[0].id,'saved-8001');
+}
+
+{
+    const f=fixture([candidate(9000,{manual:true,attachment:attachment(9000)})]),queue=f.mount();
+    const write=f.storage.setItem;
+    let writes=0;
+    f.storage.setItem=(key,value)=>{writes++;write(key,value);};
+    const context={live:true,at,logId:'synthetic-movement-log'};
+    for(let cursor=1;cursor<=40;cursor++)queue.consumeLog({type:'location',location:{x:cursor,y:0,z:0}},{...context,cursor});
+    assert.equal(writes,0,'Ordinary movement with no armed capture cannot rewrite stored contribution drafts');
+    assert(queue.consumeLog({type:'item-link',item:'Synthetic single discovery'},{...context,cursor:41}).candidate);
+    assert.equal(writes,1,'One admitted discovery saves its draft and replay metadata together');
+    assert(f.mount().snapshot().some(row=>row.name==='Synthetic single discovery'));
+}
+
 console.log('Contribution capacity: durable screenshots, reserved manual/OCR space, automatic byte/count/source admission, safe processing, bounded automatic history, protected records and specific deduplicated save failures passed.');

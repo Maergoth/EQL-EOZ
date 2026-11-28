@@ -1,8 +1,29 @@
 # Eye of Zomm Windows/game-client acceptance test
 
-Current `v1.0.15` candidate: keep contribution drafts within a 10 MB private limit, replace only the oldest untouched automatic discoveries when room is needed, and preserve authored evidence and unfinished reviews. Successful source processing retires completed source-only tasks; automatic history stays bounded. Contribute distinguishes saving from confirmed saves and offers local Process queue and confirmed completed-copy cleanup. The [developer guide](../DEVELOPMENT.md) and [contribution storage contract](CONTRIBUTION_EVIDENCE_PLAN.md#durable-storage-and-limits) describe ownership and limits. Synthetic component captures do not establish installed-profile migration, native disk failure, live uploads or packaged-release acceptance.
+Current `v1.0.16` candidate: record bounded private app startup and error diagnostics separately from EverQuest game logs, with Settings/tray access and manual recovery paths for a blank window. Preserve unfamiliar legacy archived contribution fields without blocking startup and avoid repeated full-queue serialization during discoveries. Fatal promise-rejection evidence survives noisy-error throttling. The [developer guide](../DEVELOPMENT.md#app-diagnostics-and-failure-recovery) describes the privacy and recovery boundary. Synthetic native checks do not establish the cause of an individual support report or replace final platform/package and publication receipts.
 
 The older implementation and acceptance notes below retain historical context. They do not identify outstanding work or replace current source inspection.
+
+## 1.0.16 app logging and startup acceptance
+
+Use a disposable profile. With no selected game log and with a missing selected
+log, verify the main interface opens and the app log distinguishes native startup,
+renderer readiness and the waiting game-log state. Open Settings → Help and
+support → Open app logs; confirm the fixed private `logs/` folder is requested.
+Also check the tray action and the documented manual folder path while the main
+page is blank. This app diagnostic file is separate from EverQuest logs and the
+existing redacted state snapshot.
+
+Run the isolated native logging fixture with injected renderer errors, an
+unhandled rejection and a blank startup. The diagnostic file must survive exit,
+record the native stalled/crashed renderer without a working page, and omit raw
+exception messages, host paths, credentials and game/chat data. An unrelated
+renderer must not insert records or open the folder. Verify two-file rotation,
+bounded noisy-error writes, retained fatal evidence and fail-soft unavailable
+storage. Confirm unfamiliar fields in an old archived contribution record are
+preserved while startup remains usable. Record actual customer reproduction and
+installed-profile acceptance separately; no diagnostic can recreate a failure
+that happened before logging was installed.
 
 ## 1.0.15 contribution storage acceptance
 

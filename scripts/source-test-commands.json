@@ -6,6 +6,7 @@
   ["tests/item-stat-presentation.mjs"],
   ["tests/app-update-countdown.mjs"],
   ["tests/renderer-drain.mjs"],
+  ["tests/app-log.mjs"],
   ["tests/icon-finder-host.mjs"],
   ["tests/character-item-card.mjs"],
   ["tests/character-itembox.mjs"],
