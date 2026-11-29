@@ -23,6 +23,10 @@ try{
     assert(logger.record('renderer.error',{error:{name:'PRIVATE TYPE',code:'PRIVATE CODE',message:'SECRET',stack:'Error: SECRET\n at nowhere (https://private/token.js:1:2)'},source:'app/../private.js',stage:'SECRET',reason:'SECRET',line:42}));
     entry=(await lines(logger.filePath)).at(-1);assert.deepEqual(entry.error,{name:'Error'});assert(!('source'in entry)&&!('line'in entry)&&!('reason'in entry)&&!('stage'in entry));
     assert(logger.record('renderer.gone',{reason:'crashed',exitCode:3221225477}));assert.equal((await lines(logger.filePath)).at(-1).exitCode,3221225477,'Unsigned Windows process crash codes stay numeric and useful');
+    assert(logger.record('renderer.memory',{stage:'renderer',workingSetKiB:393216,peakWorkingSetKiB:524288,privateKiB:Infinity,pid:2345,name:'SECRET'}));
+    entry=(await lines(logger.filePath)).at(-1);
+    assert.deepEqual(entry,{at:new Date(now).toISOString(),version:'1.0.15',event:'renderer.memory',stage:'renderer',workingSetKiB:393216,peakWorkingSetKiB:524288});
+    assert.equal(logger.record('renderer.memory',{workingSetKiB:0,privateKiB:'SECRET'}),false,'Missing or invalid measurements do not enter the log');
     const throwing=new Proxy({}, {get(){throw Error('PRIVATE getter');}});assert.doesNotThrow(()=>logger.record('renderer.rejection',throwing));assert.doesNotThrow(()=>createAppLog(throwing).record('app.start'));
     assert.equal(process.listenerCount('uncaughtException'),listeners);assert.equal(console.error,originalConsole,'The logger never intercepts process or console globals');
     const burst=createAppLog({directory:join(temporary,'burst'),sourceRoot:root,version:'1.0.15',now:()=>now});let accepted=0;

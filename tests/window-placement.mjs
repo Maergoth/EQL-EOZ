@@ -57,7 +57,7 @@ async function runtime(run,{config={},saved={},tray=true}={}) {
     const context=vm.createContext({require:name=>name==='electron'?{app,screen,
         BrowserWindow:class extends Window {constructor(options){super(options);windows.push(this);}},
         ipcMain:{handle:(name,handler)=>{handlers[name]=handler;}},shell:{openExternal:url=>{opened.push(url);}}}:nativeRequire(name),
-        __dirname:path.dirname(fileURLToPath(mainPath)),process,console,Buffer,URL,
+        __dirname:path.dirname(fileURLToPath(mainPath)),process,console,Buffer,URL,setInterval,clearInterval,
         fixtureHost:contents,fixtureConfig:config,fixturePlacement:saved,
         fixtureRead:async()=>({...stored}),fixtureWrite:async(_file,value)=>{await new Promise(resolve=>setImmediate(resolve));Object.assign(stored,value);delete stored.alwaysOnTop;writes.push(value);}});
     vm.runInContext(source,context);

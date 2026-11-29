@@ -7,8 +7,8 @@ const path=require('node:path');
 const APP_LOG_EVENTS=Object.freeze([
     'app.start','app.ready','app.startup.stage','app.startup.failed','app.fatal','app.promise-rejection','app.shutdown',
     'window.load','window.ready','window.load-failed','window.preload-failed','window.unresponsive','window.responsive',
-    'renderer.gone','renderer.error','renderer.rejection','renderer.ready','renderer.startup-stalled','child.gone',
-    'log.choose','log.choose-failed','log.info-failed','log.read-failed','log.lookup-slow','log.missing','log.ready',
+    'renderer.gone','renderer.error','renderer.rejection','renderer.ready','renderer.startup-stalled','renderer.memory','child.gone',
+    'log.choose','log.choose-failed','log.info-failed','log.read-failed','log.lookup-slow','log.line-too-long','log.missing','log.ready',
     'dataset.refresh-failed','storage.warning'
 ]);
 const APP_LOG_STAGES=Object.freeze([
@@ -97,6 +97,13 @@ function createAppLog(options={}){
             const duration=get(details,'durationMs'),exitCode=get(details,'exitCode');
             if(typeof duration==='number'&&Number.isFinite(duration)&&duration>=0&&duration<=86400000)entry.durationMs=Math.round(duration);
             if(integer(exitCode,-2147483648,4294967295))entry.exitCode=exitCode;
+            if (event === 'renderer.memory') {
+                for (const field of ['workingSetKiB','peakWorkingSetKiB','privateKiB']) {
+                    const value = get(details,field);
+                    if (integer(value,1,2**40)) entry[field] = value;
+                }
+                if (!entry.workingSetKiB && !entry.peakWorkingSetKiB && !entry.privateKiB) return false;
+            }
             const fingerprint=JSON.stringify({...entry,at:undefined,durationMs:undefined}),last=repeats.get(fingerprint);
             if(last&&time>=last.at&&time-last.at<REPEAT_MS){last.suppressed=Math.min(1000000,last.suppressed+1);return false;}
             if(burstStart===null||time<burstStart||time-burstStart>=BURST_MS){burstStart=time;burstRecords=0;}

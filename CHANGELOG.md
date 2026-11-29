@@ -5,6 +5,13 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.0.17 - Lower memory use and window recovery
+
+- Load an unchanged wiki dataset once instead of repeatedly parsing it during background refresh. Concurrent requests share the same load, and changed dataset bytes still refresh correctly.
+- Bound incomplete and oversized log lines so malformed input cannot keep growing the renderer's text buffer. Continue with the next complete valid line.
+- Browse Combat encounter events in 200-event pages while keeping the complete encounter history and totals.
+- Offer native Reload window and Open app logs actions after a renderer crash or stalled startup. Add periodic private renderer-memory measurements to the app log for support.
+
 ## 1.0.16 - App logs and safer startup
 
 - Keep bounded local app startup and error logs, separate from EverQuest game logs. Native startup, renderer failures and slow log lookup leave useful records even when the main page is blank.

@@ -15,7 +15,7 @@ const temporary=await mkdtemp(join(tmpdir(),'eoz-app-logging-'));
 
 async function run({root,profile,scenario,screenshot}){
     const electron=require('electron'),{app,BrowserWindow}=electron,Module=require('node:module'),fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict');
-    const logfile=path.join(profile,'logs','eye-of-zomm.log'),opened=[];
+    const logfile=path.join(profile,'logs','eye-of-zomm.log'),opened=[],recoveryPrompts=[];
     const privateSentinels=['PRIVATE_RENDERER_CHARACTER','PRIVATE_RENDERER_TOKEN','PRIVATE_RENDERER_PATH'];
     let owner=null,started=false;
     const wait=milliseconds=>new Promise(done=>setTimeout(done,milliseconds));
@@ -41,7 +41,12 @@ async function run({root,profile,scenario,screenshot}){
             owner=window;
             if(scenario==='blank-start'){
                 const load=window.loadURL.bind(window);
-                window.loadURL=url=>load(/^http:\/\/127\.0\.0\.1:\d+\/$/.test(url)?'about:blank':url);
+                let firstLoad=true;
+                window.loadURL=url=>{
+                    if(!firstLoad)return load(url);
+                    firstLoad=false;
+                    return load('about:blank');
+                };
             }
         }
         return window;
@@ -51,7 +56,12 @@ async function run({root,profile,scenario,screenshot}){
     Module._load=function(name,...args){
         if(name==='electron')return {...electron,BrowserWindow:RecordedWindow,
             shell:{...electron.shell,openPath:async target=>{opened.push(target);return '';}},
-            dialog:{...electron.dialog,showOpenDialog:async()=>({canceled:true,filePaths:[]}),showErrorBox:(_title,message)=>{throw Error('Unexpected application error dialog: '+String(message).slice(0,240));}}
+            dialog:{...electron.dialog,showOpenDialog:async()=>({canceled:true,filePaths:[]}),
+                showMessageBox:(parent,options)=>new Promise(resolve=>{
+                    recoveryPrompts.push({parent,options,choose:response=>resolve({response})});
+                    options?.signal?.addEventListener('abort',()=>resolve({response:options.cancelId}),{once:true});
+                }),
+                showErrorBox:(_title,message)=>{throw Error('Unexpected application error dialog: '+String(message).slice(0,240));}}
         };
         return nativeLoad.call(this,name,...args);
     };
@@ -67,16 +77,41 @@ async function run({root,profile,scenario,screenshot}){
             const stalled=await until(()=>hasEvent('renderer.startup-stalled'),'native renderer startup watchdog while the page remains blank',18000);
             assert(stalled.records.find(record=>record.event==='renderer.startup-stalled').durationMs>=14000,'The actual native watchdog waits for renderer readiness');
             assert(!stalled.records.some(record=>record.event==='renderer.ready'),'A blank document never falsely acknowledges application readiness');
+            const startupPrompt=await until(()=>recoveryPrompts[0],'startup recovery prompt while the renderer is blank');
+            assert.equal(startupPrompt.parent,owner);
+            assert.deepEqual(startupPrompt.options.buttons,['Reload window','Open app logs','Dismiss']);
+            startupPrompt.choose(1);
+            await until(()=>opened.length===1,'open logs without renderer');
+            assert.equal(path.resolve(opened[0]),path.resolve(path.dirname(logfile)));
             owner.webContents.forcefullyCrashRenderer();
             await until(()=>hasEvent('renderer.gone'),'renderer crash recorded independently of a working page');
+            const crashPrompt=await until(()=>recoveryPrompts[1],'crash recovery prompt');
+            assert.match(crashPrompt.options.message,/stopped working/i);
+            crashPrompt.choose(0);
+            await until(()=>hasEvent('renderer.ready'),'usable renderer after prompt reload');
+            assert(await execute(owner,()=>Boolean(document.querySelector('.app-shell .topbar'))));
+            assert.equal(recoveryPrompts.length,2,'Recovery prompts stop when the application is usable');
             const log=await readLog();assert(log.records.length>0);
-            await fs.writeFile(path.join(profile,'proof.json'),JSON.stringify({scenario,nativeStartupWithoutRenderer:true,blankRenderer:true,startupWatchdog:true,crashLogged:true,records:log.records.length}));
-            console.log('EOZ_APP_LOGGING='+JSON.stringify({scenario,nativeStartupWithoutRenderer:true,blankRenderer:true,startupWatchdog:true,crashLogged:true,records:log.records.length}));
+            const proof={scenario,nativeStartupWithoutRenderer:true,blankRenderer:true,startupWatchdog:true,crashLogged:true,nativePromptOpensLogs:true,nativePromptReloads:true,records:log.records.length};
+            await fs.writeFile(path.join(profile,'proof.json'),JSON.stringify(proof));
+            console.log('EOZ_APP_LOGGING='+JSON.stringify(proof));
             app.quit();return;
         }
         await until(()=>/^http:\/\/127\.0\.0\.1:\d+\/$/.test(owner.webContents.getURL()),'production loopback main');
         await until(()=>execute(owner,()=>document.readyState==='complete'&&typeof window.eyeOfZommAppLog?.openFolder==='function').catch(()=>false),'shipped preload logging API');
         await until(()=>hasEvent('renderer.ready'),'actual renderer ready milestone');
+        const memoryLog=await until(()=>hasEvent('renderer.memory'),'native renderer memory measurement');
+        const memory=memoryLog.records.find(record=>record.event==='renderer.memory');
+        assert(Object.keys(memory).some(key=>['workingSetKiB','peakWorkingSetKiB','privateKiB'].includes(key)));
+        assert(!Object.hasOwn(memory,'pid'),'Renderer measurements exclude process IDs');
+        const cache=await execute(owner,async()=>{
+            const info=await fetch('/api/info').then(result=>result.json());
+            const response=await fetch('/data/eye-of-zomm-pack.json');
+            return {observed:info.packFileRevision,served:response.headers.get('X-Eye-Of-Zomm-Pack-Revision'),pack:(await response.json()).meta.version};
+        });
+        assert.match(cache.observed,/^\d+(?:\.\d+)?:\d+$/);
+        assert.equal(cache.served,cache.observed,'Native pack bytes advertise the same file revision as the status endpoint');
+        assert.equal(cache.pack,'app-logging-synthetic');
         await until(()=>hasEvent('log.missing'),'waiting for an absent or unconfigured game log');
         if(scenario==='missing-log'){
             const stored=JSON.parse(await fs.readFile(path.join(profile,'eye-of-zomm-character-storage.json'),'utf8'));
@@ -91,9 +126,9 @@ async function run({root,profile,scenario,screenshot}){
         assert.equal(opened.length,1);assert.equal(path.resolve(opened[0]),path.resolve(path.dirname(logfile)),'The shipped IPC opens only the native app log folder');
         if(screenshot){
             owner.setContentSize(1280,1100);
-            await execute(owner,()=>{document.querySelector('#app-log-settings details').open=true;document.querySelector('#app-log-settings').closest('[data-settings-group]').scrollIntoView({behavior:'instant',block:'start'});return new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));});
+            await execute(owner,()=>{document.querySelector('#app-log-settings details').open=true;const search=document.querySelector('#settings-search');search.value='eye-of-zomm.previous.log';search.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.content').scrollTop=0;return new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));});
             await wait(100);
-            const rectangle=await execute(owner,()=>{const box=document.querySelector('#settings-topic-support').getBoundingClientRect();return {x:Math.floor(box.x),y:Math.floor(box.y),width:Math.floor(box.width),height:Math.floor(box.height)};});
+            const rectangle=await execute(owner,()=>{const box=document.querySelector('#settings-topic-support').getBoundingClientRect();return {x:0,y:0,width:document.documentElement.clientWidth,height:Math.min(document.documentElement.clientHeight,Math.ceil(box.bottom+12))};});
             await fs.mkdir(path.dirname(screenshot),{recursive:true});await fs.writeFile(screenshot,(await owner.capturePage(rectangle)).toPNG());
         }
         const foreign=new BrowserWindow({show:false,webPreferences:{preload:path.join(root,'desktop','preload.cjs'),sandbox:true,nodeIntegration:false,contextIsolation:true,backgroundThrottling:false}});

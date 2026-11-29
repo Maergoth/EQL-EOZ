@@ -29,6 +29,7 @@ class Window extends EventEmitter {
     setBounds(value) { this.bounds = { ...value }; this.emit('resize'); }
     setAlwaysOnTop(...args) { this.nativeCalls.push(['top', ...args]); }
     setSkipTaskbar() {}
+    isVisible() { return this.visible; }
     isMinimized() { return false; }
     isMaximized() { return false; }
     restore() {}
@@ -735,7 +736,7 @@ test('the session window hides only while recoverable panels remain and otherwis
             BrowserWindow:class extends Window { constructor(options) { super(options); windows.push(this); } },
             ipcMain:{ handle() {} }
         } : nativeRequire(name),
-        __dirname:path.dirname(fileURLToPath(mainPath)), process, console, Buffer, URL, setTimeout, clearTimeout,
+        __dirname:path.dirname(fileURLToPath(mainPath)), process, console, Buffer, URL, setTimeout, clearTimeout, setInterval, clearInterval,
         fixtureHost:{ hasVisiblePanels:() => state.visible, hasRecoveryControl:() => state.recovery, markSessionUnavailable() {}, noteSessionRestart:() => { state.restarts += 1; } }
     });
     vm.runInContext(await readFile(mainPath, 'utf8'), context);

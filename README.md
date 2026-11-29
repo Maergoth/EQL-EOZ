@@ -393,6 +393,11 @@ menu. On Windows, press **Win+R** and enter
 previous rotated log. An older build cannot reconstruct errors from before
 app logging was installed.
 
+In **1.0.17** and later, the log also records how much memory the app window
+uses. If the window crashes or takes too long to start, the recovery prompt
+offers **Reload window** and **Open app logs**. If the problem returns, share
+the app log and the approximate time of the freeze with support.
+
 Use [DEVELOPMENT.md](DEVELOPMENT.md) for setup, architecture, component/style
 contracts and validation; [CONTRIBUTING.md](CONTRIBUTING.md) describes contribution
 boundaries. [CHANGELOG.md](CHANGELOG.md) retains the complete release history.
