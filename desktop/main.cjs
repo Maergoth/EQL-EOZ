@@ -102,6 +102,7 @@ let dataPackRefreshEnabled = false;
 let dataPackCheckStartedUtc = '';
 let nextDataPackCheckUtc = '';
 let rendererStartupTimer = null;
+let windowRecoveryPrompt = null;
 let lastLogAvailability;
 
 function recordStartupStage(stage) {
@@ -115,10 +116,61 @@ function recordLogAvailability(available) {
     appLog.record(available?'log.ready':'log.missing',{stage:'game-log'});
 }
 
+function recordRendererMemory(window) {
+    try {
+        if (window.isDestroyed() || window.webContents.isCrashed()) return;
+        const pid = window.webContents.getOSProcessId();
+        const memory = app.getAppMetrics().find(metric => metric.pid === pid)?.memory;
+        if (!memory) return;
+        appLog.record('renderer.memory', {
+            stage: 'renderer',
+            workingSetKiB: memory.workingSetSize,
+            peakWorkingSetKiB: memory.peakWorkingSetSize,
+            privateKiB: memory.privateBytes
+        });
+    } catch { /* Renderer diagnostics must remain optional during process exit. */ }
+}
+
 async function openAppLogs() {
     if(!appLog.filePath)return {ok:false};
     const error=await shell.openPath(path.dirname(appLog.filePath)).catch(()=>true);
     return {ok:!error};
+}
+
+function dismissWindowRecovery() {
+    const prompt = windowRecoveryPrompt;
+    windowRecoveryPrompt = null;
+    prompt?.abort();
+}
+
+async function offerWindowRecovery(window, message) {
+    if (windowRecoveryPrompt || quitting || window !== windowRef || window.isDestroyed() || !window.isVisible() || window.isMinimized()) return;
+    const prompt = new AbortController();
+    windowRecoveryPrompt = prompt;
+    let choice;
+    try {
+        choice = await dialog.showMessageBox(window, {
+            type: 'warning',
+            title: 'Eye of Zomm needs attention',
+            message,
+            detail: 'Reload the window to try again. If the problem returns, open the app logs and share eye-of-zomm.log with support.',
+            buttons: ['Reload window', 'Open app logs', 'Dismiss'],
+            defaultId: 0,
+            cancelId: 2,
+            signal: prompt.signal
+        });
+    } catch {
+        return;
+    } finally {
+        if (windowRecoveryPrompt === prompt) windowRecoveryPrompt = null;
+    }
+    if (prompt.signal.aborted || quitting || window !== windowRef || window.isDestroyed()) return;
+    if (choice.response === 0) {
+        if (sessionNeedsReload) showMainWindow();
+        else await reloadMainWindow();
+    } else if (choice.response === 1) {
+        await openAppLogs();
+    }
 }
 
 function rendererLogSource(value) {
@@ -725,7 +777,7 @@ function sendJson(res, status, value) {
     res.end(body);
 }
 
-function sendBuffer(req, res, status, contentType, body, cacheControl = 'no-store') {
+function sendBuffer(req, res, status, contentType, body, cacheControl = 'no-store', extraHeaders = {}) {
     res.writeHead(status, {
         'Content-Type': contentType,
         'Content-Length': body.length,
@@ -733,7 +785,8 @@ function sendBuffer(req, res, status, contentType, body, cacheControl = 'no-stor
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'SAMEORIGIN',
         'Referrer-Policy': 'no-referrer',
-        'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'; frame-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+        'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'; frame-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'none'; form-action 'none'",
+        ...extraHeaders
     });
     if (req.method === 'HEAD') res.end();
     else res.end(body);
@@ -748,10 +801,15 @@ function safeStaticPath(urlPath) {
     return candidate;
 }
 
+function cachedPackFileRevision(stat) {
+    return stat?.isFile() ? `${stat.mtimeMs}:${stat.size}` : '';
+}
+
 async function apiInfo() {
     const logPath = await resolveLogPath();
     const state = await readPackState();
     const config = await readConfig();
+    const packFileRevision = cachedPackFileRevision(await fsp.stat(productionPackPath()).catch(() => null));
     const logExists=Boolean(logPath&&fs.existsSync(logPath));
     recordLogAvailability(logExists);
     return {
@@ -764,7 +822,8 @@ async function apiInfo() {
         logSelection: config.logSelection === 'manual' ? 'manual' : 'automatic',
         safety: 'log/local-file reads only; optional static wiki data pack',
         dataPack: dataPackRefreshState(state),
-        productionPack: fs.existsSync(productionPackPath()),
+        productionPack: Boolean(packFileRevision),
+        packFileRevision,
         windowState: windowSettings(config),
         desktop: true
     };
@@ -830,10 +889,23 @@ async function requestHandler(req, res) {
 
         // The production data pack lives in Electron's writable userData folder.
         if (pathname === '/data/eye-of-zomm-pack.json') {
-            const target = productionPackPath();
-            if (!fs.existsSync(target)) return sendJson(res, 404, { error: 'No cached production pack' });
-            const body = await fsp.readFile(target);
-            return sendBuffer(req, res, 200, 'application/json; charset=utf-8', body, 'no-store');
+            const handle = await fsp.open(productionPackPath(), 'r').catch(error => {
+                if (error.code === 'ENOENT') return null;
+                throw error;
+            });
+            if (!handle) return sendJson(res, 404, { error: 'No cached production pack' });
+            try {
+                // The open file may outlive an atomic replacement at its path.
+                // Stamp the response with the revision of the bytes it contains.
+                const revision = cachedPackFileRevision(await handle.stat());
+                if (!revision) return sendJson(res, 404, { error: 'No cached production pack' });
+                const body = await handle.readFile();
+                return sendBuffer(req, res, 200, 'application/json; charset=utf-8', body, 'no-store', {
+                    'X-Eye-Of-Zomm-Pack-Revision': revision
+                });
+            } finally {
+                await handle.close();
+            }
         }
 
         const target = safeStaticPath(pathname);
@@ -954,21 +1026,32 @@ function createWindow(config = {}, savedPlacement = {}) {
             event.preventDefault();app.quit();
         }
     });
+    const mainWindow = windowRef;
+    const memoryTimer = setInterval(() => recordRendererMemory(mainWindow), 30_000);
+    memoryTimer.unref();
     const unavailable = () => { sessionNeedsReload = true; overlayHost?.markSessionUnavailable(); };
-    windowRef.webContents.on('render-process-gone', (_event, details) => {
+    mainWindow.webContents.on('render-process-gone', (_event, details) => {
         clearTimeout(rendererStartupTimer);
         appLog.record('renderer.gone',{stage:'renderer',reason:details?.reason,exitCode:details?.exitCode});
         unavailable();
+        const message = details?.reason === 'oom'
+            ? 'The Eye of Zomm window ran out of memory.'
+            : 'The Eye of Zomm window stopped working.';
+        void offerWindowRecovery(mainWindow, message);
     });
     windowRef.webContents.on('render-process-gone',()=>rendererDrain?.reset());
     windowRef.webContents.on('render-process-gone', () => {discoveryHost?.clear();void captureHost?.stop().catch(()=>{});});
     windowRef.webContents.on('did-start-navigation', (details, _url, isInPlace, isMainFrame) => {
         if (!(details.isMainFrame??isMainFrame)||(details.isSameDocument??isInPlace))return;
+        dismissWindowRecovery();
         rendererDrain?.reset();discoveryHost?.clear();void captureHost?.stop().catch(()=>{});
         appLog.record('window.load',{stage:'renderer'});
         clearTimeout(rendererStartupTimer);
         const started=Date.now();
-        rendererStartupTimer=setTimeout(()=>appLog.record('renderer.startup-stalled',{stage:'renderer',durationMs:Date.now()-started}),15000);
+        rendererStartupTimer=setTimeout(()=>{
+            appLog.record('renderer.startup-stalled',{stage:'renderer',durationMs:Date.now()-started});
+            void offerWindowRecovery(mainWindow, 'The Eye of Zomm window is taking too long to load.');
+        },15000);
         rendererStartupTimer.unref?.();
     });
     windowRef.webContents.on('did-fail-load', (_event, errorCode, _description, _url, isMainFrame) => {
@@ -976,6 +1059,7 @@ function createWindow(config = {}, savedPlacement = {}) {
         if(!isMainFrame||errorCode===-3)return;
         clearTimeout(rendererStartupTimer);
         appLog.record('window.load-failed',{stage:'renderer',exitCode:errorCode});
+        void offerWindowRecovery(mainWindow, 'The Eye of Zomm window could not load.');
     });
     windowRef.webContents.on('preload-error', (_event, _preloadPath, error) => {
         appLog.record('window.preload-failed',{stage:'renderer',error});
@@ -988,12 +1072,16 @@ function createWindow(config = {}, savedPlacement = {}) {
         if(!match)return;
         appLog.record('renderer.error',{stage:'renderer',error:{name:match[1]||match[2]||'Error'},source:rendererLogSource(details.sourceId),line:details.lineNumber});
     });
-    windowRef.webContents.on('unresponsive', () => {appLog.record('window.unresponsive',{stage:'renderer'});unavailable();});
+    windowRef.webContents.on('unresponsive', () => {
+        appLog.record('window.unresponsive',{stage:'renderer'});
+        recordRendererMemory(mainWindow);
+        unavailable();
+    });
     windowRef.webContents.on('responsive', () => {appLog.record('window.responsive',{stage:'renderer'});sessionNeedsReload=false;});
     windowRef.webContents.on('did-start-loading', () => overlayHost?.markSessionUnavailable());
     // Hidden overlay windows still count as open Electron windows. Once the
     // session window really closes, quit rather than leaving orphaned panels.
-    windowRef.on('closed', () => { clearTimeout(rendererStartupTimer);void windowPlacement?.dispose().catch(error=>console.warn('[Eye of Zomm] window placement:',error?.message));windowRef = null; if (!quitting) app.quit(); });
+    windowRef.on('closed', () => { clearTimeout(rendererStartupTimer);clearInterval(memoryTimer);dismissWindowRecovery();void windowPlacement?.dispose().catch(error=>console.warn('[Eye of Zomm] window placement:',error?.message));windowRef = null; if (!quitting) app.quit(); });
     void windowRef.loadURL(`http://${HOST}:${port}/`).catch(error=>appLog.record('window.load-failed',{stage:'renderer',error}));
 }
 
@@ -1085,12 +1173,18 @@ async function bootstrap() {
     void getAppUpdater().startup().catch(() => console.warn('[Eye of Zomm] application update check unavailable.'));
 }
 
-const rendererLogEvents=new Set(['renderer.ready','renderer.error','renderer.rejection','log.info-failed','log.read-failed','log.choose-failed','dataset.refresh-failed']);
+const rendererLogEvents=new Set(['renderer.ready','renderer.error','renderer.rejection','log.info-failed','log.read-failed','log.line-too-long','log.choose-failed','dataset.refresh-failed']);
 const trustedAppLogSender=event=>Boolean(windowRef&&!windowRef.isDestroyed()&&event.sender===windowRef.webContents&&event.senderFrame===windowRef.webContents.mainFrame&&event.senderFrame?.url===`http://${HOST}:${port}/`);
 ipcMain.handle('eye-of-zomm:app-log:record',(event, name, details)=>{
     if(!trustedAppLogSender(event)||!rendererLogEvents.has(name)||!details||typeof details!=='object'||Array.isArray(details))return false;
-    if(name==='renderer.ready')clearTimeout(rendererStartupTimer);
-    return appLog.record(name,{stage:details.stage,error:details.error,source:rendererLogSource(details.source),line:details.line,column:details.column});
+    if(name==='renderer.ready'){
+        clearTimeout(rendererStartupTimer);
+        sessionNeedsReload=false;
+        dismissWindowRecovery();
+    }
+    const recorded=appLog.record(name,{stage:details.stage,error:details.error,source:rendererLogSource(details.source),line:details.line,column:details.column});
+    if(name==='renderer.ready')recordRendererMemory(windowRef);
+    return recorded;
 });
 ipcMain.handle('eye-of-zomm:app-log:open',event=>trustedAppLogSender(event)?openAppLogs():{ok:false});
 
@@ -1198,6 +1292,7 @@ app.on('window-all-closed', () => {
 app.on('before-quit', event => {
     if (quitReady) return;
     event.preventDefault();if (quitFlush) return;quitting = true;
+    dismissWindowRecovery();
     quitFlush=(async()=>{
         if(rendererDrain && !await rendererDrain.drain() && windowRef && !windowRef.isDestroyed()){
             quitting=false;rendererDrain.resume();

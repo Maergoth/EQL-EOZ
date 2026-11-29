@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {wikiLocationToWorld} from '../app/coordinate-system.js';
 import {EQLogParser} from '../app/parser.js';
+import {frameLogLines} from '../app/log-line-buffer.js';
 import {catalogBaseStats,scaledItemStats} from '../app/item-scaling.js';
 import {characterCatalogDetails} from '../app/character-item-card.js';
 import {createCrawlMode} from '../app/crawl-mode.js';
@@ -75,7 +76,7 @@ assert(resetFrom>=0&&resetTo>resetFrom&&consumeFrom>=0&&consumeTo>consumeFrom);
 const triggerCalls=[], discoveryCalls=[], contributionCalls=[], notices=[], publications=[];
 const overlayOwner={consume:(...args)=>triggerCalls.push(args),flush(){},publish:async()=>publications.push(parser.snapshot())};
 const discoveryOwner={consume:(...args)=>discoveryCalls.push(args)};
-const splitContext=vm.createContext({featureEnabled:id=>registryEnabled({},id),featureForPanel,featureForView,parser,partialLine:'[Wed Oct 21 12:00:02 2026] You slash Synthetic Keeper for ',logOffset:12345,
+const splitContext=vm.createContext({featureEnabled:id=>registryEnabled({},id),featureForPanel,featureForView,parser,frameLogLines,discardingOversizedLogLine:false,partialLine:'[Wed Oct 21 12:00:02 2026] You slash Synthetic Keeper for ',logOffset:12345,
     selectedEncounterId:'old-fight',fightExpiryTimer:77,clearTimeout:id=>calls.push(['clear-timer',id]),
     renderAll:()=>calls.push(['render-split']),showNotice:message=>notices.push(message),overlaySession:overlayOwner,wikiDiscovery:discoveryOwner,
     // Collection/outbox behavior has its own fixtures; splitting a session must

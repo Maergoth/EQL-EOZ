@@ -237,21 +237,30 @@ or private paths. A log failure must not break startup, normal use or recovery.
 Renderer error/rejection listeners run before the module's asynchronous setup;
 native console/load listeners also cover failures before that module can run.
 `renderer.ready` marks the first usable main render, independently of later
-dataset or log availability. Repeated polling failures must remain bounded.
+dataset or log availability. Native renderer memory totals are sampled at
+readiness, during a detected freeze, and every 30 seconds while the process
+exists. They carry only numeric memory sizes and omit process IDs. Repeated
+polling failures must remain bounded.
 
 Settings → Help and support and the native tray offer **Open app logs**. The tray
 and fixed manual folder paths remain useful when a blank renderer cannot open
-Settings. Preserve the separate redacted snapshot export. Test failure capture,
-rotation, privacy, malformed reports and unavailable-storage behavior with
-synthetic fixtures. Run `npm run test:app-logging` to exercise the real app with
-an isolated profile, an absent game log, an old archive and a renderer crash.
+Settings. If a visible main window crashes, fails to load or misses the startup
+watchdog deadline, the native dialog can reload it or open the logs. A recovered
+renderer closes the pending dialog. Preserve the separate redacted snapshot
+export. Test failure capture, rotation, privacy, malformed reports and storage
+failures with synthetic fixtures. Run `npm run test:app-logging` to exercise the
+real app with an isolated profile, an absent game log, an old archive, a renderer
+crash and native dialog recovery.
 App logs are available starting in 1.0.16.
 
 ### Logs, identity, combat and sessions
 
-[app/parser.js](app/parser.js) turns supported log messages into typed events;
-`log-context.js`, `zone-identity.js`, `chat-item-mentions.js`, `combatants.js`
-and `dot-cast-order.js` hold narrower rules. `overlay-session.js` owns shared
+[app/parser.js](app/parser.js) turns supported log messages into typed events.
+`log-line-buffer.js` bounds incomplete renderer input while preserving the
+next complete line. The app log records when an oversized line was discarded.
+`log-context.js`, `zone-identity.js`,
+`chat-item-mentions.js`, `combatants.js` and `dot-cast-order.js` hold
+narrower rules. `overlay-session.js` owns shared
 session/timer state and compact presentation snapshots. Native log selection,
 bounded reads and contextual history belong to `desktop/log-selection.cjs`,
 `desktop/main.cjs` and `desktop/log-context-history.cjs`.
@@ -260,6 +269,8 @@ Treat a source switch, truncation, zone visit, cursor reset and New session as
 explicit boundaries. Historical context reads must not replay counters or
 authorize new wiki writes. Maintain partial-line handling and byte offsets;
 do not replace the tail reader with repeated full-file parsing.
+The Combat view renders a page of encounter events at a time. Keep the
+session and encounter totals independent of the displayed page.
 
 Measured damage dealt and damage taken describe the same hit from different
 perspectives; summing them double-counts it. Keep healing, rune capacity and
@@ -591,7 +602,9 @@ screenshots, and do not infer unseen zero drops or drop probabilities. See
 ### Public dataset, producer mirrors and updates
 
 `desktop/main.cjs` owns verified bootstrap/cache selection and single-flight
-manifest refresh. `scripts/fetch-bootstrap-pack.mjs` verifies release inputs;
+manifest refresh. The renderer shares concurrent catalog loads and tracks the
+saved file revision so periodic checks only reload when the file changes.
+`scripts/fetch-bootstrap-pack.mjs` verifies release inputs.
 `server/` mirrors the canonical wiki exporter/parser/count/catalog sources.
 The build bootstrap compacts the same full public pack and adds provenance
 metadata; it does not filter out entities. This public pack is separate from

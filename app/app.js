@@ -1,4 +1,5 @@
 import { EQLogParser } from './parser.js';
+import {frameLogLines} from './log-line-buffer.js';
 import {FEATURE_IDS,normalizeFeatures,validateFeaturePatch,featureEnabled as registryEnabled,featureForView,featureForPanel} from './feature-registry.js';
 import {mountFeatureControls} from './feature-controls.js';
 import {mountFeatureVisibility} from './feature-visibility.js';
@@ -56,6 +57,7 @@ const ERAS = ['Classic','Kunark','Velious','Luclin','Planes of Power','Legacy of
 const parser = new EQLogParser({getPack:()=>pack});
 let pack = { meta:{}, zones:[], npcs:[], items:[] };
 let basePack=pack,liveEntrySnapshot={schemaVersion:1,entries:[]},liveEntriesTimer=null;
+let packLoadPromise=null,packLoadRequestedRevision='',handledPackFileRevision='';
 const crawlMode=createCrawlMode({getPack:()=>pack});
 let observationPack=null,observationResolver=null;
 const observationSession=globalThis.crypto.randomUUID();
@@ -83,6 +85,7 @@ let normalizedZoneKeys = new Map();
 let bridgeInfo = null;
 let logOffset = 0;
 let partialLine = '';
+let discardingOversizedLogLine = false;
 let observedLogCursor = 0;
 let viewerReady = false;
 let pollTimer = null;
@@ -422,7 +425,32 @@ function mutate(path) {
     return api(path, { method:'POST' });
 }
 
-async function loadPack() {
+async function loadPack(info=null,{force=false}={}) {
+    const revision=packFileRevision(info);
+    if(packLoadPromise){
+        // The startup load, timer and explicit refresh share one large parse.
+        // A newer file waits for it, then gets its own generation if needed.
+        if(!revision||revision===packLoadRequestedRevision)return packLoadPromise;
+        try{await packLoadPromise;}catch{/* A newer generation can still succeed. */}
+        if(revision===handledPackFileRevision)return;
+        return loadPack({packFileRevision:revision},{force});
+    }
+    if(!force&&revision&&revision===handledPackFileRevision)return;
+    packLoadRequestedRevision=revision;
+    const task=loadPackSnapshot();packLoadPromise=task;
+    try{return await task;}finally{if(packLoadPromise===task){packLoadPromise=null;packLoadRequestedRevision='';}}
+}
+
+function packFileRevision(info){
+    const value=info?.packFileRevision;
+    return typeof value==='string'&&value.length<=128&&!/[\u0000-\u001f\u007f]/.test(value)?value:'';
+}
+
+function acceptPackStatus(info){
+    bridgeInfo={...(bridgeInfo||{}),dataPack:info.dataPack,productionPack:info.productionPack,packFileRevision:info.packFileRevision};
+}
+
+async function loadPackSnapshot() {
     // Prefer a real locally-cached/exported production pack. The bundled
     // sample remains a safe offline fallback and never causes wiki API work.
     const candidates = [
@@ -433,18 +461,24 @@ async function loadPack() {
     let lastError = null;
 
     for (const url of candidates) {
+        let revision='';
         try {
             const res = await fetch(url, { cache:'no-store' });
             if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+            if(url===candidates[0])revision=packFileRevision({packFileRevision:res.headers?.get?.('X-Eye-Of-Zomm-Pack-Revision')});
             const nextPack = await res.json();
             if (!nextPack || !(Number(nextPack.meta?.schemaVersion) >= 3) || !Array.isArray(nextPack.zones) || !Array.isArray(nextPack.npcs) || !Array.isArray(nextPack.items)) {
-                throw new Error('invalid Eye of Zomm data pack');
+                throw Object.assign(new Error('invalid Eye of Zomm data pack'),{code:'invalid-pack-schema'});
             }
             basePack = nextPack;
             pack = applyLiveWikiOverlay(basePack,liveEntrySnapshot);
+            if(revision)handledPackFileRevision=revision;
             break;
         } catch (error) {
             lastError = error;
+            // Only permanent failures for these exact bytes suppress retries.
+            // Failed requests and body reads remain eligible on the next poll.
+            if(revision&&(error?.name==='SyntaxError'||error?.code==='invalid-pack-schema'))handledPackFileRevision=revision;
         }
     }
 
@@ -543,13 +577,14 @@ function renderPackSyncStatus(sync = bridgeInfo?.dataPack || {}) {
 async function checkForDesktopPackRefresh() {
     try {
         const info = await api('/api/info');
-        bridgeInfo = { ...(bridgeInfo || {}), dataPack:info.dataPack, productionPack:info.productionPack };
+        acceptPackStatus(info);
         const stateVersion = String(info?.dataPack?.version || '');
         const activeManifestVersion = String(pack?.meta?.manifestVersion || '');
-        if (info?.productionPack && stateVersion && stateVersion !== activeManifestVersion) {
-            await loadPack();
+        const revision=packFileRevision(info);
+        if (info?.productionPack && (revision?revision!==handledPackFileRevision:stateVersion&&stateVersion!==activeManifestVersion)) {
+            await loadPack(info);
         }
-        renderPackSyncStatus(info.dataPack);
+        renderPackSyncStatus(bridgeInfo?.dataPack||info.dataPack);
     } catch(error){recordAppLog('dataset.refresh-failed',error,{stage:'pack-refresh'});}
     schedulePackRefreshCheck(30000);
 }
@@ -581,6 +616,7 @@ function clearSourceLocation() {
     parser.resetSourceContext();
     clearActiveRoute({clearViewer:false});
     partialLine = '';
+    discardingOversizedLogLine = false;
     retireViewerLocation();
     logCatchupBurst = 0;
     overlaySession.requestPublish();
@@ -631,6 +667,7 @@ async function pollLog() {
             if(data.logContext)parser.seedLogContext(data.logContext);
             logOffset = Number(data.startOffset) || 0;
             partialLine = '';
+            discardingOversizedLogLine = false;
         }
         if (typeof data.text === 'string' && data.text.length) {
             let incoming = data.text;
@@ -638,6 +675,7 @@ async function pollLog() {
             // Drop that one fragment rather than inventing a malformed event.
             if (data.reset && Number(data.startOffset) > 0) {
                 const firstNewline = incoming.indexOf('\n');
+                if(firstNewline<0)discardingOversizedLogLine=true;
                 incoming = firstNewline >= 0 ? incoming.slice(firstNewline + 1) : '';
             }
             if (incoming) {
@@ -673,9 +711,10 @@ async function pollLog() {
 
 function consumeText(text, allowTransientUi = true) {
     const previousLocation = parser.location;
-    const combined = partialLine + text;
-    const lines = combined.split(/\n/);
-    partialLine = lines.pop() || '';
+    const framed=frameLogLines(text,{partial:partialLine,discarding:discardingOversizedLogLine});
+    if(framed.dropped>0)recordAppLog('log.line-too-long',null,{stage:'log-read'});
+    partialLine=framed.partial;discardingOversizedLogLine=framed.discarding;
+    const lines=framed.lines;
     let zoneChanged = false;
     let latestLocation = null;
     let requiresFullRender = false;
@@ -1240,12 +1279,14 @@ function encounterLabel(encounter) {
 
 function renderEncounters(s) {
     const encounters = s.encounters || [];
+    const eventHost=$('#combat-events'),pageSize=200;
     if (!encounters.length) {
         selectedEncounterId = '';
         $('#combat-encounters').className = 'encounter-list empty-state';
         $('#combat-encounters').textContent = 'No encounters yet.';
         $('#encounter-detail-title').textContent = 'Select an encounter';
-        $('#combat-events').innerHTML = '<div class="empty-state">No parsed combat events yet.</div>';
+        delete eventHost.dataset.encounterId;delete eventHost.dataset.eventPage;
+        eventHost.innerHTML = '<div class="empty-state">No parsed combat events yet.</div>';
         return;
     }
 
@@ -1267,9 +1308,17 @@ function renderEncounters(s) {
 
     const selected = encounters.find(encounter => encounter.id === selectedEncounterId) || encounters[0];
     $('#encounter-detail-title').textContent = encounterLabel(selected);
-    $('#combat-events').innerHTML = selected.events.slice().reverse().map(e => `
+    const events=selected.events||[],pageCount=Math.max(1,Math.ceil(events.length/pageSize));
+    const previousPage=eventHost.dataset.encounterId===selected.id?Number(eventHost.dataset.eventPage)||0:0;
+    const page=Math.max(0,Math.min(pageCount-1,previousPage)),end=events.length-page*pageSize,start=Math.max(0,end-pageSize);
+    eventHost.dataset.encounterId=selected.id;eventHost.dataset.eventPage=String(page);
+    const count=page===0?`Showing the latest ${formatNum(end-start)} of ${formatNum(events.length)} events.`:`Showing events ${formatNum(page*pageSize+1)}–${formatNum(page*pageSize+end-start)} of ${formatNum(events.length)}, newest first.`;
+    const navigation=pageCount>1?`<div class="capture-actions"><button class="secondary-button" type="button" data-combat-events-newer ${page===0?'disabled':''}>← Newer</button><span class="settings-helper">Page ${page+1} of ${pageCount}</span><button class="secondary-button" type="button" data-combat-events-older ${page===pageCount-1?'disabled':''}>Older →</button></div>`:'';
+    eventHost.innerHTML = (events.length?`<p class="settings-helper" role="status">${count} Encounter totals include all events.</p>${navigation}`:'')+events.slice(start,end).reverse().map(e => `
         <div class="combat-line"><span>${esc(e.type)}</span><span>${esc(eventText(e))}</span><span>${esc(e.victim || e.target || '')}</span><span>${e.amount ? formatNum(e.amount) : ''}</span></div>`
     ).join('') || '<div class="empty-state">No events recorded for this encounter.</div>';
+    eventHost.querySelector('[data-combat-events-newer]')?.addEventListener('click',()=>{eventHost.dataset.eventPage=String(page-1);renderEncounters(state());});
+    eventHost.querySelector('[data-combat-events-older]')?.addEventListener('click',()=>{eventHost.dataset.eventPage=String(page+1);renderEncounters(state());});
 }
 
 function renderDropLog(s) {
@@ -2244,6 +2293,7 @@ async function applyLogSelection(info) {
     whatsNew.refresh();
     logOffset = 0;
     partialLine = '';
+    discardingOversizedLogLine = false;
     parser.character = '';
     parser.setCharacterFromFilename(info.logPath || '');
     $('#settings-eq-root').textContent = info.eqRootPath || 'No folder selected';
@@ -2411,7 +2461,7 @@ function wireUi() {
                 renderPackSyncStatus(result.dataPack);
             }
             $('#pack-update-status').textContent = result.status || (result.ok ? 'current' : 'unavailable');
-            if (result.productionPack) await loadPack();
+            if (result.productionPack) await loadPack(await api('/api/info'),{force:true});
             if (!result.ok && result.error) {
                 recordAppLog('dataset.refresh-failed',null,{stage:'pack-refresh'});
                 showNotice(`Using the last valid dataset. Update unavailable: ${result.error}`, { tone:'warning' });

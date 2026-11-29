@@ -17,6 +17,7 @@ export const PACKAGED_RUNTIME_SOURCES = Object.freeze([
     'app/assets/eye-of-zomm.svg',
     'app/styles.css',
     'app/app.js',
+    'app/log-line-buffer.js',
     'app/feature-registry.js',
     'app/feature-controls.js',
     'app/feature-visibility.js',

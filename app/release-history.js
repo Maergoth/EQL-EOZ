@@ -2,6 +2,28 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.0.17",
+  "title": "Lower memory use and window recovery",
+  "changes": [
+    "Avoid repeatedly parsing an unchanged wiki dataset during background refresh, and share overlapping dataset loads.",
+    "Bound incomplete and oversized log lines while continuing with the next complete valid line.",
+    "Browse Combat encounter events in 200-event pages without changing full encounter history or totals.",
+    "Recover a crashed or stalled window through native Reload window and Open app logs actions. Private app logs now include periodic renderer-memory measurements."
+  ],
+  "steps": [
+    {
+      "title": "Recover the window and collect its app log",
+      "image": "1.0.17/app-memory-recovery",
+      "view": "settings",
+      "action": "Open Settings",
+      "copy": "If the window crashes or takes too long to start, use the native recovery dialog to Reload window or Open app logs. From a working window, use Settings → Help and support → Open app logs. After reproducing a problem, share eye-of-zomm.log with support. It now includes periodic renderer-memory measurements. These are app diagnostics, separate from EverQuest logs.",
+      "alt": "Actual Eye of Zomm 1.0.17 Settings filtered to App logs, showing the version header, Open app logs button, successful folder request and expanded manual recovery instructions.",
+      "caption": "Production Settings, main and preload in isolated sandboxed Electron with synthetic profiles. The fixture records the actual app-log folder request and verifies blank-start and crash recovery with controlled native-dialog responses.",
+      "imageSha256": "fa1fcfa1e4f84556306f24b8f477140dab5fa909b6eea947149351325bf5b5f2"
+    }
+  ]
+},
+{
   "version": "1.0.16",
   "title": "App logs and safer startup",
   "changes": [

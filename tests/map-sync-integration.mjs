@@ -6,6 +6,7 @@ import { createCrawlMode } from '../app/crawl-mode.js';
 import { formatWorldLocationForGameMap, formatWorldLocationForPlayer } from '../app/coordinate-system.js';
 import { resolveZoneRecord, viewerZoneName,viewerZoneTarget,loggedZoneName } from '../app/zone-identity.js';
 import {locationPollDelay} from '../app/movement-tracking.js';
+import {frameLogLines} from '../app/log-line-buffer.js';
 import {featureEnabled as registryEnabled} from '../app/feature-registry.js';
 
 const source = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');
@@ -61,7 +62,7 @@ function harness() {
         parser, crawlMode:createCrawlMode(),crawlContext:()=>({zone:parser.zone}),pack:{ zones }, normalizedZoneKeys:new Map(), resolveZoneRecord,viewerZoneTarget,loggedZoneName, formatWorldLocationForPlayer,
         settings:{ mapMode:'top' }, bridgeInfo:{ eqRootExists:true, logExists:true,eqRootPath:'synthetic-root-a',logPath:'eqlog_Synthetic_example.txt' },mapDataRevision:0,
         viewerFolderStatus:'ready', viewerZoneState:{ zone:'', status:'idle', message:'' },
-        partialLine:'', activeRoute:null, renderedRareViewerKey:'', pendingViewerLocation:null,latestLocationSync:null,
+        partialLine:'', discardingOversizedLogLine:false,frameLogLines,activeRoute:null, renderedRareViewerKey:'', pendingViewerLocation:null,latestLocationSync:null,
         overlaySession:{ inputs:[], requests:0, consume(event, context) { this.inputs.push({ event, context }); }, flush() {}, requestPublish(){this.requests++;} },
         wikiDiscovery:{consume() {}},cancelDiscoveryChecks(){},
         discoveryContributionFlow:{cancelled:0,cancelWhere(){this.cancelled++;return Promise.resolve();}},
@@ -197,8 +198,17 @@ for(const change of ['log','root','both','mode-only']){
 }
 {
     const h=harness();sourceOwners(h);h.context.logOffset=100;h.parser.location={x:12,y:34,z:56};h.context.pendingViewerLocation={...h.parser.location};h.context.partialLine='Old source fragment';
+    h.context.discardingOversizedLogLine=true;
     h.context.api=async()=>({logPath:'eqlog_Another_example.txt',logExists:true,reset:true,startOffset:0,text:'',newOffset:20});await h.context.pollLog();
     assert.equal(h.parser.character,'Another');assert.equal(h.parser.location,null);assert.equal(h.context.pendingViewerLocation,null);assert.equal(h.context.partialLine,'');assert.equal(h.context.mapDataRevision,1);assert.equal(h.viewer.clears,1,'automatic newest-log following clears the displayed player');
+    assert.equal(h.context.discardingOversizedLogLine,false,'Replacing the source clears the old oversized-line discard state');
+}
+{
+    const h=harness();sourceOwners(h);h.context.features.map=false;
+    h.context.api=async()=>({logPath:h.context.bridgeInfo.logPath,logExists:true,reset:true,startOffset:100,text:'An initial mid-line fragment without a newline',newOffset:150,length:150});
+    await h.context.pollLog();assert.equal(h.context.discardingOversizedLogLine,true,'A reset tail without a newline keeps discarding its first partial record across later reads');
+    h.context.api=async()=>({logPath:h.context.bridgeInfo.logPath,logExists:true,startOffset:150,text:'You hit a synthetic rat for 999 points of damage.\nYou hit a synthetic rat for 7 points of damage.\n',newOffset:250,length:250});
+    await h.context.pollLog();assert.equal(h.parser.totalDamage,7,'The later suffix of an initial partial record cannot become a fabricated event');assert.equal(h.context.discardingOversizedLogLine,false);
 }
 {
     const h=harness(),blocked=deferred();const polls=sourceOwners(h);

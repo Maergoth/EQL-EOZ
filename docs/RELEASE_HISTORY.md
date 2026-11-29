@@ -1,5 +1,20 @@
 # Browsable release history
 
+The 1.0.17 image shows the actual Settings search filtered to the app-log
+filename, with the release's version header, Open app logs success and expanded
+manual recovery instructions. The production main/preload fixture uses isolated
+synthetic profiles, records the fixed folder request and verifies blank-start
+and crash recovery with controlled native-dialog responses. It also checks
+native renderer-memory records and the served dataset file revision. No
+installed profile, player records, reporter logs or public wiki requests are
+used. Reproduce with
+`node scripts/test-app-logging.mjs --screenshot <private-output.png>`.
+The capture is visually reviewed and contains only generic recovery paths,
+without host usernames or temporary filesystem paths. Its version-owned PNG has
+SHA-256 `fa1fcfa1e4f84556306f24b8f477140dab5fa909b6eea947149351325bf5b5f2`.
+Earlier release entries and image bytes remain unchanged. Final platform,
+package and publication acceptance are separate from this fixture evidence.
+
 The 1.0.16 image shows the production Settings → Help and support controls,
 including Open app logs, its successful native folder request and expanded
 manual recovery instructions. The production main/preload fixture uses isolated

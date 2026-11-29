@@ -1,6 +1,6 @@
 # Eye of Zomm implementation status
 
-Current `v1.0.16` candidate: record bounded private app startup and error diagnostics separately from EverQuest game logs, with Settings/tray access and manual recovery paths for a blank window. Preserve unfamiliar legacy archived contribution fields without blocking startup and avoid repeated full-queue serialization during discoveries. Fatal promise-rejection evidence survives noisy-error throttling. The [developer guide](../DEVELOPMENT.md#app-diagnostics-and-failure-recovery) describes the privacy and recovery boundary. Synthetic native checks do not establish the cause of an individual support report or replace final platform/package and publication receipts.
+Current `v1.0.17` candidate: reduce renderer memory pressure by sharing dataset loads and skipping unchanged file revisions, bounding incomplete log input, and paging Combat encounter events without changing full totals. Native recovery offers Reload window and Open app logs after a crash or stalled startup; bounded private app diagnostics include periodic renderer-memory measurements. See the [developer guide](../DEVELOPMENT.md#app-diagnostics-and-failure-recovery). Isolated synthetic checks establish these behaviors, not the cause or resolution of an individual support report; final platform/package and publication receipts must identify the released commit.
 
 The older implementation and acceptance notes below retain historical context. They do not identify outstanding work or replace current source inspection.
 

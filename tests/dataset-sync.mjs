@@ -451,8 +451,8 @@ test('bootstrap packaging preserves complete and incomplete global count records
 });
 
 test('renderer fallback retains the whole producer count index for contribution previews',async()=>{
-    const start=rendererSource.indexOf('async function loadPack()'),end=rendererSource.indexOf('async function connectBridge()',start),value=classificationPack('renderer-counts'),calls=[];
-    const context=vm.createContext({pack:{meta:{},zones:[],npcs:[],items:[]},basePack:null,liveEntrySnapshot:{schemaVersion:1,entries:[]},applyLiveWikiOverlay,parser:{},settings:{},loggedZoneName,fetch:async url=>{calls.push(url);if(!url.includes('bootstrap'))throw Error('No local cache');return jsonResponse(value);},rebuildPackIndexes(){},buildEraSelect(){},buildItemSlotSelect(){},renderAll(){},$:()=>({textContent:''})});
+    const start=rendererSource.indexOf('async function loadPack('),end=rendererSource.indexOf('async function connectBridge()',start),value=classificationPack('renderer-counts'),calls=[];
+    const context=vm.createContext({pack:{meta:{},zones:[],npcs:[],items:[]},basePack:null,packLoadPromise:null,packLoadRequestedRevision:'',handledPackFileRevision:'',bridgeInfo:null,liveEntrySnapshot:{schemaVersion:1,entries:[]},applyLiveWikiOverlay,parser:{},settings:{},loggedZoneName,fetch:async url=>{calls.push(url);if(!url.includes('bootstrap'))throw Error('No local cache');return jsonResponse(value);},rebuildPackIndexes(){},buildEraSelect(){},buildItemSlotSelect(){},renderAll(){},$:()=>({textContent:''})});
     vm.runInContext(rendererSource.slice(start,end),context);await vm.runInContext('loadPack()',context);
     assert.deepEqual(context.pack.lootSourceCounts,value.lootSourceCounts);assert.equal(context.pack.meta.lootSourceCountsVersion,2);assert.deepEqual(context.pack.npcs[0].aliases,['Guardian Redirect']);assert.equal(calls.length,2);
     assert.deepEqual(context.pack.wikiRelationshipCoverage,value.wikiRelationshipCoverage);
@@ -460,13 +460,13 @@ test('renderer fallback retains the whole producer count index for contribution 
 });
 
 test('the renderer skips primary caches with missing or nonnumeric schema versions', async () => {
-    const start = rendererSource.indexOf('async function loadPack()');
+    const start = rendererSource.indexOf('async function loadPack(');
     const end = rendererSource.indexOf('async function connectBridge()', start);
     assert(start >= 0 && end > start, 'Renderer pack loader remains available for behavioral testing');
     for (const schemaVersion of [undefined, 'not-a-schema']) {
         const calls = [];
         const context = vm.createContext({
-            pack:{ meta:{}, zones:[], npcs:[], items:[] },basePack:null,liveEntrySnapshot:{schemaVersion:1,entries:[]},applyLiveWikiOverlay, parser:{}, settings:{},loggedZoneName,
+            pack:{ meta:{}, zones:[], npcs:[], items:[] },basePack:null,packLoadPromise:null,packLoadRequestedRevision:'',handledPackFileRevision:'',bridgeInfo:null,liveEntrySnapshot:{schemaVersion:1,entries:[]},applyLiveWikiOverlay, parser:{}, settings:{},loggedZoneName,
             fetch:async url => {
                 calls.push(url);
                 return jsonResponse(url.includes('bootstrap') ? pack('fallback') : { ...pack('invalid'), meta:{ schemaVersion } });
