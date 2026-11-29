@@ -2136,7 +2136,9 @@ async function syncLocationToViewer(showFeedback = true, requestedLocation = nul
         if (!isCurrent() || !loaded) return false;
     }
     if (!isCurrent()) return false;
-    const result = await apiObj.syncLocation(location, { mode:settings.mapMode || 'first', timestamp:Date.now() });
+    let result;
+    try { result = await apiObj.syncLocation(location, { mode:settings.mapMode || 'first', timestamp:Date.now() }); }
+    catch { return false; }
     if (!isCurrent()) return false;
     if (!result?.ok) {
         const message = result?.message || 'The zone is not ready for location sync yet.';
@@ -2156,13 +2158,17 @@ function setActiveMapMode(mode) {
 }
 
 async function setMapMode(mode, showFeedback = true) {
+    const epoch=mapFeatureEpoch;
     const apiObj = await waitForViewerApi();
     if (!apiObj) return false;
     if (!apiObj.status?.().zone || viewerZoneState.status !== 'ready' || viewerZoneState.zone !== zoneKey(state().zone)) {
         const loaded = await syncZoneToViewer(showFeedback);
         if (!loaded) return false;
     }
-    const result = await apiObj.setView(mode);
+    let result;
+    try { result = await apiObj.setView(mode); }
+    catch { return false; }
+    if(epoch!==mapFeatureEpoch||!embeddedViewerNeeded())return false;
     if (!result?.ok) {
         if (showFeedback) showNotice(result?.message || 'That map view is not available for this zone.', { tone:'warning' });
         return false;
@@ -2269,7 +2275,17 @@ async function calculateActiveRoute(options = {}) {
     const worldLocation = wikiLocationToWorld(npc?.loc);
     const wikiLocation = worldLocation?.slice(0, Number(pack.meta?.schemaVersion) >= 3 ? 3 : 2) || null;
     apiObj.clearPath?.();
-    const result = await apiObj.pathTo(activeRoute.name, wikiLocation);
+    let result;
+    try {
+        result = await apiObj.pathTo(activeRoute.name, wikiLocation);
+    } catch {
+        if (!isCurrent()) return false;
+        activeRoute.status = 'error';
+        activeRoute.message = 'The map could not calculate this route. Your destination is saved.';
+        renderMapRoutePlanner(state());
+        if (!automatic) showNotice(activeRoute.message, { tone:'warning' });
+        return false;
+    }
     if (!isCurrent()) return false;
 
     activeRoute.lastRoutedLocation = { ...s.location };
@@ -2294,7 +2310,10 @@ async function calculateActiveRoute(options = {}) {
     }
 
     const desiredMode = settings.mapMode || 'first';
-    if (desiredMode !== 'first') await apiObj.setView(desiredMode);
+    if (desiredMode !== 'first') {
+        try { await apiObj.setView(desiredMode); }
+        catch { /* The route stays available if its view could not change. */ }
+    }
     if (!isCurrent()) return false;
     setActiveMapMode(desiredMode);
     renderMapRoutePlanner(state());

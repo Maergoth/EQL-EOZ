@@ -82,6 +82,13 @@ try{
             const childExecute=(fn,...args)=>execute(frame(),fn,...args);
             const click=action=>mainExecute(map,action=>document.querySelector(`[data-map-action="${action}"]`).click(),action);
             const capture=async name=>{if(!screenshots)return;await mainExecute(map,()=>{for(const animation of document.getAnimations())if(animation.effect?.getTiming().iterations!==Infinity)animation.finish();});map.webContents.sendInputEvent({type:'mouseMove',x:120,y:20});map.webContents.invalidate();await wait(300);const image=await map.webContents.capturePage();await fs.writeFile(path.join(screenshots,name),image.toPNG());};
+            const mapFocusTarget=before.snapshot.session.map.npcs.find(npc=>npc.raidInstance);
+            await mainExecute(map,payload=>window.eyeOfZommOverlay.action('session:map-focus',payload),{id:mapFocusTarget.id,npc:mapFocusTarget.name,zone:'Mistmoore Castle',raidInstance:true});
+            await until(()=>mainExecute(map,()=>document.querySelector('[data-map-action="follow"]').getAttribute('aria-pressed')==='false'),'2D NPC focus disables Follow');
+            assert.equal(await mainExecute(map,()=>document.querySelector('[data-map-action="mode"]').textContent),'Map','NPC focus keeps the selected2D mode');
+            assert.equal(frame(),undefined,'NPC focus never creates an optional3D renderer');
+            assert.deepEqual((await state()).snapshot.session.map.location,logged,'2D NPC focus preserves the logged player location');
+            await click('reset');
             await click('mode');
             assert.equal(await mainExecute(map,()=>document.querySelector('[data-map-action="mode"]').textContent),'Top 3D','A ready mode control must apply the requested transition before waiting for its viewer');
             try{

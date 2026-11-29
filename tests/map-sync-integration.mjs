@@ -348,7 +348,9 @@ for (const outcome of ['failure', 'exception']) {
 // replacement must abort before clearing/routing and before mutating a newer
 // route, including cancellation while the presentation update is pending.
 for (const phase of ['api', 'folder', 'zone', 'location', 'path', 'view']) {
-for (const action of ['cancel', 'replace', 'zone-change']) {
+const actions = ['cancel', 'replace', 'zone-change'];
+if (phase === 'path' || phase === 'view') actions.push('map-release');
+for (const action of actions) {
     const blocked = deferred();
     const arrived = deferred();
     const calls = [];
@@ -382,14 +384,20 @@ for (const action of ['cancel', 'replace', 'zone-change']) {
     await arrived.promise;
     const previousCalls = [...calls];
     if (action === 'zone-change') snapshot.zone = 'Befallen';
+    else if (action === 'map-release') {
+        route.status = 'waiting';
+        context.routeRequestSerial += 1;
+    }
     else {
         context.activeRoute = action === 'cancel' ? null : { name:'New destination', zone:'Mistmoore Castle', status:'waiting' };
         context.routeRequestSerial += 1;
     }
-    blocked.resolve();
+    if (action === 'map-release') blocked.reject(Error('The Live Map connection closed.'));
+    else blocked.resolve();
     assert.equal(await pending, false, `${phase}/${action}: superseded route exits without throwing`);
     assert.deepEqual(calls, previousCalls, `${phase}/${action}: no stale route or presentation effects after cancellation`);
     if (action === 'replace') assert.equal(context.activeRoute.status, 'waiting', 'A previous route cannot mutate the replacement');
+    if (action === 'map-release') assert.equal(context.activeRoute.status, 'waiting', 'Leaving Live Map keeps the saved destination');
 }
 }
 
