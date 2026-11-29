@@ -9,11 +9,11 @@ const APP_LOG_EVENTS=Object.freeze([
     'window.load','window.ready','window.load-failed','window.preload-failed','window.unresponsive','window.responsive',
     'renderer.gone','renderer.error','renderer.rejection','renderer.ready','renderer.startup-stalled','renderer.memory','child.gone',
     'log.choose','log.choose-failed','log.info-failed','log.read-failed','log.lookup-slow','log.line-too-long','log.missing','log.ready',
-    'dataset.refresh-failed','storage.warning'
+    'dataset.refresh-failed','map.zone-load-start','map.zone-load-finished','map.viewer-failed','storage.warning'
 ]);
 const APP_LOG_STAGES=Object.freeze([
     'profile','loopback','game-folder','pack-refresh','overlay','frontend-cache','contribution-storage','character-storage',
-    'observations','create-window','renderer','game-log','log-picker','log-discovery','log-read','main-process','shutdown'
+    'observations','create-window','renderer','game-log','log-picker','log-discovery','log-read','map-viewer','main-process','shutdown'
 ]);
 const EVENTS=new Set(APP_LOG_EVENTS),STAGES=new Set(APP_LOG_STAGES);
 const REASONS=new Set(['clean-exit','abnormal-exit','killed','crashed','oom','launch-failed','integrity-failure','memory-eviction',

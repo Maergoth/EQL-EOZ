@@ -58,7 +58,7 @@ function harness() {
     };
     const operations = [];
     const context = vm.createContext({
-        features, featureEnabled:id=>registryEnabled(features,id),
+        features, featureEnabled:id=>registryEnabled(features,id),embeddedViewerNeeded:()=>registryEnabled(features,'map'),mapFeatureEpoch:0,recordAppLog(){},
         parser, crawlMode:createCrawlMode(),crawlContext:()=>({zone:parser.zone}),pack:{ zones }, normalizedZoneKeys:new Map(), resolveZoneRecord,viewerZoneTarget,loggedZoneName, formatWorldLocationForPlayer,
         settings:{ mapMode:'top' }, bridgeInfo:{ eqRootExists:true, logExists:true,eqRootPath:'synthetic-root-a',logPath:'eqlog_Synthetic_example.txt' },mapDataRevision:0,
         viewerFolderStatus:'ready', viewerZoneState:{ zone:'', status:'idle', message:'' },
@@ -366,7 +366,7 @@ for (const action of ['cancel', 'replace', 'zone-change']) {
     };
     const context = vm.createContext({
         activeRoute:route, routeRequestSerial:0, routeRefreshTimer:null, pack:{ meta:{ schemaVersion:3 } },
-        settings:{ mapMode:'top' }, state:() => snapshot,
+        settings:{ mapMode:'top' }, state:() => snapshot, embeddedViewerNeeded:() => true,
         zoneKey:value => String(value).toLowerCase(), npcNameKey:value => String(value).toLowerCase(),
         clearTimeout, renderMapRoutePlanner() {}, showNotice() {},
         waitForViewerApi:() => waitAt('api', api),

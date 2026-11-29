@@ -1,7 +1,7 @@
 {
   "name": "eqlwiki-eye-of-zomm",
   "productName": "EQLWiki - Eye of Zomm",
-  "version": "1.0.17",
+  "version": "1.0.18",
   "desktopName": "com.eqlwiki.eyeofzomm.desktop",
   "homepage": "https://github.com/Maergoth/EQL-EOZ",
   "description": "Local-first EQLWiki desktop app for EverQuest Legends logs, maps, NPCs, items, and wiki intelligence.",
@@ -10,7 +10,7 @@
   "main": "desktop/main.cjs",
   "type": "module",
   "scripts": {
-    "build:workers": "node scripts/prepare-ocr-assets.mjs && node scripts/build-appearance.mjs && node scripts/assemble-zone-viewer.mjs && node scripts/patch-viewer-terrain-indices.mjs && node scripts/build-navmesh-worker.mjs",
+    "build:workers": "node scripts/prepare-ocr-assets.mjs && node scripts/build-appearance.mjs && node scripts/assemble-zone-viewer.mjs && node scripts/patch-viewer-terrain-indices.mjs && node scripts/patch-viewer-worker-memory.mjs && node scripts/patch-viewer-archive-budget.mjs && node scripts/build-navmesh-worker.mjs",
     "audit:deps": "node scripts/audit-deps.mjs",
     "prestart": "npm run build:workers",
     "start": "electron .",
@@ -35,6 +35,8 @@
     "test:window-lifecycle": "node scripts/test-window-lifecycle.mjs",
     "test:app-logging": "node scripts/test-app-logging.mjs",
     "test:map-layout": "node scripts/test-map-layout.mjs && node scripts/test-map-player-marker.mjs",
+    "test:embedded-map-startup": "node scripts/test-embedded-map-startup.mjs",
+    "test:viewer-process-isolation": "node scripts/test-viewer-process-isolation.mjs",
     "test:map-overlay-3d": "node scripts/test-map-overlay-3d.mjs",
     "test:appearance": "node scripts/test-appearance.mjs",
     "test:system-fonts": "node scripts/test-system-fonts.mjs",

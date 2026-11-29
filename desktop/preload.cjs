@@ -1,6 +1,9 @@
 'use strict';
 
 const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('eyeOfZommViewerProcess',{
+    stop:()=>ipcRenderer.invoke('eye-of-zomm:viewer-process','stop')
+});
 contextBridge.exposeInMainWorld('eyeOfZommAppLog', {
     openFolder:()=>ipcRenderer.invoke('eye-of-zomm:app-log:open'),
     record:(event,details={})=>ipcRenderer.invoke('eye-of-zomm:app-log:record',event,details)

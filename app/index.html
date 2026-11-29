@@ -121,6 +121,7 @@
                     </div>
                     <button id="sync-zone" class="secondary-button">Reload zone</button>
                     <button id="sync-location" class="primary-button">Center on last /loc</button>
+                    <button id="map-open-settings" class="secondary-button" type="button" hidden>Open Settings</button>
                 </div>
             </div>
             <div class="map-route-bar panel">
@@ -130,6 +131,10 @@
                 <button id="start-route" class="primary-button" type="button">Find path</button>
                 <button id="clear-route" class="secondary-button" type="button" hidden>Clear</button>
                 <div id="route-status" class="route-status" aria-live="polite">Choose a current-zone named mob or map label.</div>
+            </div>
+            <div id="map-viewer-error" class="panel" role="status" hidden>
+                <p id="map-viewer-error-message"></p>
+                <button id="map-viewer-retry" class="secondary-button" type="button">Retry 3D map</button>
             </div>
             <div class="map-workspace">
                 <div class="viewer-frame-wrap">
@@ -286,7 +291,7 @@
                             <div class="setting-line"><span>Game folder</span><code id="settings-eq-root">—</code></div>
                             <div class="setting-line"><span>Active log</span><code id="settings-log-path">—</code></div>
                             <div class="setting-line"><span>Log selection</span><code id="settings-log-mode">Automatic</code></div>
-                            <div class="setting-line" data-feature-ui="map" data-feature-ui-hidden><span>Map files</span><code id="settings-map-status">Checking…</code></div>
+                            <div class="setting-line" data-feature-ui="map" data-feature-ui-hidden><span>Map files</span><code id="settings-map-status">Checked when Live Map opens</code></div>
                             <p class="settings-helper" data-feature-ui="map" data-feature-ui-hidden>For continuous position and heading, create EverQuest movement bindings that also emit <code>/loc</code>. Eye of Zomm only reads those log lines; it never sends game input.</p>
                             <div class="settings-actions">
                                 <button id="change-eq-folder" class="primary-button">Change folder</button>
@@ -339,7 +344,7 @@
                         <article class="panel" id="map-settings" data-feature-ui="map" data-feature-ui-hidden>
                             <h2>Map routes</h2>
                             <label class="check-control"><input id="settings-routing-enabled" type="checkbox"> Show route controls in overlays</label>
-                            <p class="settings-helper">Show route actions for your logged zone and location. Map view and Crawl controls are in Live Map.</p>
+                            <p class="settings-helper">Save a destination from an overlay. Open Live Map to calculate its route.</p>
                         </article>
                         <article class="panel" id="combat-settings" data-feature-ui="combat" data-feature-ui-hidden>
                             <h2>Combat encounters</h2>

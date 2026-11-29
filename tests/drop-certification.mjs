@@ -84,6 +84,7 @@ function harness({ source = geometry, from = start, to = goal, routeResult, cert
         performance, setTimeout,
         app:{ navigationTarget:{ key:'synthetic-target', requestStart:from, ground:to }, navigationPath:[] },
         collisionGeometry:source, collisionGeometryPromise:null,
+        ensureCollisionGeometryExport:()=>source,
         loadedZoneIdentity:'synthetic:s3d', candidateRouteSerial:0,
         candidateRouteState:{ status:'idle' },
         plainPoint:point => point && ({ x:Number(point.x), y:Number(point.y), z:Number(point.z) }),

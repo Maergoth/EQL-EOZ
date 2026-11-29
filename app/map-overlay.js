@@ -237,11 +237,20 @@ export function mountMapOverlay({ root, bridge, getSession, document = globalThi
         if(player)drawMapPlayerMarker(context,screen(player,width,height),playerHeading);
         $('.native-map-message').textContent=!zone?'Waiting for a logged zone.':!data?'Loading local map…':data.status!=='ready'?data.message||'No map line data.':!player?'Type /loc in game to show your position.':'';
     }
-    async function load(nextZone){const owner=++generation;data=null;draw();try{const result=await bridge.action('session:map-data',{zone:nextZone});if(disposed||owner!==generation)return;data=result;fit();draw();}catch(error){if(disposed||owner!==generation)return;data={status:'error',message:error.message||'Unable to load this map.',lines:[],labels:[]};draw();}}
+    async function load(nextZone){const owner=++generation,previousFocus=lastFocus;data=null;draw();try{const result=await bridge.action('session:map-data',{zone:nextZone});if(disposed||owner!==generation)return;data=result;fit({resetCenter:previousFocus===lastFocus});draw();}catch(error){if(disposed||owner!==generation)return;data={status:'error',message:error.message||'Unable to load this map.',lines:[],labels:[]};draw();}}
     function render(next){session=next||getSession?.()||{};const nextZone=session.map?.zone||session.zone||'',nextVersion=session.map?.dataVersion??0;
         playerHeading=headingTracker.sample(session.map?.location,JSON.stringify([nextZone,nextVersion]));
         if(nextZone!==zone||nextVersion!==dataVersion){const changedZone=nextZone!==zone;zone=nextZone;dataVersion=nextVersion;data=null;targets=[];pendingFocus=null;lastKnownPlayerZ=null;if(changedZone){zoom=1;autoZ=true;sliceCenter=defaultMapSliceCenter(zone,session.map?.viewerZone);sliceTolerance=25;$('[data-map-tolerance]').value='25';}generation++;release3D();if(zone)void load(zone);}
-        const focus=session.map?.focus;if(focus&&focus.zone===zone&&focus.sequence!==undefined){const key=JSON.stringify([zone,focus.sequence]);if(key!==lastFocus){lastFocus=key;pendingFocus=focus;follow=false;autoZ=false;if(knownMapZ(focus.loc?.[2]))sliceCenter=Number(focus.loc[2]);setMode('first');}}
+        const focus=session.map?.focus;
+        if(focus&&focus.zone===zone&&focus.sequence!==undefined){
+            const key=JSON.stringify([zone,focus.sequence]);
+            if(key!==lastFocus){
+                lastFocus=key;follow=false;autoZ=false;
+                if(knownMapZ(focus.loc?.[2]))sliceCenter=Number(focus.loc[2]);
+                if(mode==='map')center=worldToClientMap({x:focus.loc[0],y:focus.loc[1]});
+                else pendingFocus=focus;
+            }
+        }
         draw();
     }
     function reset(){pendingFocus=null;follow=true;autoZ=true;sliceCenter=defaultMapSliceCenter(zone,session.map?.viewerZone);sliceTolerance=25;$('[data-map-tolerance]').value='25';fit();setMode('map');}

@@ -332,6 +332,29 @@ idempotence, cache versions, archive bounds, material/geometry preservation and
 third-party notices. Do not hand-edit a generated minified bundle as the only
 record of a fix.
 
+The embedded 3D frame starts when Live Map is selected. A saved Live Map view
+starts in Overview on launch. Leaving Live Map releases the frame even with
+a destination set. An overlay route request saves the destination and waits
+for Live Map to open. The native Map overlay starts in 2D and owns its own
+files. Collision export starts on the first route that uses it and stays
+available for that zone generation.
+
+In the desktop app, the main Live Map frame uses a map-only loopback origin
+and a separate renderer process. The main app owns the map error and retry
+controls. Map diagnostics record load timings and map-renderer memory without
+including game folder paths or zone names.
+
+`viewer-archive-budget.js` checks PFS headers before decoding and bounds expanded
+input to 256 MiB per load. `viewer-worker-memory.js` streams model writes,
+transfers owned buffers directly and caps generated binaries at 128 MiB per
+asset and 384 MiB per load. `viewer-gltf-images.js` applies the same generated
+limits to cached geometry and releases the raw texture index after material
+construction. `viewer-zone-cache.js` keeps decoded scenes out of IndexedDB and
+clears older scene entries by key, avoiding copies of the geometry and textures.
+The app log records embedded zone load start and finish events
+without recording zone names or paths. Run `npm run test:embedded-map-startup`
+for the actual renderer demand and teardown checks with disposable profiles.
+
 Routes pass through `recast-route-client.js`, `recast-route-engine.js`,
 `route-validation.js`, `collision-geometry.js` and `route-guidance.js`.
 Worker/zone generations must agree before results become current. A destination

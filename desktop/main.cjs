@@ -4,6 +4,8 @@ const electron = require('electron');
 const { app, BrowserWindow, clipboard, dialog, ipcMain, shell } = electron;
 const { configureLinuxRuntime } = require('./linux-runtime.cjs');
 configureLinuxRuntime(app, { platform:process.platform, env:process.env });
+// Keep the heavy cross-site map frame in its own Chromium renderer process.
+app.commandLine?.appendSwitch('site-per-process');
 const path = require('node:path');
 const { createAppLog } = require('./app-log.cjs');
 const APP_VERSION = app.getVersion();
@@ -20,6 +22,7 @@ const { AppUpdater, isReleaseNotesUrl, launchSilentNsisInstaller } = require('./
 const { OverlayHost } = require('./overlay-host.cjs');
 const {FeatureControls,CHANNEL:FEATURE_CHANNEL}=require('./feature-controls.cjs');
 const { safeMapFile } = require('./overlay-map-policy.cjs');
+const {viewerOrigin,viewerHost,allowViewerRequest,viewerHeaders}=require('./viewer-origin-policy.cjs');
 const { DiscoveryHost } = require('./discovery-host.cjs');
 const { WikiItemExistence } = require('./wiki-item-existence.cjs');
 const { CaptureHost } = require('./capture-host.cjs');
@@ -103,6 +106,7 @@ let dataPackCheckStartedUtc = '';
 let nextDataPackCheckUtc = '';
 let rendererStartupTimer = null;
 let windowRecoveryPrompt = null;
+let watchedViewerProcess = null;
 let lastLogAvailability;
 
 function recordStartupStage(stage) {
@@ -116,14 +120,19 @@ function recordLogAvailability(available) {
     appLog.record(available?'log.ready':'log.missing',{stage:'game-log'});
 }
 
-function recordRendererMemory(window) {
+function recordRendererMemory(window, stage = 'renderer') {
     try {
         if (window.isDestroyed() || window.webContents.isCrashed()) return;
-        const pid = window.webContents.getOSProcessId();
+        const owner = window.webContents.mainFrame;
+        const frame = stage === 'map-viewer' ? owner.frames.find(frame =>
+            frame.url === `${viewerOrigin(port)}/zoneviewer/viewer.html?isolated=1` && frame.osProcessId !== owner.osProcessId
+        ) : owner;
+        const pid = frame?.osProcessId;
+        if (!pid) return;
         const memory = app.getAppMetrics().find(metric => metric.pid === pid)?.memory;
         if (!memory) return;
         appLog.record('renderer.memory', {
-            stage: 'renderer',
+            stage,
             workingSetKiB: memory.workingSetSize,
             peakWorkingSetKiB: memory.peakWorkingSetSize,
             privateKiB: memory.privateBytes
@@ -180,6 +189,32 @@ function rendererLogSource(value) {
         if(url.origin===`http://${HOST}:${port}`)return url.pathname==='/'?'app/index.html':`app${url.pathname}`;
     } catch {}
     return undefined;
+}
+
+function watchViewerProcess(){
+    try{
+        const contents=windowRef?.webContents,mainPid=contents?.getOSProcessId();
+        const frame=contents?.mainFrame.framesInSubtree.find(frame=>frame.url===`${viewerOrigin(port)}/zoneviewer/viewer.html?isolated=1`);
+        const pid=frame?.osProcessId;
+        if(!pid||pid===mainPid)return false;
+        const metric=app.getAppMetrics().find(metric=>metric.pid===pid&&metric.type==='Tab');
+        if(!metric||!Number.isFinite(metric.creationTime))return false;
+        watchedViewerProcess={pid,creationTime:metric.creationTime};return true;
+    }catch{return false;}
+}
+
+function stopViewerProcess(){
+    if(!watchedViewerProcess)watchViewerProcess();
+    const watched=watchedViewerProcess;watchedViewerProcess=null;
+    if(!watched)return false;
+    try{
+        // Never accept a renderer-supplied PID. Creation time also prevents a
+        // stale, detached frame from targeting a recycled operating-system PID.
+        if(watched.pid===windowRef?.webContents.getOSProcessId())return false;
+        const owned=app.getAppMetrics().some(metric=>metric.pid===watched.pid&&metric.type==='Tab'&&metric.creationTime===watched.creationTime);
+        if(!owned)return false;
+        process.kill(watched.pid);return true;
+    }catch{return false;}
 }
 
 function getAppUpdater() {
@@ -778,16 +813,18 @@ function sendJson(res, status, value) {
 }
 
 function sendBuffer(req, res, status, contentType, body, cacheControl = 'no-store', extraHeaders = {}) {
-    res.writeHead(status, {
+    const headers={
         'Content-Type': contentType,
         'Content-Length': body.length,
         'Cache-Control': cacheControl,
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'SAMEORIGIN',
         'Referrer-Policy': 'no-referrer',
-        'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'; frame-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'none'; form-action 'none'",
+        'Content-Security-Policy': `default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'; frame-src 'self' ${viewerOrigin(port)}; frame-ancestors 'self'; object-src 'none'; base-uri 'none'; form-action 'none'`,
         ...extraHeaders
-    });
+    };
+    for(const key of Object.keys(headers))if(headers[key]===null)delete headers[key];
+    res.writeHead(status,headers);
     if (req.method === 'HEAD') res.end();
     else res.end(body);
 }
@@ -830,7 +867,24 @@ async function apiInfo() {
 }
 
 function validRequestHost(req) {
-    return String(req.headers.host || '').toLowerCase() === `${HOST}:${port}`;
+    return String(req.headers.host || '').toLowerCase() === `${HOST}:${port}`||viewerHost(req.headers.host,port);
+}
+
+async function requestViewer(req,res){
+    const url=new URL(req.url,viewerOrigin(port));
+    if(!allowViewerRequest(url,req.method))return sendJson(res,403,{error:'Only local map assets are available.'});
+    if(!featureEnabled('map'))return sendJson(res,403,{error:'Live Map is disabled in Settings.'});
+    if(url.pathname==='/api/eq-files'){
+        const manifest=await eqFileManifest();
+        return sendJson(res,200,{...manifest,files:manifest.files.filter(file=>safeMapFile(file.path))});
+    }
+    if(url.pathname==='/api/eq-file'){
+        const body=await readEqFile(url.searchParams.get('path'),{mapOnly:true});
+        return body?sendBuffer(req,res,200,'application/octet-stream',body):sendJson(res,404,{error:'Local map asset not available.'});
+    }
+    const target=safeStaticPath(url.pathname),stat=target&&await fsp.stat(target).catch(()=>null);
+    if(!stat?.isFile())return sendJson(res,404,{error:'Not found'});
+    return sendBuffer(req,res,200,mimeType(target),await fsp.readFile(target),'no-store',viewerHeaders(`http://${HOST}:${port}`));
 }
 
 function trustedMutation(req, pathname) {
@@ -844,6 +898,7 @@ async function requestHandler(req, res) {
     let pathname;
     try {
         if (!validRequestHost(req)) return sendJson(res, 403, { error: 'Forbidden host' });
+        if(viewerHost(req.headers.host,port))return await requestViewer(req,res);
         const contentLength = Number(req.headers['content-length'] || 0);
         if (!Number.isFinite(contentLength) || contentLength > MAX_API_REQUEST_BYTES) {
             return sendJson(res, 413, { error: 'Request too large' });
@@ -969,7 +1024,7 @@ function createWindow(config = {}, savedPlacement = {}) {
         }
     });
     windowRef.setSkipTaskbar(false);
-    installLocalFontPermissions({session:windowRef.webContents.session,origin:`http://${HOST}:${port}`,getMainWindow:()=>windowRef});
+    installLocalFontPermissions({session:windowRef.webContents.session,origin:`http://${HOST}:${port}`,viewerOrigin:viewerOrigin(port),getMainWindow:()=>windowRef});
     windowPlacement=new WindowPlacement({window:windowRef,screen:electron.screen,initial:placement,
         getMaximized:()=>pendingInitialMaximize || windowRef?.isMaximized(),
         write:value=>atomicWriteJson(windowPlacementPath(),value)});
@@ -987,6 +1042,9 @@ function createWindow(config = {}, savedPlacement = {}) {
     windowRef.webContents.setWindowOpenHandler(({ url }) => {
         openApprovedExternalUrl(url);
         return { action: 'deny' };
+    });
+    windowRef.webContents.on('did-frame-navigate',(_event,url,_code,_text,isMainFrame)=>{
+        if(!isMainFrame&&url===`${viewerOrigin(port)}/zoneviewer/viewer.html?isolated=1`)watchViewerProcess();
     });
 
     windowRef.webContents.on('will-navigate', (event, url) => {
@@ -1029,6 +1087,8 @@ function createWindow(config = {}, savedPlacement = {}) {
     const mainWindow = windowRef;
     const memoryTimer = setInterval(() => recordRendererMemory(mainWindow), 30_000);
     memoryTimer.unref();
+    const mapMemoryTimer = setInterval(() => recordRendererMemory(mainWindow, 'map-viewer'), 5_000);
+    mapMemoryTimer.unref();
     const unavailable = () => { sessionNeedsReload = true; overlayHost?.markSessionUnavailable(); };
     mainWindow.webContents.on('render-process-gone', (_event, details) => {
         clearTimeout(rendererStartupTimer);
@@ -1081,7 +1141,7 @@ function createWindow(config = {}, savedPlacement = {}) {
     windowRef.webContents.on('did-start-loading', () => overlayHost?.markSessionUnavailable());
     // Hidden overlay windows still count as open Electron windows. Once the
     // session window really closes, quit rather than leaving orphaned panels.
-    windowRef.on('closed', () => { clearTimeout(rendererStartupTimer);clearInterval(memoryTimer);dismissWindowRecovery();void windowPlacement?.dispose().catch(error=>console.warn('[Eye of Zomm] window placement:',error?.message));windowRef = null; if (!quitting) app.quit(); });
+    windowRef.on('closed', () => { clearTimeout(rendererStartupTimer);clearInterval(memoryTimer);clearInterval(mapMemoryTimer);dismissWindowRecovery();void windowPlacement?.dispose().catch(error=>console.warn('[Eye of Zomm] window placement:',error?.message));windowRef = null; if (!quitting) app.quit(); });
     void windowRef.loadURL(`http://${HOST}:${port}/`).catch(error=>appLog.record('window.load-failed',{stage:'renderer',error}));
 }
 
@@ -1173,8 +1233,14 @@ async function bootstrap() {
     void getAppUpdater().startup().catch(() => console.warn('[Eye of Zomm] application update check unavailable.'));
 }
 
-const rendererLogEvents=new Set(['renderer.ready','renderer.error','renderer.rejection','log.info-failed','log.read-failed','log.line-too-long','log.choose-failed','dataset.refresh-failed']);
+const rendererLogEvents=new Set(['renderer.ready','renderer.error','renderer.rejection','log.info-failed','log.read-failed','log.line-too-long',
+    'log.choose-failed','dataset.refresh-failed','map.zone-load-start','map.zone-load-finished','map.viewer-failed']);
 const trustedAppLogSender=event=>Boolean(windowRef&&!windowRef.isDestroyed()&&event.sender===windowRef.webContents&&event.senderFrame===windowRef.webContents.mainFrame&&event.senderFrame?.url===`http://${HOST}:${port}/`);
+ipcMain.handle('eye-of-zomm:viewer-process',(event,action)=>{
+    if(!trustedAppLogSender(event))return false;
+    if(action==='stop')return stopViewerProcess();
+    return false;
+});
 ipcMain.handle('eye-of-zomm:app-log:record',(event, name, details)=>{
     if(!trustedAppLogSender(event)||!rendererLogEvents.has(name)||!details||typeof details!=='object'||Array.isArray(details))return false;
     if(name==='renderer.ready'){
@@ -1182,8 +1248,10 @@ ipcMain.handle('eye-of-zomm:app-log:record',(event, name, details)=>{
         sessionNeedsReload=false;
         dismissWindowRecovery();
     }
-    const recorded=appLog.record(name,{stage:details.stage,error:details.error,source:rendererLogSource(details.source),line:details.line,column:details.column});
+    const recorded=appLog.record(name,{stage:details.stage,error:details.error,source:rendererLogSource(details.source),line:details.line,column:details.column,durationMs:details.durationMs,
+        reason:name==='map.viewer-failed'?'timed-out':undefined});
     if(name==='renderer.ready')recordRendererMemory(windowRef);
+    if(name==='map.zone-load-start'||name==='map.zone-load-finished')recordRendererMemory(windowRef,'map-viewer');
     return recorded;
 });
 ipcMain.handle('eye-of-zomm:app-log:open',event=>trustedAppLogSender(event)?openAppLogs():{ok:false});

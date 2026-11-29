@@ -46,7 +46,7 @@ const content=new Map([
 ]);
 const manifest={rootName:'Synthetic selected root',files:[...content].map(([path,body])=>({path,size:body.length,lastModified:1})),truncated:false};
 let denyReads=false;
-const context=vm.createContext({File,overlayMode:true,Ln:name=>String(name).toLowerCase(),cf:value=>String(value).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),
+const context=vm.createContext({File,overlayMode:true,restrictedMap:true,Ln:name=>String(name).toLowerCase(),cf:value=>String(value).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),
     localApi:async url=>{
         if(url==='/api/eq-files')return {json:async()=>manifest};
         assert(request(url),'Every source-file fetch must pass the real native policy: '+url);
@@ -68,6 +68,7 @@ assert.equal(await eqg.find(file=>file.name==='mistmoore_assets.txt').text(),con
 denyReads=true;
 await assert.rejects(()=>files.get('mistmoore.s3d').arrayBuffer(),error=>error.message==='Unable to read local game asset "mistmoore.s3d". Check the selected EverQuest folder.');
 context.overlayMode=false;
+context.restrictedMap=false;
 const mainHandle=await context.directory();
 assert(mainHandle.children.has('mistmoore_private.txt'),'Main viewer indexing retains its existing behavior');
 console.log('Native Map policy: real S3D/EQG wrapper/source support-file hydration, exact document/frame, read-only selected assets, Win32 path hardening and denied logs/settings/mutations passed.');

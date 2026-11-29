@@ -43,7 +43,7 @@ vm.runInContext(`${source.slice(from,to)};this.handle=handleOverlayCommand;`,con
 const originalLocation=current.location;
 await context.handle({action:'session:map-focus',payload:{npc:raid.name,zone:raid.zone,raidInstance:true,id:`${raid.zone}|${raid.name}|raid`}});
 assert.deepEqual(JSON.parse(JSON.stringify(context.overlayMapFocus.loc)),[40,30,50]);
-assert.equal(context.overlayMapFocus.mode,'first');assert.equal(context.overlayMapFocus.sequence,1);
+assert.equal(context.overlayMapFocus.sequence,1);
 assert.equal(context.overlayMapFocus.dataVersion,3);assert.deepEqual(calls,[['show','map']]);
 assert.equal(current.location,originalLocation,'A map preview never writes a synthetic log location');
 await context.handle({action:'session:map-focus',payload:{npc:normal.name,zone:normal.zone,raidInstance:false}});
@@ -76,7 +76,7 @@ assert(resetFrom>=0&&resetTo>resetFrom&&consumeFrom>=0&&consumeTo>consumeFrom);
 const triggerCalls=[], discoveryCalls=[], contributionCalls=[], notices=[], publications=[];
 const overlayOwner={consume:(...args)=>triggerCalls.push(args),flush(){},publish:async()=>publications.push(parser.snapshot())};
 const discoveryOwner={consume:(...args)=>discoveryCalls.push(args)};
-const splitContext=vm.createContext({featureEnabled:id=>registryEnabled({},id),featureForPanel,featureForView,parser,frameLogLines,discardingOversizedLogLine:false,partialLine:'[Wed Oct 21 12:00:02 2026] You slash Synthetic Keeper for ',logOffset:12345,
+const splitContext=vm.createContext({featureEnabled:id=>registryEnabled({},id),embeddedViewerNeeded:()=>false,featureForPanel,featureForView,parser,frameLogLines,discardingOversizedLogLine:false,partialLine:'[Wed Oct 21 12:00:02 2026] You slash Synthetic Keeper for ',logOffset:12345,
     selectedEncounterId:'old-fight',fightExpiryTimer:77,clearTimeout:id=>calls.push(['clear-timer',id]),
     renderAll:()=>calls.push(['render-split']),showNotice:message=>notices.push(message),overlaySession:overlayOwner,wikiDiscovery:discoveryOwner,
     // Collection/outbox behavior has its own fixtures; splitting a session must

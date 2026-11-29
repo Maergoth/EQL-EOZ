@@ -2,6 +2,29 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.0.18",
+  "title": "Maps on demand and lower 3D memory",
+  "changes": [
+    "Start in Overview even when Live Map was selected previously, so logs and Settings are available before loading local 3D maps.",
+    "Load the embedded 3D viewer only when you select Live Map and release it when you leave. The viewer runs separately so Settings stays available if it stalls.",
+    "Save overlay destinations until you open Live Map. Center on a monster in the native Map without switching to 3D.",
+    "Reduce 3D loading copies and unused model conversions, release temporary texture data and build collision geometry only when a route needs it.",
+    "Check archive expansion and generated asset memory before accepting oversized 3D loads. The 2D Map overlay remains available when a 3D zone exceeds the supported budget."
+  ],
+  "steps": [
+    {
+      "title": "Open Live Map when you need it",
+      "image": "1.0.18/overview-maps-on-demand",
+      "view": "overview",
+      "action": "Open Overview",
+      "copy": "Eye of Zomm opens Overview and follows your selected log. Choose Live Map when you want its 3D viewer, or use the native 2D Map overlay. If the 3D viewer stops responding, use Retry 3D map or Open Settings. A saved destination waits until you open Live Map.",
+      "alt": "Actual Eye of Zomm 1.0.18 Overview with a synthetic character and current zone, plus Live Map and Settings navigation, before any embedded 3D viewer or game archive request.",
+      "caption": "Production main and preload in isolated sandboxed Electron with a synthetic log, catalog and disposable profile. The native fixture verifies Overview startup, live zone and location delivery, available Settings and explicit Map loading. No installed profile, player records or public wiki requests were used; the tiny empty archive does not demonstrate real geometry decoding.",
+      "imageSha256": "d41a4c5372e12e22c0c37a4061ae9d4fe1ce00cfbc7fc99dff3ba837b7833ac3"
+    }
+  ]
+},
+{
   "version": "1.0.17",
   "title": "Lower memory use and window recovery",
   "changes": [

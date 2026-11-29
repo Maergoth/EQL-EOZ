@@ -39,6 +39,8 @@ jobs:
       - run: npm run test:app-logging
       - run: npm run test:map-layout
       - run: npm run test:map-location-latency -- --screenshots ci-screenshots/map-location-latency
+      - run: npm run test:embedded-map-startup
+      - run: npm run test:viewer-process-isolation
       - run: npm run test:map-loot -- --screenshots ci-screenshots/map-loot
       - run: npm run test:character-storage
       - run: npm run test:drop-observations-native

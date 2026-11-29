@@ -5,6 +5,14 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.0.18 - Maps on demand and lower 3D memory
+
+- Start in Overview even when Live Map was selected previously. Follow logs and open Settings before choosing to load local 3D maps.
+- Load the embedded 3D viewer only when you select Live Map, and release it when you leave. The viewer runs separately so Settings remains usable if it stalls. Retry 3D map or open Settings from the recovery message.
+- Save overlay destinations until you open Live Map. Center on a monster in the native Map without switching modes. Prepare collision geometry when a route needs it.
+- Reduce 3D loading copies, stream model generation, skip unused EQG prop conversions and avoid exporting integrated terrain twice. Release temporary texture data and retire decoded scene-cache copies while preserving placed props and zone geometry.
+- Check archive expansion and generated asset memory before accepting oversized loads. Keep the 2D Map overlay available when a 3D zone exceeds the supported budget, and record private map-load milestones for troubleshooting.
+
 ## 1.0.17 - Lower memory use and window recovery
 
 - Load an unchanged wiki dataset once instead of repeatedly parsing it during background refresh. Concurrent requests share the same load, and changed dataset bytes still refresh correctly.

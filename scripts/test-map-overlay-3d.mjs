@@ -224,12 +224,22 @@ try{
             await until(()=>mainExecute(map,()=>Number(document.querySelector('[data-map-z]').value)===16),'enabled Auto Z follows later logs');
             const cleared=await childExecute(()=>{const api=window.eqlEyeOfZommViewer;api.clearPlayerLocation();return api.status().playerMarker;});
             assert.equal(cleared.markerVisible,false);assert.equal(cleared.arrowVisible,false);assert.equal(cleared.hasKnownZ,false,'Clear removes old source height as well as both meshes');
-            const mainFrame=owner.webContents.mainFrame.frames.find(candidate=>/\/zoneviewer\/viewer.html$/.test(candidate.url));
-            assert(mainFrame,'Main app retains its ordinary shared viewer document');
+            const embeddedMainFrame=()=>owner.webContents.mainFrame.frames.find(candidate=>{try{return new URL(candidate.url).pathname==='/zoneviewer/viewer.html';}catch{return false;}});
+            assert.equal(embeddedMainFrame(),undefined,'The independently opened 3D overlay leaves the main viewer unloaded');
+            await mainExecute(owner,()=>document.querySelector('[data-view="map"]').click());
+            const mainFrame=await until(async()=>{
+                const frame=embeddedMainFrame();
+                return frame&&await execute(frame,()=>Boolean(window.eqlEyeOfZommViewer))&&frame;
+            },'isolated viewer opened explicitly in Live Map');
+            assert.notEqual(mainFrame.osProcessId,owner.webContents.mainFrame.osProcessId,'Desktop Live Map has its own renderer process');
+            await until(()=>execute(mainFrame,()=>{
+                const viewer=window.eqlZoneViewer;
+                return !viewer.els.load.disabled&&viewer.els.statusText.textContent.includes('invalid compressed data');
+            }),'initial synthetic main archive failure has settled');
             await execute(mainFrame,installGeometry);
             const mainAutoZ=await execute(mainFrame,async()=>{
                 const api=window.eqlEyeOfZommViewer,app=window.eqlZoneViewer;
-                await api.useConfiguredFolder();const loaded=await api.loadZone('Mistmoore Castle');if(!loaded.ok)throw Error('Main synthetic zone failed: '+JSON.stringify(loaded));
+                const loaded=await api.loadZone('Mistmoore Castle');if(!loaded.ok)throw Error('Main synthetic zone failed: '+JSON.stringify(loaded));
                 app.currentBounds.min.y=-500;app.currentBounds.max.y=500;app.els.clip.min='-500';app.els.clip.max='500';
                 api.setView('top');api.syncLocation({x:4,y:6,z:12},{mode:'top'});
                 const first={marker:app.scene.getObjectByName('eoz-player-ground-marker')?.position.toArray(),state:api.status().playerMarker,button:document.querySelector('.eoz-auto-z')?.getAttribute('aria-pressed'),slice:app.renderer.clippingPlanes.map(value=>value.constant),range:[Number(app.els.clip.min),Number(app.els.clip.max)]};
@@ -318,7 +328,7 @@ try{
             console.log('EOZ_MAP_3D_SMOKE='+JSON.stringify({ok:true,realConfiguredFolder:true,realS3dEqgHydration:true,realParserWorker:true,syntheticGeometry:true,realWebGL:true,privateApisBlocked:true,realCameraModes:true,loggedPositionRetained:true,groundMarkerBothViews:true,screenSizedPlayerMarker:true,headingArrow:true,topLeftDragPan:true,followOffMarker:true,autoZManualReenable:true,mainViewerAutoZ:true,unknownHeightGrounded:true,resetAndHideUnload:true,hateFallbackAndManualSlice:true,crawlNativeMapIntel:true,crawlBothWebglViews:true,crawlReentryReset:true}));
             BrowserWindow.prototype.focus=originalFocus;app.exit(0);
         }
-        app.on('browser-window-created',(_event,window)=>{observeWindow(window);if(started)return;started=true;void inspect().catch(error=>{console.error('EOZ_MAP_DIAGNOSTICS='+JSON.stringify(diagnostics));console.error(error.stack);app.exit(1);});});
+        app.on('browser-window-created',(_event,window)=>{observeWindow(window);if(started)return;started=true;void inspect().catch(error=>{console.error('EOZ_MAP_DIAGNOSTICS='+JSON.stringify(diagnostics));console.error(error?.stack||error?.message||String(error));app.exit(1);});});
         setTimeout(()=>{console.error('3D overlay smoke exceeded 55 seconds');app.exit(2);},55000).unref();require(path.join(root,'desktop/main.cjs'));
     };
     await writeFile(join(temporary,'main.cjs'),`const {app}=require('electron');app.setPath('userData',${JSON.stringify(profile)});(${run.toString()})(${JSON.stringify({root,log,screenshots})});`);

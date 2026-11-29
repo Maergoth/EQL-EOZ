@@ -1,5 +1,21 @@
 # Browsable release history
 
+The 1.0.18 image shows the production Overview after a saved Live Map session
+reopens without starting the embedded 3D viewer. The actual main/preload fixture
+uses disposable synthetic profiles, a tiny catalog and fresh synthetic zone and
+location lines. It verifies zero viewer/archive requests before explicit Map
+selection, a pending native route that waits for Live Map, reachable Settings
+and iframe release when leaving Map. The capture precedes explicit Map loading;
+the empty synthetic archive does not demonstrate real geometry decoding or
+production memory savings. No installed profile, player records, host paths,
+reporter logs or public wiki requests appear. Reproduce with
+`node scripts/test-embedded-map-startup.mjs --screenshot <private-output.png>`.
+The visually reviewed version-owned PNG has SHA-256
+`d41a4c5372e12e22c0c37a4061ae9d4fe1ce00cfbc7fc99dff3ba837b7833ac3`.
+Earlier release entries and image bytes remain unchanged. Separate local-zone
+measurements and final platform/package checks retain their own acceptance
+boundaries.
+
 The 1.0.17 image shows the actual Settings search filtered to the app-log
 filename, with the release's version header, Open app logs success and expanded
 manual recovery instructions. The production main/preload fixture uses isolated
