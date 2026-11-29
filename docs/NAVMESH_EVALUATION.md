@@ -38,6 +38,10 @@ Directly compiling upstream Recast/Detour with Emscripten remains the control-he
 
 The integrated candidate lives behind `app/recast-route-client.js`. `app/collision-geometry.js` cooperatively flattens the viewer's transformed `zoneGroup` collision meshes in the existing right-handed Y-up basis, skips props/pass-through/degenerate triangles, and crops a bounded corridor around the established route. The full zone buffer remains local; only ephemeral route-local typed buffers transfer to the generated module worker.
 
+The first route that needs collision validation starts the shared full-zone
+export. Later routes reuse the buffers while that zone is open, and releasing
+the viewer or switching zones discards them with the scene.
+
 `app/established-route-guard.js` wraps `app.findNavigationPath` before its callers can draw a line. It awaits the same zone-scoped collision export, crops cooperatively, and independently validates the established planner's result. Missing geometry, failed validation, cancellation, or a changed zone returns no line; the destination can remain an honest marker. This closes shortcuts in the established planner as well as guarding Recast candidates.
 
 The client applies a 12-second per-query timeout, uses latest-request-wins worker termination, and restarts after worker-level failure. Zone, destination, clear, and reroute changes invalidate orchestration serials before any response can display. `app/recast-route-engine.js` rejects partial/truncated polygon corridors, requires the final goal polygon, funnels using closest polygon points, and validates connectors to the exact trusted endpoints. `app/route-validation.js` retains the incoming/outgoing heights of triangle edges and independently rejects paths that leave the supplied surface, exceed the +6 policy, or reverse an exposed drop.

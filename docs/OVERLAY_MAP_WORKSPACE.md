@@ -54,7 +54,7 @@ Fit and Reload is removed. One button cycles the client line map, top-down 3D
 and navigable first person **inside the overlay**. Monster labels use matching
 pointer/click targets. Intel pins Item Level Slider and My Class above its
 scrolling list; per-mob actions appear on name hover or keyboard focus. A mob's
-Map action opens the native map in first person at that mob's position.
+Map action centers the native map on that mob in the selected mode.
 
 ## Source and state map
 
@@ -67,7 +67,7 @@ Map action opens the native map in first person at that mob's position.
 | Native host and permissions | `desktop/overlay-host.cjs`, Map-only document CSP: fixed session commands, separate Map session with read-only viewer/game-file request allowlist, no log/settings/installer capabilities |
 | Intel controls and scrolling | `app/overlay.js`, `app/overlay.css`: anchored tier 0..10 and My Class, scrolling `#intel-body`, hover/focus mob actions, no global Map shortcut |
 | Shared owner | `app/app.js`: item tier and class remain one saved preference; resolve current NPC identity/normal/raid source before map focus; publish `intel.itemTier` and transient `map.focus` |
-| Focus contract | `{sequence,id,name,zone,loc:[worldX,worldY,optionalZ],mode:'first'}`; camera-only preview, never a synthetic logged player position or route origin |
+| Focus contract | `{sequence,id,name,zone,loc:[worldX,worldY,optionalZ],dataVersion}`. The chosen map mode owns the camera and the log owns the player position and route origin. |
 | Release gates | Source tests and actual Windows Electron gates in GitHub; exact packaged module/image/bootstrap checks; current production catalog |
 
 3D is an explicit on-demand extension of the former lightweight-only Map

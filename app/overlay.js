@@ -300,7 +300,7 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
             if (disposed) return;
             if (next?.preferences) { state = next; render(); }
             if (next?.error) { report(String(next.error)); return; }
-            if (owner === request && priorNotice === noticeGeneration) report('');
+            if (owner === request && priorNotice === noticeGeneration) report(command==='session:route'?'Open Live Map to see the route.':'');
         } catch { if (!disposed && owner === request) report('Action unavailable · open main app.'); }
     }
     const resizeHandle=$('#overlay-resize-handle')||document.createElement('button'),dragGrip=$('#parse-drag-grip'),resizeHandles=[];

@@ -84,12 +84,20 @@ Supported map files come from your chosen game folder. Readiness indicators
 show whether the folder, log, zone and `/loc` are available. Use **Center on
 last /loc** to return to your last recorded position.
 
+Select **Live Map** to open the 3D viewer. If you close the app on Live Map,
+it starts in **Overview** the next time. Leaving Live Map releases the scene
+and keeps your destination for when you return. The **Map** overlay starts in
+2D and can still show your location if a zone exceeds the 3D memory limit.
+If the 3D viewer stops responding, use **Retry 3D map** or **Open Settings**.
+
 The cyan marker follows logged coordinates. Its arrow estimates movement,
 not character facing. The native Map offers **Follow**, zoom and **Auto Z**;
 change Z to inspect another floor, then restore Auto Z to follow logged height.
 In top 3D, left drag pans and right drag rotates.
 
 Choose a named mob or map label under **Navigate to**, then **Find path**.
+You can also save a destination from the Intel overlay and open **Live Map**
+when you want to calculate the route.
 Routing is optional and requires map validation; an unsupported destination
 remains a marker. Static maps cannot know current doors or actors.
 
@@ -119,8 +127,8 @@ comparisons are muted. Previews never change recorded Character totals.
 
 The **Zone & loot** overlay separates Normal and Raid Zone sources. Use
 **Show More** for all matching drops; hover or focus a mob for **Details**,
-**Route**, **Copy /waypoint**, **Wiki** and **Map**. Its Map action previews the
-source without changing your logged location. A logged consider or named kill
+**Route**, **Copy /waypoint**, **Wiki** and **Map**. Its Map action centers on the
+source in the selected map mode. A logged consider or named kill
 can reveal the matching row. Copied waypoints are for you to paste.
 
 ![Normal and raid loot sources with synthetic records, EoZ 0.8.8](app/assets/whats-new/0.8.8/intel.png)

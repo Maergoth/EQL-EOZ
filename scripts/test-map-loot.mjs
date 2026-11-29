@@ -40,10 +40,14 @@ try {
         const until=async(fn,label)=>{const end=Date.now()+12000;while(Date.now()<end){try{const result=await fn();if(result)return result;}catch{}await wait(60);}throw Error(`Timed out: ${label}`);};
         const execute=(window,fn,...args)=>window.webContents.executeJavaScript(`(${fn.toString()})(...${JSON.stringify(args)})`);
         let owner;
+        const viewerFrame=()=>owner.webContents.mainFrame.frames.find(frame=>{try{return new URL(frame.url).pathname==='/zoneviewer/viewer.html';}catch{return false;}});
+        const viewerExecute=(fn,...args)=>viewerFrame().executeJavaScript(`(${fn.toString()})(...${JSON.stringify(args)})`);
         const pane=()=>execute(owner,()=>{const pane=document.querySelector('#map-loot-pane');return{hidden:pane.hidden,names:[...pane.querySelectorAll('.map-loot-item h3')].map(el=>el.textContent),text:pane.textContent,routeHidden:document.querySelector('#clear-route').hidden};});
         const append=text=>fs.appendFile(log,`[${new Date().toString().replace(/ GMT.*$/,'')}] ${text}\n`);
-        const clickMarker=async raid=>execute(owner,raid=>{
-            const viewer=document.querySelector('#zone-viewer').contentWindow,app=viewer.eqlZoneViewer,api=viewer.eqlEyeOfZommViewer;
+        const clickMarker=async raid=>{
+            await until(()=>viewerFrame()&&viewerExecute(()=>Boolean(window.eqlEyeOfZommViewer?.setRareMobs)),'current isolated marker viewer');
+            return viewerExecute(raid=>{
+            const viewer=window,app=viewer.eqlZoneViewer,api=viewer.eqlEyeOfZommViewer;
             app.currentZoneRecord={id:'synthetic-map-loot',name:'Mistmoore Castle',format:'map'};
             app.currentBounds.min.set(-100,-10,-100);app.currentBounds.max.set(100,10,100);app.mapBounds.copy(app.currentBounds);app.mapContentBounds.copy(app.currentBounds);
             app.mapData={lines:[{x1:-100,y1:0,z1:-100,x2:100,y2:0,z2:100,r:216,g:183,b:92,layer:0}]};app.els.overlay.hidden=true;
@@ -51,7 +55,8 @@ try {
             if(result.count!==2)throw Error('Real viewer did not create both instance markers.');
             const button=[...viewer.document.querySelectorAll('.eoz-rare-marker')].find(button=>button.title.includes(raid?'· Raid Zone':'· Normal Zone'));
             if(!button)throw Error('Requested real viewer marker is missing.');button.click();return{count:result.count,title:button.title};
-        },raid);
+            },raid);
+        };
         const capture=async name=>{owner.webContents.invalidate();await owner.capturePage(undefined,{stayHidden:true,stayAwake:true});await wait(80);await fs.writeFile(path.join(screenshots,`${name}.png`),(await owner.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());};
         const inspect=async()=>{
             owner=await until(()=>BrowserWindow.getAllWindows().find(window=>/^http:\/\/127\.0\.0\.1:\d+\/$/.test(window.webContents.getURL())),'main window');
@@ -59,7 +64,7 @@ try {
             await append('[60 MNK/SHM] Fixture (Human) ZONE: The Castle of Mistmoore (mistmoore)');
             await until(()=>execute(owner,async()=>((await window.eyeOfZommOverlays.getState()).snapshot?.session?.zone==='Mistmoore Castle')),'logged fixture zone');
             await execute(owner,()=>document.querySelector('[data-view="map"]').click());
-            await until(()=>execute(owner,()=>Boolean(document.querySelector('#zone-viewer').contentWindow?.eqlEyeOfZommViewer?.setRareMobs)),'actual viewer bridge');
+            await until(()=>viewerFrame()&&viewerExecute(()=>Boolean(window.eqlEyeOfZommViewer?.setRareMobs)),'actual isolated viewer bridge');
             owner.setContentSize(1200,850);await clickMarker(false);
             await until(async()=>(await pane()).names.length===8,'all eight normal drops');
             let current=await pane();assert(current.routeHidden,'Selecting a marker must not start a route');assert(current.text.includes('NORMAL ZONE'));assert(!current.text.includes('raid-only')&&!current.text.includes('other-zone'));

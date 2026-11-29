@@ -4,6 +4,7 @@ import {FEATURE_IDS,normalizeFeatures,validateFeaturePatch,featureEnabled as reg
 import {mountFeatureControls} from './feature-controls.js';
 import {mountFeatureVisibility} from './feature-visibility.js';
 import {mountSettingsNavigation} from './settings-navigation.js';
+import {viewerFrameUrl,prepareViewerBridge,viewerFrameApi,isViewerFrameMessage,releaseViewerBridge,syncViewerFrameAppearance} from './viewer-frame-rpc.js';
 function recordAppLog(event,error=null,details={}){
     try{
         if(error&&typeof error==='object')details={...details,error:{...details.error,name:typeof error.name==='string'?error.name:'Error',...(typeof error.code==='string'?{code:error.code}:{})}};
@@ -159,7 +160,7 @@ for (const key of Object.keys(settings)) if (key.startsWith('minimal') || key ==
 if (!['first', 'top', 'map'].includes(settings.mapMode)) settings.mapMode = 'first';
 if (!['recommended', 'name'].includes(settings.itemSort)) settings.itemSort = 'recommended';
 settings.itemAnyClass = settings.itemAnyClass === true;
-if (!['overview', 'map', 'npcs', 'items', 'drops', 'combat', 'timers', 'contribute', 'character', 'settings'].includes(settings.lastView)) settings.lastView = 'overview';
+if (!['overview', 'npcs', 'items', 'drops', 'combat', 'timers', 'contribute', 'character', 'settings'].includes(settings.lastView)) settings.lastView = 'overview';
 let itemZoneFilterExplicit = Boolean(settings.itemZoneFilterExplicit || settings.itemCurrentZoneOnly === false);
 settings.appearance = normalizeAppearance(settings.appearance);
 applyAppearance(document,settings.appearance);
@@ -170,7 +171,7 @@ parser.setEncounterGapSeconds(settings.encounterGapSeconds);
 const $ = selector => document.querySelector(selector);
 const $$ = selector => Array.from(document.querySelectorAll(selector));
 function syncViewerAppearance() {
-    try { inheritViewerAppearance(document,$('#zone-viewer')?.contentDocument); } catch { /* The same-origin viewer may still be loading. */ }
+    void syncViewerFrameAppearance($('#zone-viewer'),document).catch(()=>{});
 }
 
 function renderAppearanceSettings() {
@@ -533,18 +534,8 @@ async function connectBridge() {
         if (!logOffset) logOffset = 0;
         schedulePoll(50);
         schedulePackRefreshCheck();
-        if (bridgeInfo.eqRootExists) {
-            queueViewerSync(async () => {
-                const connected = await ensureViewerFolderConnected(false);
-                if (!connected) return false;
-                const s = state();
-                if (s.zone) await syncZoneToViewer(false);
-                if (s.location) return syncLocationToViewer(false);
-                return true;
-            });
-        } else {
-            updateViewerFolderStatus('missing');
-        }
+        if (bridgeInfo.eqRootExists) queueCurrentViewerSync();
+        else updateViewerFolderStatus('missing');
     } catch (error) {
         recordAppLog('log.info-failed',error,{stage:'log-discovery'});
         $('#bridge-status').textContent = 'Bridge offline';
@@ -761,13 +752,14 @@ function consumeText(text, allowTransientUi = true) {
     }
     overlaySession.flush();
     if (zoneChanged || latestLocation && (!previousLocation || ['x','y','z'].some(key => previousLocation[key] !== latestLocation[key]))) overlaySession.requestPublish();
-    if (featureEnabled('map')&&zoneChanged) {
+    if (embeddedViewerNeeded() && zoneChanged) {
         pendingViewerLocation = null;
-        const sourceContext = mapSourceContext(), requestedZone = zoneKey(parser.zone);
+        const sourceContext = mapSourceContext(), requestedZone = zoneKey(parser.zone), viewerEpoch = mapFeatureEpoch;
         queueViewerSync(async () => {
-            if (!mapSourceContextMatches(sourceContext) || zoneKey(state().zone) !== requestedZone) return false;
+            const current = () => viewerEpoch === mapFeatureEpoch && mapSourceContextMatches(sourceContext) && zoneKey(state().zone) === requestedZone;
+            if (!current()) return false;
             const loaded = await syncZoneToViewer(false);
-            if (!mapSourceContextMatches(sourceContext) || zoneKey(state().zone) !== requestedZone) return false;
+            if (!current()) return false;
             if (loaded && latestLocation) {
                 const synced = await syncLocationToViewer(false, latestLocation);
                 if (synced) scheduleRouteRefresh(latestLocation);
@@ -775,7 +767,7 @@ function consumeText(text, allowTransientUi = true) {
             }
             return loaded;
         });
-    } else if (latestLocation) {
+    } else if (latestLocation && embeddedViewerNeeded()) {
         queueLatestLocationSync(latestLocation);
     }
     return { requiresFullRender, locationChanged:Boolean(latestLocation) };
@@ -920,7 +912,7 @@ async function handleOverlayCommand({ action, panel, payload = {} }) {
         const npc = resolveNpc(), loc = wikiLocationToWorld(npc.loc);
         if (!loc || loc.length < 2) throw new Error('No map location is known for this NPC.');
         overlayMapFocus = {sequence:++overlayMapFocusSequence,id:intelIdentity(npc),name:npc.name,zone:requestedZone,
-            loc,mode:'first',dataVersion:mapDataRevision};
+            loc,dataVersion:mapDataRevision};
         focusedIntelTarget = {id:intelIdentity(npc),name:npc.name,zone:requestedZone,raidInstance:raidVariant(npc)};
         // Camera preview is independent of the log parser and its route start.
         await window.eyeOfZommOverlays.control('show','map'); return;
@@ -1779,8 +1771,12 @@ function applyFeatureAvailability(next){
     if(!featureEnabled('triggers')&&previous.triggers)timerAlerts.stop();
     if(!featureEnabled('contributions')){cancelDiscoveryChecks();void discoveryContributionFlow?.cancelWhere(()=>true,{close:true});}
     if(previous.map!==features.map)mapFeatureEpoch++;
-    if(!featureEnabled('map')){clearActiveRoute();mapDataLoader.invalidate();retireViewerLocation();viewerReady=false;viewerFolderPromise=null;const frame=$('#zone-viewer');if(frame?.getAttribute('src'))frame.removeAttribute('src');}
-    else{const frame=$('#zone-viewer');if(frame&&!frame.getAttribute('src'))frame.src=frame.dataset.featureSrc||'./zoneviewer/viewer.html';}
+    if (!featureEnabled('map')) {
+        clearActiveRoute();
+        mapDataLoader.invalidate();
+        retireViewerLocation();
+        unmountEmbeddedViewer();
+    }
     featureVisibility.setFeatures(features);overlaySession.setFeatures(features);captureWorkspace.setFeatures?.(features);
     if(!previous.dropObservations&&features.dropObservations)void flushObservations();
     const view=$('.nav-button.is-active')?.dataset.view||'overview';if(!featureEnabled(featureForView(view)))setView('overview',{remember:false});
@@ -1795,15 +1791,20 @@ function setView(view, options = {}) {
     $$('[data-view-panel]').forEach(p => p.classList.toggle('is-active', p.dataset.viewPanel === view));
     document.body.classList.toggle('map-active', view === 'map');
     if (options.remember !== false) {
-        settings.lastView = view;
+        settings.lastView = view === 'map' ? 'overview' : view;
         prefs.save(settings);
     }
+    if (view !== 'map') unmountEmbeddedViewer();
     const s = state();
     renderViewPanel(view, s, effectiveProfile(s));
     captureWorkspace.refresh();
     renderMapReadiness(s);
     renderMapRoutePlanner(s);
-    if (view === 'map' && options.sync !== false) setTimeout(() => syncZoneToViewer(false), 100);
+    if (view === 'map') {
+        if ($('#zone-viewer').dataset.viewerFailed === '1') clearEmbeddedViewerFailure();
+        if (options.sync === false) mountEmbeddedViewer();
+        else queueCurrentViewerSync();
+    }
 }
 
 function applyWindowSettings(windowState = {}) {
@@ -1834,8 +1835,60 @@ async function saveWindowSetting(key, enabled) {
 }
 
 function viewerApi() {
+    return viewerFrameApi($('#zone-viewer'));
+}
+
+function clearEmbeddedViewerFailure() {
+    const frame=$('#zone-viewer');
+    if(frame)delete frame.dataset.viewerFailed;
+    for(const selector of ['#map-viewer-error','#map-viewer-retry','#map-open-settings']){const element=$(selector);if(element)element.hidden=true;}
+}
+
+function embeddedViewerNeeded() {
+    return featureEnabled('map') && document.body.classList.contains('map-active');
+}
+
+function mountEmbeddedViewer() {
+    if (!embeddedViewerNeeded()) return false;
     const frame = $('#zone-viewer');
-    return frame?.contentWindow?.eqlEyeOfZommViewer || null;
+    if (!frame || frame.dataset.viewerFailed === '1') return false;
+    if (!frame.getAttribute('src')) {
+        const url = viewerFrameUrl(frame.dataset.featureSrc || './zoneviewer/viewer.html');
+        prepareViewerBridge(frame, url);
+        frame.src = url;
+    }
+    return true;
+}
+
+function unmountEmbeddedViewer() {
+    const frame = $('#zone-viewer');
+    if (!frame?.getAttribute('src')) return;
+    // Detach the browsing context so its workers and WebGL scene can go away.
+    try { viewerApi()?.dispose?.(); } catch { /* Still detach a failed viewer. */ }
+    releaseViewerBridge(frame);
+    const emptyFrame = frame.cloneNode(false);
+    emptyFrame.removeAttribute('src');
+    emptyFrame.addEventListener('load', syncViewerAppearance);
+    frame.replaceWith(emptyFrame);
+    mapFeatureEpoch++;
+    viewerReady = false;
+    viewerFolderPath = '';
+    viewerFolderPromise = null;
+    viewerZoneState = { zone:'', status:'idle', message:'' };
+    viewerSyncChain = Promise.resolve();
+    pendingViewerLocation = null;
+    latestLocationSync = null;
+    if (activeRoute) {
+        clearTimeout(routeRefreshTimer);
+        routeRefreshTimer = null;
+        routeRequestSerial++;
+        activeRoute.lastRoutedLocation = null;
+        activeRoute.guidance = null;
+        activeRoute.status = 'waiting';
+        activeRoute.message = 'Destination saved. Open Live Map to calculate the route.';
+        overlaySession.requestPublish();
+    }
+    updateViewerFolderStatus(bridgeInfo?.eqRootExists ? 'idle' : 'missing');
 }
 
 function updateViewerFolderStatus(status, detail = '') {
@@ -1845,7 +1898,7 @@ function updateViewerFolderStatus(status, detail = '') {
         connecting:'Connecting files…',
         ready:'Game folder ready',
         error:'Folder unavailable',
-        idle:'Checking folder…'
+        idle:'Checked when Live Map opens'
     };
     const label = detail || labels[status] || labels.idle;
     const badge = $('#map-source-status');
@@ -1861,7 +1914,8 @@ function updateViewerFolderStatus(status, detail = '') {
 
 function mapReadinessMessage(s = state()) {
     if (!bridgeInfo?.eqRootExists) return 'Choose your EverQuest folder to load maps and logs.';
-    if (viewerFolderStatus === 'connecting' || viewerFolderStatus === 'idle') return 'Connecting to the Maps and game files in your selected folder…';
+    if (viewerFolderStatus === 'idle') return 'Live Map opens the map files in your selected folder.';
+    if (viewerFolderStatus === 'connecting') return 'Connecting to the Maps and game files in your selected folder…';
     if (viewerFolderStatus === 'error') return 'The selected folder is saved, but its map files could not be opened.';
     if (!bridgeInfo.logExists) return 'Game folder ready · waiting for an eqlog_*.txt file in Logs.';
     if (!s.zone) return 'Game folder and log ready · waiting for the next zone line.';
@@ -1879,14 +1933,29 @@ function queueViewerSync(operation) {
     return viewerSyncChain;
 }
 
+function queueCurrentViewerSync() {
+    if (!mountEmbeddedViewer() || !bridgeInfo?.eqRootExists) return;
+    const epoch = mapFeatureEpoch;
+    void queueViewerSync(async () => {
+        if (epoch !== mapFeatureEpoch || !embeddedViewerNeeded() || !await ensureViewerFolderConnected(false)) return false;
+        const s = state();
+        if (s.zone && !await syncZoneToViewer(false)) return false;
+        if (epoch !== mapFeatureEpoch || !s.location) return epoch === mapFeatureEpoch;
+        const synced = await syncLocationToViewer(false);
+        if (synced && epoch === mapFeatureEpoch) scheduleRouteRefresh(state().location);
+        return synced;
+    });
+}
+
 function queueLatestLocationSync(location) {
+    if (!embeddedViewerNeeded()) return;
     pendingViewerLocation = { ...location };
     if (latestLocationSync) return latestLocationSync;
-    const sourceContext = mapSourceContext(), requestedZone = zoneKey(state().zone);
-    latestLocationSync = queueViewerSync(async () => {
+    const sourceContext = mapSourceContext(), requestedZone = zoneKey(state().zone), epoch = mapFeatureEpoch;
+    const operation = queueViewerSync(async () => {
         let result = false;
         while (pendingViewerLocation) {
-            if (!mapSourceContextMatches(sourceContext) || zoneKey(state().zone) !== requestedZone) return false;
+            if (epoch !== mapFeatureEpoch || !embeddedViewerNeeded() || !mapSourceContextMatches(sourceContext) || zoneKey(state().zone) !== requestedZone) return false;
             const newest = pendingViewerLocation;
             pendingViewerLocation = null;
             result = await syncLocationToViewer(false, newest);
@@ -1894,15 +1963,19 @@ function queueLatestLocationSync(location) {
         }
         return result;
     }).finally(() => {
+        if (latestLocationSync !== operation) return;
         latestLocationSync = null;
-        if (pendingViewerLocation) queueLatestLocationSync(pendingViewerLocation);
+        if (pendingViewerLocation && embeddedViewerNeeded()) queueLatestLocationSync(pendingViewerLocation);
     });
+    latestLocationSync = operation;
     return latestLocationSync;
 }
 
 async function waitForViewerApi(timeout = 8000) {
+    if (!mountEmbeddedViewer()) return null;
+    const epoch = mapFeatureEpoch;
     const started = Date.now();
-    while (Date.now() - started < timeout) {
+    while (epoch === mapFeatureEpoch && embeddedViewerNeeded() && Date.now() - started < timeout) {
         const apiObj = viewerApi();
         if (apiObj) return apiObj;
         await new Promise(resolve => setTimeout(resolve, 100));
@@ -1911,8 +1984,8 @@ async function waitForViewerApi(timeout = 8000) {
 }
 
 async function ensureViewerFolderConnected(showFeedback = false, force = false) {
-    if(!featureEnabled('map'))return false;
-    const epoch=mapFeatureEpoch,current=()=>featureEnabled('map')&&epoch===mapFeatureEpoch;
+    if (!embeddedViewerNeeded()) return false;
+    const epoch=mapFeatureEpoch,current=()=>embeddedViewerNeeded()&&epoch===mapFeatureEpoch;
     if (!bridgeInfo?.eqRootExists) {
         updateViewerFolderStatus('missing');
         if (showFeedback) showSettingsNotice('Choose your EverQuest folder first.');
@@ -1934,7 +2007,7 @@ async function ensureViewerFolderConnected(showFeedback = false, force = false) 
     }
 
     updateViewerFolderStatus('connecting');
-    viewerFolderPromise = (async () => {
+    const openingFolder = (async () => {
         try {
             const result = await apiObj.useConfiguredFolder?.();
             if(!current())return false;
@@ -1958,15 +2031,16 @@ async function ensureViewerFolderConnected(showFeedback = false, force = false) 
             return false;
         }
     })();
+    viewerFolderPromise = openingFolder;
     try {
-        return await viewerFolderPromise;
+        return await openingFolder;
     } finally {
-        viewerFolderPromise = null;
+        if (viewerFolderPromise === openingFolder) viewerFolderPromise = null;
     }
 }
 
 async function syncZoneToViewer(showFeedback = true) {
-    if(!featureEnabled('map'))return false;
+    if (!embeddedViewerNeeded()) return false;
     const s = state();
     if (!s.zone) {
         if (showFeedback) showNotice('The folder and log are ready. Eye of Zomm is waiting for the next zone line.', { tone:'warning' });
@@ -1974,7 +2048,7 @@ async function syncZoneToViewer(showFeedback = true) {
     }
     const request = { zone:zoneKey(s.zone), status:'loading', message:`Loading ${s.zone} from your local EverQuest files…` };
     viewerZoneState = request;
-    const isCurrent = () => featureEnabled('map')&&viewerZoneState === request && zoneKey(state().zone) === request.zone;
+    const isCurrent = () => embeddedViewerNeeded() && viewerZoneState === request && zoneKey(state().zone) === request.zone;
     const fail = message => {
         if (!isCurrent()) return false;
         Object.assign(request, { status:'error', message });
@@ -1984,6 +2058,7 @@ async function syncZoneToViewer(showFeedback = true) {
         return false;
     };
     renderMapReadiness(s);
+    let loadStartedAt;
     try {
         const apiObj = await waitForViewerApi();
         if (!isCurrent()) return false;
@@ -1993,6 +2068,8 @@ async function syncZoneToViewer(showFeedback = true) {
         if (!folderReady) return fail('The current zone could not load because its local map files are unavailable.');
         $('#map-subtitle').textContent = request.message;
         const target = viewerZoneTarget(pack.zones,s.zone,parser.zoneShortName);
+        loadStartedAt = Date.now();
+        recordAppLog('map.zone-load-start',null,{stage:'map-viewer'});
         let result = await apiObj.loadZone(target);
         if (!isCurrent()) return false;
         if (result?.reason === 'select-eq-folder-first') {
@@ -2021,14 +2098,16 @@ async function syncZoneToViewer(showFeedback = true) {
         return true;
     } catch (error) {
         return fail(`Zone sync failed: ${error.message}`);
+    } finally {
+        if (loadStartedAt !== undefined) recordAppLog('map.zone-load-finished',null,{stage:'map-viewer',durationMs:Date.now()-loadStartedAt});
     }
 }
 
 async function syncLocationToViewer(showFeedback = true, requestedLocation = null) {
-    if(!featureEnabled('map'))return false;
+    if (!embeddedViewerNeeded()) return false;
     const s = state();
-    const sourceContext = mapSourceContext(), requestedZone = zoneKey(s.zone);
-    const isCurrent = () => featureEnabled('map')&&mapSourceContextMatches(sourceContext) && zoneKey(state().zone) === requestedZone;
+    const sourceContext = mapSourceContext(), requestedZone = zoneKey(s.zone), epoch = mapFeatureEpoch;
+    const isCurrent = () => epoch === mapFeatureEpoch && embeddedViewerNeeded() && mapSourceContextMatches(sourceContext) && zoneKey(state().zone) === requestedZone;
     const location = requestedLocation || s.location;
     if (!location) {
         const message = !bridgeInfo?.eqRootExists
@@ -2057,7 +2136,10 @@ async function syncLocationToViewer(showFeedback = true, requestedLocation = nul
         if (!isCurrent() || !loaded) return false;
     }
     if (!isCurrent()) return false;
-    const result = apiObj.syncLocation(location, { mode:settings.mapMode || 'first', timestamp:Date.now() });
+    let result;
+    try { result = await apiObj.syncLocation(location, { mode:settings.mapMode || 'first', timestamp:Date.now() }); }
+    catch { return false; }
+    if (!isCurrent()) return false;
     if (!result?.ok) {
         const message = result?.message || 'The zone is not ready for location sync yet.';
         $('#map-subtitle').textContent = message;
@@ -2076,13 +2158,17 @@ function setActiveMapMode(mode) {
 }
 
 async function setMapMode(mode, showFeedback = true) {
+    const epoch=mapFeatureEpoch;
     const apiObj = await waitForViewerApi();
     if (!apiObj) return false;
     if (!apiObj.status?.().zone || viewerZoneState.status !== 'ready' || viewerZoneState.zone !== zoneKey(state().zone)) {
         const loaded = await syncZoneToViewer(showFeedback);
         if (!loaded) return false;
     }
-    const result = await apiObj.setView(mode);
+    let result;
+    try { result = await apiObj.setView(mode); }
+    catch { return false; }
+    if(epoch!==mapFeatureEpoch||!embeddedViewerNeeded())return false;
     if (!result?.ok) {
         if (showFeedback) showNotice(result?.message || 'That map view is not available for this zone.', { tone:'warning' });
         return false;
@@ -2114,11 +2200,12 @@ function clearActiveRoute(options = {}) {
     viewerApi()?.setActiveRareMob?.('');
     if (options.keepInput !== true) setRouteDestinationValue('');
     if (options.clearViewer !== false) viewerApi()?.clearPath?.();
+    if (!embeddedViewerNeeded()) unmountEmbeddedViewer();
     renderMapRoutePlanner(state());
 }
 
 function scheduleRouteRefresh(location) {
-    if(!featureEnabled('map'))return;
+    if (!embeddedViewerNeeded()) return;
     if (!activeRoute || zoneKey(activeRoute.zone) !== zoneKey(state().zone)) return;
     if (activeRoute.status === 'working' || routeRefreshTimer) return;
     if (locationDistance(location, activeRoute.lastRoutedLocation) < ROUTE_REFRESH_DISTANCE) return;
@@ -2126,7 +2213,7 @@ function scheduleRouteRefresh(location) {
 }
 
 async function calculateActiveRoute(options = {}) {
-    if (!activeRoute) return false;
+    if (!activeRoute || !embeddedViewerNeeded()) return false;
     const route = activeRoute;
     const automatic = Boolean(options.automatic);
     const routeIdentity = `${zoneKey(activeRoute.zone)}|${npcNameKey(activeRoute.name)}`;
@@ -2188,7 +2275,17 @@ async function calculateActiveRoute(options = {}) {
     const worldLocation = wikiLocationToWorld(npc?.loc);
     const wikiLocation = worldLocation?.slice(0, Number(pack.meta?.schemaVersion) >= 3 ? 3 : 2) || null;
     apiObj.clearPath?.();
-    const result = await apiObj.pathTo(activeRoute.name, wikiLocation);
+    let result;
+    try {
+        result = await apiObj.pathTo(activeRoute.name, wikiLocation);
+    } catch {
+        if (!isCurrent()) return false;
+        activeRoute.status = 'error';
+        activeRoute.message = 'The map could not calculate this route. Your destination is saved.';
+        renderMapRoutePlanner(state());
+        if (!automatic) showNotice(activeRoute.message, { tone:'warning' });
+        return false;
+    }
     if (!isCurrent()) return false;
 
     activeRoute.lastRoutedLocation = { ...s.location };
@@ -2213,7 +2310,10 @@ async function calculateActiveRoute(options = {}) {
     }
 
     const desiredMode = settings.mapMode || 'first';
-    if (desiredMode !== 'first') await apiObj.setView(desiredMode);
+    if (desiredMode !== 'first') {
+        try { await apiObj.setView(desiredMode); }
+        catch { /* The route stays available if its view could not change. */ }
+    }
     if (!isCurrent()) return false;
     setActiveMapMode(desiredMode);
     renderMapRoutePlanner(state());
@@ -2228,23 +2328,26 @@ async function pathToNpc(name, options = {}) {
         preferredRouteDestinationInput()?.focus();
         return false;
     }
-    if (options.openMain !== false) setView('map', { sync:false });
     const s = state();
     if (!s.zone) {
         showNotice('A current zone must be detected before choosing a destination.', { tone:'warning' });
         return false;
     }
+    if (options.openMain !== false) setView('map', { sync:false });
+    const mapOpen = embeddedViewerNeeded();
     activeRoute = {
         name,
         raidInstance:options.raidInstance,
         zone:s.zone,
-        status:s.location ? 'working' : 'waiting',
-        message:s.location ? `Preparing path to ${name}…` : `Destination saved · waiting for /loc.`
+        status:mapOpen && s.location ? 'working' : 'waiting',
+        message:!mapOpen ? 'Destination saved. Open Live Map to calculate the route.' : s.location ? `Preparing path to ${name}…` : 'Destination saved · waiting for /loc.'
     };
     viewerApi()?.setActiveRareMob?.(name);
     setRouteDestinationValue(name);
     renderMapRoutePlanner(s);
-    return calculateActiveRoute({ automatic:false });
+    if (mapOpen) return calculateActiveRoute({ automatic:false });
+    overlaySession.requestPublish();
+    return true;
 }
 
 function runWikiSearch() {
@@ -2304,8 +2407,9 @@ async function applyLogSelection(info) {
     $('#automatic-log').hidden = info.logSelection !== 'manual';
     $('#setup-overlay').hidden = Boolean(info.eqRootExists);
     if (previousRoot !== String(info.eqRootPath || '')) { viewerFolderPath = ''; mapDataLoader.invalidate(); }
-    if (info.eqRootExists) await ensureViewerFolderConnected(false, previousRoot !== String(info.eqRootPath || ''));
-    else updateViewerFolderStatus('missing');
+    if (!info.eqRootExists) updateViewerFolderStatus('missing');
+    else if (embeddedViewerNeeded()) void ensureViewerFolderConnected(false, previousRoot !== String(info.eqRootPath || ''));
+    else if (previousRoot !== String(info.eqRootPath || '')) updateViewerFolderStatus('idle');
     renderAll();
 }
 
@@ -2320,12 +2424,7 @@ async function chooseEqFolder() {
                 ? `Folder saved. Following ${logName}. Type /loc in EverQuest once to place yourself.`
                 : 'Folder saved. Waiting for the newest eqlog_*.txt in its Logs folder.', { tone:'success', duration:8000 });
         }
-        queueViewerSync(async () => {
-            const s = state();
-            if (s.zone) await syncZoneToViewer(false);
-            if (s.location) return syncLocationToViewer(false);
-            return true;
-        });
+        queueCurrentViewerSync();
     }
 }
 
@@ -2351,6 +2450,18 @@ async function handleMapPrimaryAction() {
 }
 
 function wireUi() {
+    document.addEventListener('eoz-viewer-failed',event=>{
+        if(event.target!==$('#zone-viewer'))return;
+        unmountEmbeddedViewer();
+        const error=$('#map-viewer-error'),message=$('#map-viewer-error-message');
+        if(error)error.hidden=false;
+        if(message)message.textContent='The Live Map stopped responding. Reload the map or open Settings; the rest of Eye of Zomm is still available.';
+        for(const selector of ['#map-viewer-retry','#map-open-settings']){const element=$(selector);if(element)element.hidden=false;}
+        updateViewerFolderStatus('error','Map paused');
+        recordAppLog('map.viewer-failed',null,{stage:'map-viewer',reason:'timed-out'});
+    });
+    $('#map-viewer-retry')?.addEventListener('click',()=>{clearEmbeddedViewerFailure();mountEmbeddedViewer();queueCurrentViewerSync();});
+    $('#map-open-settings')?.addEventListener('click',()=>setView('settings'));
     $('#zone-viewer').addEventListener('load',syncViewerAppearance);
     syncViewerAppearance();
     $('#settings-font-family').innerHTML = FONT_PRESETS.map(font => `<option value="${font.id}">${esc(font.label)}</option>`).join('')+'<option value="local">Installed font…</option>';
@@ -2559,17 +2670,13 @@ function wireUi() {
     $('#clear-route').addEventListener('click', () => clearActiveRoute());
 
     window.addEventListener('message', event => {
-        if (event.origin !== window.location.origin || event.source !== $('#zone-viewer')?.contentWindow) return;
+        if (!isViewerFrameMessage(event,$('#zone-viewer'))) return;
         if (event.data?.type === 'eoz-viewer-ready') {
             viewerReady = true;
-            queueViewerSync(async () => {
-                const connected = await ensureViewerFolderConnected(false);
-                if (!connected) return false;
-                const s = state();
-                if (s.zone) await syncZoneToViewer(false);
-                if (s.location) return syncLocationToViewer(false);
-                return true;
-            });
+            syncViewerAppearance();
+            queueCurrentViewerSync();
+        } else if(event.data?.type==='eoz-open-settings'){
+            setView('settings');
         } else if (event.data?.type === 'eoz-rare-mob-selected' && event.data.name) {
             selectMapLoot(event.data.name,event.data.raidInstance);
         } else if (event.data?.type === 'eoz-route-candidate-ready' && event.data.name) {

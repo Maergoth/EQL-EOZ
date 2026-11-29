@@ -79,6 +79,10 @@ jobs:
         run: npm run test:app-logging
       - name: Test logged location latency through the actual native map
         run: npm run test:map-location-latency
+      - name: Test on-demand 3D startup and Settings access
+        run: npm run test:embedded-map-startup
+      - name: Test Settings while the 3D map renderer is stalled
+        run: npm run test:viewer-process-isolation
       - name: Test map sizing and zoom
         if: inputs.extended_ui_checks
         run: npm run test:map-layout
@@ -94,7 +98,6 @@ jobs:
         if: inputs.extended_ui_checks
         run: npm run test:main-cache
       - name: Test native Map 3D and file isolation
-        if: inputs.extended_ui_checks
         run: npm run test:map-overlay-3d
       - name: Test inline wiki discovery and explicit clipboard capture
         if: inputs.extended_ui_checks

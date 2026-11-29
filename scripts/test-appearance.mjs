@@ -74,6 +74,8 @@ try {
             if(!wasVisible)window.hide();
         };
         const mapSelectPalette=async()=>{
+            const viewerFrame=()=>owner.webContents.mainFrame.frames.find(frame=>{try{return new URL(frame.url).pathname==='/zoneviewer/viewer.html';}catch{return false;}});
+            const viewerExecute=(fn,...args)=>viewerFrame().executeJavaScript(`(${fn.toString()})(...${JSON.stringify(args)})`);
             // Exercise a real visible control without activating the window.
             // Acknowledge native/document visibility before inspecting the
             // viewer's normal configured-folder boot.
@@ -81,25 +83,29 @@ try {
             await until(async()=>owner.isVisible()&&await execute(owner,()=>!document.hidden),'visible appearance owner');
             await execute(owner,()=>document.querySelector('[data-view="map"]').click());
             try {
-                await until(()=>execute(owner,()=>{const select=document.querySelector('#zone-viewer')?.contentDocument?.querySelector('.eqlzv-select');return select&&!select.disabled&&select.options.length>1;}),'real enabled Map iframe selector');
+                await until(()=>viewerFrame()&&viewerExecute(()=>{const select=document.querySelector('.eqlzv-select');return select&&!select.disabled&&select.options.length>1;}),'real enabled isolated Map selector');
             } catch(error) {
                 let renderer;
                 try{renderer=await execute(owner,()=>{
-                    const frame=document.querySelector('#zone-viewer'),viewer=frame?.contentWindow,doc=frame?.contentDocument,select=doc?.querySelector('.eqlzv-select'),app=viewer?.eqlZoneViewer;
-                    return {hidden:document.hidden,ready:document.readyState,view:document.querySelector('.nav-button.is-active')?.dataset.view,mapSource:document.querySelector('#map-source-status')?.textContent,mapSubtitle:document.querySelector('#map-subtitle')?.textContent,frame:{src:frame?.getAttribute('src'),ready:doc?.readyState,hidden:doc?.hidden,viewport:{width:frame?.clientWidth,height:frame?.clientHeight},api:Boolean(viewer?.eqlEyeOfZommViewer),renderer:Boolean(app?.renderer),status:viewer?.eqlEyeOfZommViewer?.status?.(),sourceLabel:doc?.querySelector('.eqlzv-source-label')?.textContent,sourceFiles:app?.source?.fileEntries?.length,archiveCandidates:app?.source?.archiveCandidates?.().map(record=>({id:record.id,format:record.format})),selector:select?{disabled:select.disabled,options:[...select.options].map(option=>({value:option.value,text:option.textContent}))}:null}};
+                    const frame=document.querySelector('#zone-viewer');
+                    return {hidden:document.hidden,ready:document.readyState,view:document.querySelector('.nav-button.is-active')?.dataset.view,mapSource:document.querySelector('#map-source-status')?.textContent,mapSubtitle:document.querySelector('#map-subtitle')?.textContent,frame:{src:frame?.getAttribute('src'),viewport:{width:frame?.clientWidth,height:frame?.clientHeight}}};
                 });}catch(snapshotError){renderer={error:snapshotError.message};}
+                if(viewerFrame())try{renderer.child=await viewerExecute(()=>{const app=window.eqlZoneViewer,select=document.querySelector('.eqlzv-select');return{ready:document.readyState,api:Boolean(window.eqlEyeOfZommViewer),renderer:Boolean(app?.renderer),status:window.eqlEyeOfZommViewer?.status?.(),sourceFiles:app?.source?.fileEntries?.length,selector:select?{disabled:select.disabled,options:[...select.options].map(option=>({value:option.value,text:option.textContent}))}:null};});}catch{}
                 await capture(owner,'map-selector-failure').catch(()=>{});
                 throw new Error(`${error.message}: ${JSON.stringify({platform:process.platform,ownerVisible:owner.isVisible(),renderer,events:diagnostics})}`);
             }
-            const sample=async palette=>execute(owner,async palette=>{
+            const sample=async palette=>{
+                const main=await execute(owner,async palette=>{
                 const root=document.documentElement,frame=document.querySelector('#zone-viewer');
                 for(const [property,value] of Object.entries(palette||{}))root.style.setProperty(property,value);
-                const {inheritViewerAppearance}=await import('./appearance.js');
-                inheritViewerAppearance(document,frame.contentDocument);
+                const {syncViewerFrameAppearance}=await import('./viewer-frame-rpc.js');
+                await syncViewerFrameAppearance(frame,document);
                 const describe=(document,selector)=>{const element=document.querySelector(selector),style=document.defaultView.getComputedStyle(element);return {color:style.color,background:style.backgroundColor,image:style.backgroundImage,scheme:style.colorScheme};};
-                const viewer=frame.contentDocument;
-                return {main:describe(document,'#settings-font-family'),mainOption:describe(document,'#settings-font-family option'),viewer:describe(viewer,'.eqlzv-select'),viewerOption:describe(viewer,'.eqlzv-select option')};
-            },palette);
+                return {main:describe(document,'#settings-font-family'),mainOption:describe(document,'#settings-font-family option')};
+                },palette);
+                const child=await viewerExecute(()=>{const describe=selector=>{const style=getComputedStyle(document.querySelector(selector));return{color:style.color,background:style.backgroundColor,image:style.backgroundImage,scheme:style.colorScheme};};return{viewer:describe('.eqlzv-select'),viewerOption:describe('.eqlzv-select option')};});
+                return{...main,...child};
+            };
             const luminance=value=>{const rgb=value.match(/[\d.]+/g).slice(0,3).map(Number).map(channel=>{const x=channel/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;});return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];};
             const check=(samples,scheme)=>{
                 for(const [label,style] of Object.entries(samples)){
@@ -118,7 +124,7 @@ try {
             await capture(owner,'map-select-light');
             await execute(owner,async()=>{
                 for(const property of ['--bg2','--text','--line','color-scheme'])document.documentElement.style.removeProperty(property);
-                const {inheritViewerAppearance}=await import('./appearance.js');inheritViewerAppearance(document,document.querySelector('#zone-viewer').contentDocument);
+                const {syncViewerFrameAppearance}=await import('./viewer-frame-rpc.js');await syncViewerFrameAppearance(document.querySelector('#zone-viewer'),document);
             });
             check(await sample(),'dark');
             return {dark,light};

@@ -1,3 +1,22 @@
+import {assertViewerGeneratedAssetBudget} from './viewer-worker-memory.js';
+
+// Cached zones predate the worker's export budget. Check them before building
+// geometry or starting image decodes, without copying their binary payloads.
+export function assertViewerDisplayBudget(parsed,limits){
+    const seen=new Set();
+    let total=0;
+    function count(value){
+        const buffer=value instanceof ArrayBuffer?value:ArrayBuffer.isView(value)?value.buffer:null;
+        if(!buffer)return;
+        if(!seen.has(buffer)){seen.add(buffer);total+=buffer.byteLength;}
+        assertViewerGeneratedAssetBudget(value.byteLength,total,limits);
+    }
+    count(parsed?.zoneBuffer);
+    for(const value of Object.values(parsed?.objects||{}))count(value);
+    for(const value of Object.values(parsed?.textures||{}))count(value);
+    return total;
+}
+
 // Sage may retain a material reference to an image it did not export. Let the
 // viewer's existing raw-local-texture lookup resolve it, or keep its color.
 // Geometry, valid images and material values are preserved.
@@ -18,5 +37,25 @@ export function withoutUnavailableGltfImages(buffer){
 export function installViewerGltfImageGuard(app){
     const parse=app.parseGltf,display=app.displayParsedZone;
     app.parseGltf=function(buffer,...args){const checked=withoutUnavailableGltfImages(buffer);this.eyeOfZommMissingTextureReferences=(this.eyeOfZommMissingTextureReferences||0)+checked.removed;return parse.call(this,checked.buffer,...args);};
-    app.displayParsedZone=function(...args){this.eyeOfZommMissingTextureReferences=0;return display.apply(this,args);};
+    app.displayParsedZone=async function(...args){
+        assertViewerDisplayBudget(args[0]);
+        this.eyeOfZommMissingTextureReferences=0;
+        const previous=this.rawTextures;
+        let indexed;
+        try{
+            let result;
+            try{result=display.apply(this,args);}
+            finally{
+                // The pinned display method builds its alias index before its
+                // first await. Each material lookup captures its asset record
+                // synchronously; pending decodes do not read the index again.
+                if(this.rawTextures instanceof Map&&this.rawTextures!==previous)indexed=this.rawTextures;
+            }
+            return await result;
+        }finally{
+            // Keep only queued/decoded textures, rather than every unused raw
+            // image in the archive. A later display owns a different index.
+            indexed?.clear();
+        }
+    };
 }

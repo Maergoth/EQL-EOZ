@@ -596,7 +596,8 @@ try {
             await execute(panels().map, () => {const z=document.querySelector('[data-map-z]');z.value='0';z.dispatchEvent(new Event('input',{bubbles:true}));});
             const loggedPositionBeforeFocus=(await state()).snapshot.session.map.location;
             await execute(panels().intel, () => document.querySelector('[data-intel-section="raid"] [data-npc-action="map"]').click());
-            await until(async () => execute(panels().map, () => document.querySelector('[data-map-action="mode"]').textContent==='First Person'),'Intel Map requests the real native first-person mode');
+            await until(async () => execute(panels().map, () => Number(document.querySelector('[data-map-z]').value)===50),'Intel Map focuses the destination floor');
+            assert.deepEqual(await execute(panels().map,()=>({mode:document.querySelector('[data-map-action="mode"]').textContent,iframes:document.querySelectorAll('.native-map-3d-stage iframe').length})),{mode:'Map',iframes:0},'Intel Map preserves2D and never opens3D implicitly');
             assert.equal(await execute(panels().map, () => Number(document.querySelector('[data-map-z]').value)),50,'A known-height NPC focus recenters a previously unrelated Z slice');
             assert.deepEqual((await state()).snapshot.session.map.location,loggedPositionBeforeFocus,'NPC map focus never overwrites the logged player position');
             await execute(panels().map, () => document.querySelector('[data-map-action="reset"]').click());

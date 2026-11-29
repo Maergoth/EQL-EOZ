@@ -25,7 +25,7 @@ assert.deepEqual(frameLogLines('A new source\n').lines,['A new source'],'A reset
 
 const intakeParser=new EQLogParser();intakeParser.character='Synthetic';
 const delivered=[],appEvents=[];
-const intake=vm.createContext({frameLogLines,partialLine:'',discardingOversizedLogLine:false,parser:intakeParser,featureEnabled:id=>id==='combat',bridgeInfo:null,observedLogCursor:0,
+const intake=vm.createContext({frameLogLines,partialLine:'',discardingOversizedLogLine:false,parser:intakeParser,featureEnabled:id=>id==='combat',embeddedViewerNeeded:()=>false,bridgeInfo:null,observedLogCursor:0,
     overlaySession:{consume:(_event,context)=>delivered.push(context.text),flush(){},requestPublish(){}},recordAppLog:event=>appEvents.push(event),Date});
 vm.runInContext(between('function consumeText(','function state('),intake);
 for(let chunk=0;chunk<8;chunk++)intake.consumeText('x'.repeat(2*1024*1024));

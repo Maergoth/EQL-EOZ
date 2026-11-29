@@ -74,9 +74,10 @@ async function run({root,temporary,phase,screenshots}){
         await execute(owner,()=>document.querySelector('#appearance-settings').scrollIntoView({block:'start'}));
         await execute(owner,()=>{document.querySelector('#settings-eq-root').textContent='Synthetic EverQuest folder';document.querySelector('#settings-log-path').textContent='Logs/eqlog_Font_Test.txt (synthetic)';});
         await capture(owner,'system-fonts');
-        // Same-origin 3D controls inherit the local font without exposing font access.
-        const viewer=await execute(owner,()=>{const frame=document.querySelector('#zone-viewer');return frame?.contentDocument?.documentElement?.dataset.localFontFamily;});
-        assert.equal(viewer,family);
+        // Isolated 3D controls receive the selected font without font access.
+        await execute(owner,()=>document.querySelector('[data-view="map"]').click());
+        const viewerFrame=()=>owner.webContents.mainFrame.frames.find(frame=>{try{return new URL(frame.url).pathname==='/zoneviewer/viewer.html';}catch{return false;}});
+        await until(()=>viewerFrame()&&viewerFrame().executeJavaScript(`(${(family=>Boolean(window.eqlEyeOfZommViewer)&&document.documentElement.dataset.localFontFamily===family&&getComputedStyle(document.querySelector('.eqlzv-app')).fontFamily.includes(family)).toString()})(${JSON.stringify(family)})`),'isolated viewer inherits installed font');
         // Actual DOM colors distinguish adjusted values from unchanged values.
         await until(()=>execute(owner,()=>Boolean(document.querySelector('#item-tier'))),'items');
         await execute(owner,()=>{document.querySelector('[data-view="items"]').click();const search=document.querySelector('#item-search');search.value='Synthetic Font Charm';search.dispatchEvent(new Event('input',{bubbles:true}));const tier=document.querySelector('#item-tier');tier.value='2';tier.dispatchEvent(new Event('input',{bubbles:true}));});

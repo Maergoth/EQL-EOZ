@@ -30,7 +30,9 @@ for (const required of [
     'transferGeometry:true',
     'removeRenderedPath()',
     "type:'eoz-route-candidate-ready'",
-    "window.addEventListener('beforeunload', resetSpatialRouteState"
+    'dispose: disposeViewer',
+    'app.renderer?.forceContextLoss()',
+    "window.addEventListener('beforeunload',disposeViewer"
 ]) {
     if (!html.includes(required)) throw new Error(`Zone Viewer integration is missing guarded candidate routing: ${required}.`);
 }

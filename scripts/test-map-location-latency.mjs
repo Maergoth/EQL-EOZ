@@ -71,6 +71,8 @@ async function run({root,log,otherLog,baseline,screenshots}){
         await until(async()=>execute(map,()=>document.querySelector('.native-map-note')?.textContent.includes('/loc 80.0, 90.0, 0.0')),'replacement location');
         const cyan=await execute(map,()=>{const canvas=document.querySelector('canvas'),pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;let count=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]<160&&pixels[i+1]>170&&pixels[i+2]>220&&pixels[i+3]>200)count++;return count;});
         assert(cyan>5,'The actual canvas renders the native position marker');
+        assert.equal(owner.webContents.mainFrame.frames.some(frame=>{try{return new URL(frame.url).pathname==='/zoneviewer/viewer.html';}catch{return false;}}),false,'Native2D map location delivery never creates a desktop3D renderer');
+        assert.equal(await execute(map,()=>document.querySelectorAll('.native-map-3d-stage iframe').length),0,'The native Map stays2D throughout log ingestion and source changes');
         if(screenshots){await fs.mkdir(screenshots,{recursive:true});map.webContents.invalidate();await wait(100);await map.capturePage(undefined,{stayHidden:true,stayAwake:true});const image=await map.capturePage(undefined,{stayHidden:true,stayAwake:true});assert(!image.isEmpty());await fs.writeFile(path.join(screenshots,'native-map-location.png'),image.toPNG());}
         console.log('EOZ_MAP_LOCATION_TIMING='+JSON.stringify({ok:true,baseline,measurements,duplicatePublishes,backlogMs,backlogReads:backlogReads.length,restoredVisible:true,sourceSwitch:true,canvasMarker:true}));
     }

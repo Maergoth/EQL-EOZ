@@ -67,7 +67,7 @@ export function mountMapOverlay3D({root,getSession=()=>({}),onStatus=()=>{},onFo
             }
             const groundNotice=api.status?.()?.playerMarker?.groundBasis==='logged-elevation'?' · player marker uses logged elevation (ground unavailable)':'';
             if(pendingFocus){
-                const result=api.focusAtLocation?.(focus.loc,{mode:'first',fallbackZ:slice?.center});
+                const result=api.focusAtLocation?.(focus.loc,{mode,fallbackZ:slice?.center});
                 if(result?.ok){lastFocus=focusKey;follow=false;focusNotice=`${focus.name||'NPC'} · inspection camera${result.heightEstimated?' · height estimated':''}`;onFollowChange(false);onFocusApplied(focus,result);report(focusNotice+groundNotice);}
             }else{
                 report((focusNotice||(mode==='first'?'First person · click the scene, then use movement keys to explore.':'Top 3D · drag to pan, right drag to rotate, use +/− to zoom.'))+groundNotice);

@@ -33,27 +33,36 @@ try{
         async function inspect(window){
             await until(()=>window.webContents.executeJavaScript("Boolean(document.querySelector('[data-view=map]') && window.eyeOfZommOverlays)"),'main renderer');
             await window.webContents.executeJavaScript("document.querySelector('[data-view=map]').click()");
-            await until(()=>window.webContents.executeJavaScript("Boolean(document.querySelector('#zone-viewer')?.contentWindow?.eqlZoneViewer?.els?.miniMap)"),'embedded viewer');
+            const viewerFrame=()=>window.webContents.mainFrame.frames.find(frame=>{try{return new URL(frame.url).pathname==='/zoneviewer/viewer.html';}catch{return false;}});
+            const viewerExecute=fn=>viewerFrame().executeJavaScript(`(${fn.toString()})()`);
+            await until(()=>viewerFrame()&&viewerExecute(()=>Boolean(window.eqlZoneViewer?.els?.miniMap)),'isolated embedded viewer');
+            assert.notEqual(viewerFrame().osProcessId,window.webContents.mainFrame.osProcessId,'Live Map runs outside the main UI process');
             await window.webContents.executeJavaScript("document.querySelector('#app-update-badge').hidden=false;document.querySelector('#app-update-badge').textContent='Update Available'");
             window.setMinimumSize(0,0);
             const results=[];
             for(const [width,height,zoom] of [[1100,760,1],[1024,700,1],[1024,700,1.25],[1024,700,1.5],[900,600,1]]){
                 window.setContentSize(width,height);window.webContents.setZoomFactor(zoom);window.webContents.invalidate();await window.capturePage(undefined,{stayHidden:true,stayAwake:true});
                 await until(async()=>Math.abs((await window.webContents.executeJavaScript('innerWidth'))-width/zoom)<3,'scaled client viewport');await wait(80);
-                const result=await window.webContents.executeJavaScript(`(${(()=>{
-                    const iframe=document.querySelector('#zone-viewer'),viewer=iframe.contentWindow,app=viewer.eqlZoneViewer;
+                const outer=await window.webContents.executeJavaScript(`(${(()=>{
+                    const iframe=document.querySelector('#zone-viewer');
+                    const rect=element=>{const r=element.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom,right:r.right};};
+                    return{window:{width:innerWidth,height:innerHeight},frame:rect(iframe),version:rect(document.querySelector('#titlebar-version')),update:rect(document.querySelector('#app-update-badge')),overlays:rect(document.querySelector('#open-native-overlays')),search:rect(document.querySelector('#wiki-search'))};
+                }).toString()})()`);
+                const inner=await viewerExecute(()=>{
+                    const app=window.eqlZoneViewer;
                     app.els.statusText.textContent='Synthetic map note: default map set; selected location and route status remain readable when this window is resized.';
                     const rect=element=>{const r=element.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom,right:r.right};};
-                    return{window:{width:innerWidth,height:innerHeight},frame:rect(iframe),app:rect(app.root.querySelector('.eqlzv-app')),viewport:rect(app.els.viewport),footer:rect(app.els.statusText.closest('.eqlzv-status')),footerText:rect(app.els.statusText),version:rect(document.querySelector('#titlebar-version')),update:rect(document.querySelector('#app-update-badge')),overlays:rect(document.querySelector('#open-native-overlays')),search:rect(document.querySelector('#wiki-search')),frameHeight:viewer.innerHeight,frameWidth:viewer.innerWidth};
-                }).toString()})()`);
+                    return{app:rect(app.root.querySelector('.eqlzv-app')),viewport:rect(app.els.viewport),footer:rect(app.els.statusText.closest('.eqlzv-status')),footerText:rect(app.els.statusText),frameHeight:innerHeight,frameWidth:innerWidth};
+                });
+                const result={...outer,...inner};
                 results.push({width,height,zoom,...result});
                 if(!recordOnly){assert(result.frame.bottom<=result.window.height+1,'Main map frame extends below client viewport');assert(result.footer.bottom<=result.frameHeight+1,'Embedded map note is clipped below frame');assert(result.footerText.bottom<=result.frameHeight+1,'Map note text is clipped');assert(result.viewport.height>=65,`Map canvas must retain usable height: ${JSON.stringify({width,height,zoom,...result})}`);assert(result.version.width>0&&result.version.height>0,'Current version stays visible at compact widths');assert(result.update.width>0&&result.update.right<=result.window.width&&result.overlays.right<=result.window.width,'Update and Overlays stay visible in compact headers');assert(result.search.width>=20,'Search retains an editable input');}
                 if(zoom===1.25){window.webContents.invalidate();await wait(80);const image=await window.capturePage(undefined,{stayHidden:true,stayAwake:true});await fs.writeFile(path.join(screenshots,recordOnly?'map-layout-before.png':'map-layout-after.png'),image.toPNG());}
             }
             let miniMap;
             if(!recordOnly){
-                miniMap=await window.webContents.executeJavaScript(`(${(()=>{
-                    const viewer=document.querySelector('#zone-viewer').contentWindow,app=viewer.eqlZoneViewer,panel=app.els.miniMap;
+                miniMap=await viewerExecute(()=>{
+                    const viewer=window,app=viewer.eqlZoneViewer,panel=app.els.miniMap;
                     app.els.overlay.hidden=true;app.mapBounds.min.set(-500,-5,-500);app.mapBounds.max.set(500,5,500);app.mapContentBounds.copy(app.mapBounds);
                     app.mapData={lines:[{x1:-100,y1:0,z1:0,x2:100,y2:0,z2:0,r:255,g:230,b:150,layer:0}]};app.miniMapVisible=true;panel.hidden=false;app.drawMiniMap();
                     const canvas=app.els.miniMapCanvas,before=canvas.toDataURL();panel.querySelector('[data-minimap-zoom="in"]').click();
@@ -62,7 +71,7 @@ try{
                     panel.querySelector('[data-minimap-zoom="reset"]').click();const reset=app.miniMapZoom;
                     const bounds=panel.getBoundingClientRect(),viewport=app.els.viewport.getBoundingClientRect();
                     return{clicked,changed,wheeled,reset,wheelConsumed:wheel.defaultPrevented,panelFits:bounds.top>=viewport.top-1&&bounds.bottom<=viewport.bottom+1,canvasFits:canvas.getBoundingClientRect().bottom<=bounds.bottom+1};
-                }).toString()})()`);
+                });
                 assert(miniMap.clicked>1&&miniMap.changed,'Local Map + zoom changes the real drawn line scale');assert(miniMap.wheeled>miniMap.clicked&&miniMap.wheelConsumed,'Local Map wheel zoom consumes only its own event');assert.equal(miniMap.reset,1);assert(miniMap.panelFits&&miniMap.canvasFits,'Minimap and its canvas fit the resized viewport');
                 window.webContents.invalidate();await wait(80);await fs.writeFile(path.join(screenshots,'local-map-zoom.png'),(await window.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
             }
