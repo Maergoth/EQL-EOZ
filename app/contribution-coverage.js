@@ -8,6 +8,7 @@ import {ensureEoZPageCategory} from './eoz-page-category.js';
 
 const MAX=2000,scoped=value=>['normal','raid'].includes(value?.instance||value?.instanceType)?value.instance||value.instanceType:typeof value?.raidInstance==='boolean'?(value.raidInstance?'raid':'normal'):value?.instance||value?.instanceType?'unknown':'normal';
 const active=text=>String(text).replace(/<!--[\s\S]*?(?:-->|$)|<(nowiki|pre|source|syntaxhighlight|ref|code)\b[^>]*\/>|<(nowiki|pre|source|syntaxhighlight|ref|code)\b[^>]*>[\s\S]*?(?:<\/\2\s*>|$)/gi,' ');
+const hasInstanceHeading=source=>/^(={1,6})[ \t]*[^\r\n]*\b(?:raid|normal)[ _]+(?:instance|zone)\b[^\r\n]*\1[ \t]*\r?$/im.test(active(source));
 const broad=text=>{
     const value=active(text).replace(/<\/?(?:ul|ol|li)\b[^>]*>|<br\s*\/?>/gi,'\n').replace(/\[\[[^\[\]\r\n]*\]\]|\{\{\s*:[^{}]*\}\}/g,'');
     if(/[{}]/.test(value))return false; // Unknown expansion remains unsupported.
@@ -90,6 +91,18 @@ function selectedFields(source,name,instance,names){
     if(new Set(fields.map(field=>field.name.toLowerCase())).size!==fields.length||name==='Itempage'&&fields.length>1)throw Error('Duplicate relationship fields');
     return fields.map(field=>({...field,value:fieldScope(field.value,instance,scope||'normal')}));
 }
+function hasGeneralLootScope(source,name,fields){
+    try{
+        const {template}=contributionScopedTemplateInfo(source,name);
+        if(name==='Namedmobpage'){
+            const raidCategory=/\[\[\s*Category\s*:\s*Raid[ _]+Encounters\s*(?:\||\]\])/i.test(active(source));
+            const raidRespawn=template.fields.some(field=>field.name.toLowerCase()==='respawn_time'&&
+                /\b(?:only[^.]*raid\s+instances?|once\s+per\s+raid\s+instance)\b/i.test(active(field.value)));
+            if(raidCategory||raidRespawn)return false;
+        }
+        return !template.fields.some(field=>fields.includes(field.name.toLowerCase())&&hasInstanceHeading(field.value));
+    }catch{return false;}
+}
 function literalReferenceText(text){
     let value=text,depth=0,start=0;const ranges=[];
     for(const match of text.matchAll(/\{\{|\}\}/g)){
@@ -107,7 +120,7 @@ function literalReferences(text){
 function npcLiteralReferences(text){
     return contributionLootReferences(text);
 }
-export function liveContributionCoverage(pack={},value,{itemPage,npcPage,resolver=createWikiResolver(pack)}={}){
+export function liveContributionCoverage(pack={},value,{itemPage,npcPage,resolver=createWikiResolver(pack),automatic=false}={}){
     const relation=contributionRelation(value,{resolver});if(!relation)return result('unknown','invalid-relation',null);
     const proof=(page,field)=>[{wikiTitle:page.title,revisionId:page.revision||null,field,instance:relation.instance}];
     let itemIntent=itemPage&&(itemPage.missing||typeof itemPage.content!=='string'||itemPage.content.length>512*1024)?result('unsupported','unavailable-item-source',relation):null;
@@ -138,6 +151,11 @@ export function liveContributionCoverage(pack={},value,{itemPage,npcPage,resolve
     }
     if(!npcPage||npcPage.missing)return result('unknown','unknown-monster',relation);
     if(typeof npcPage.content!=='string'||npcPage.content.length>512*1024)return result('unsupported','unsupported-loot-scope',relation);
+    if(automatic){
+        const knownRaid=resolver.resolve('npc',relation.npc).records.some(record=>scoped(record)==='raid'&&(!record.zone||same(resolver,'zone',record.zone,relation.zone)));
+        if(knownRaid||!hasGeneralLootScope(npcPage.content,'Namedmobpage',['known_loot','common_loot'])||
+            itemPage&&!itemPage.missing&&!hasGeneralLootScope(itemPage.content,'Itempage',['dropsfrom','drops_from']))return result('unsupported','review-instance-loot',relation);
+    }
     try{
         const fields=selectedFields(npcPage.content,'Namedmobpage',relation.instance,['known_loot','common_loot']);
         for(const field of fields){
@@ -170,7 +188,7 @@ export function liveContributionCoverage(pack={},value,{itemPage,npcPage,resolve
 // never repairs an old display gap and never invents a missing zone section.
 export function automaticZoneLootSummary(pack,value,{zonePage,itemPage,resolver=createWikiResolver(pack)}={}){
     const relation=contributionRelation(value,{resolver});
-    if(!relation||zonePage?.missing||zonePage?.title!==relation.zone||zonePage.namespace!==undefined&&zonePage.namespace!==0||zonePage.title.includes(':')&&zonePage.namespace!==0||typeof zonePage.content!=='string'||zonePage.content.length>512*1024||!Number.isSafeInteger(zonePage.revision)||zonePage.revision<1||classifyCachedLoot(pack,relation.item,[relation.npc],{resolver}).kind!=='unique'||!contributionItemHasStats(pack,relation.item))return null;
+    if(relation?.instance!=='normal'||zonePage?.missing||zonePage?.title!==relation.zone||zonePage.namespace!==undefined&&zonePage.namespace!==0||zonePage.title.includes(':')&&zonePage.namespace!==0||typeof zonePage.content!=='string'||zonePage.content.length>512*1024||hasInstanceHeading(zonePage.content)||!Number.isSafeInteger(zonePage.revision)||zonePage.revision<1||classifyCachedLoot(pack,relation.item,[relation.npc],{resolver}).kind!=='unique'||!contributionItemHasStats(pack,relation.item))return null;
     if(itemPage&&(itemPage.missing||itemPage.namespace!==undefined&&itemPage.namespace!==0||itemPage.title?.includes(':')&&itemPage.namespace!==0||!contributionItemHasStats({},relation.item,itemPage.content)))return null;
     try{
         const scope=contributionZoneLootScopeInfo(zonePage.content,'unique',{instance:relation.instance});if(!scope)return null;
@@ -189,10 +207,11 @@ export function automaticZoneLootSummary(pack,value,{zonePage,itemPage,resolver=
 
 export function validateAutomaticSourcePlan(plan,{pack={},resolver=createWikiResolver(pack)}={}){
     const source=plan?.automaticSource,relation=contributionRelation(source||{},{resolver});
+    if(source?.instance==='raid')throw Error('Raid loot edits need manual review in Contribute.');
     if(!relation||source.schemaVersion!==2||source.authorRole!=='npc-loot'||!['explicit-corpse','recent-kill'].includes(source.evidence)||typeof source.observationId!=='string'||!source.observationId||source.observationId.length>240||!/^[a-f0-9]{64}$/.test(source.relationKey||'')||source.account?.id!==plan.expectedUser?.id||source.account?.name!==plan.expectedUser?.name||plan.blockers?.length||plan.attachment||!Array.isArray(plan.pages)||plan.pages.length<1||plan.pages.length>2)throw Error('This saved automatic source plan needs a fresh review under the one-author contribution rules.');
     const page=plan.pages[0],proof=classifyCachedLoot(pack,relation.item,[relation.npc],{resolver});
     if(page.title!==relation.npc||page.role!=='primary'||page.operation!=='replace-reviewed'||typeof page.beforeText!=='string'||typeof page.afterText!=='string'||!Number.isSafeInteger(page.baseRevision)||page.baseRevision<1||!proof.kind||plan.lootClassifications?.[relation.item]?.kind!==proof.kind)throw Error('The source update requires manual review.');
-    const before=liveContributionCoverage(pack,relation,{resolver,npcPage:{title:relation.npc,content:page.beforeText,revision:page.baseRevision,missing:false}});
+    const before=liveContributionCoverage(pack,relation,{resolver,automatic:true,npcPage:{title:relation.npc,content:page.beforeText,revision:page.baseRevision,missing:false}});
     if(before.state!=='uncovered')throw Error('This automatic plan would refine a covered or unsupported authored loot field.');
     const expected=ensureEoZPageCategory(patchContributionRelationship(page.beforeText,{role:'npc-loot',itemTitle:relation.item,npcTitle:relation.npc,instance:relation.instance,lootKind:proof.kind,preserveExisting:true},{pack,resolver}).text).replace(/\0/g,'').replace(/[ \t\n\r\v]+$/,'').replace(/\r\n?/g,'\n');
     if(expected!==page.afterText)throw Error('This plan contains changes beyond appending the observed monster loot fact.');

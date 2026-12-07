@@ -1,5 +1,18 @@
 # Browsable release history
 
+The 1.0.20 images show the **Review drop source** action and the captured
+draft’s **Instance unconfirmed** controls. The production Contribute component
+ran in a disposable sandboxed Electron profile with a synthetic log observation,
+local catalog and fixture wiki responses. The capture verifies that opening
+the review preserves the draft’s unknown instance, an explicit raid choice
+updates its label, and the flow makes zero preview or publish calls. The
+same review behavior is covered by `node tests/contribution-discovery-gate.mjs`.
+
+- `review-drop-source.png` SHA-256
+  `19e23eb07e062ead5835ba5b9166c6455f5e046428e8897b5b1856e50595fac7`
+- `choose-loot-placement.png` SHA-256
+  `569873a389cbaf050ad1a2351ffdb59b239437dcab777eb34f471960f529900f`
+
 The 1.0.19 image shows the actual Settings → Help and support App logs section,
 filtered to its current/previous filenames, with the release version header,
 successful folder request and expanded manual recovery instructions. The

@@ -1,9 +1,9 @@
 import {createWikiResolver,itemExaltationBaseIdentity,normalizeWikiIdentity} from './wiki-identity.js';
 import {contributionRelationshipStatus} from './contribution-presentation.js';
 
-export function automaticSourceReceiptKey(value,{pack={},resolver=createWikiResolver(pack)}={}){
+function sourceKey(value,resolver,allowUnclassified=false){
     const names=[['item',value.itemTitle||value.item],['npc',value.npcTitle||value.npc],['zone',value.zoneTitle||value.zone]];
-    if(!['normal','raid'].includes(value.instance))return null;
+    if(!['normal','raid'].includes(value.instance)&&!(allowUnclassified&&value.instance==='unknown'))return null;
     const identities=names.map(([kind,raw])=>{
         if(typeof raw!=='string'||!raw.trim()||raw.length>240)return '';
         const name=kind==='item'?itemExaltationBaseIdentity(raw):raw,resolved=resolver.resolve(kind,name);
@@ -11,7 +11,10 @@ export function automaticSourceReceiptKey(value,{pack={},resolver=createWikiReso
     });
     return identities.every(Boolean)?JSON.stringify([...identities,value.instance]):null;
 }
-export function automaticSourceDraftKeys(candidate,{pack={},resolver=createWikiResolver(pack)}={}){
+export function automaticSourceReceiptKey(value,{pack={},resolver=createWikiResolver(pack)}={}){
+    return sourceKey(value,resolver);
+}
+function draftKeys(candidate,resolver,allowUnclassified=false){
     if(candidate?.membership!=='present'||candidate.intent==='create'||candidate.manual||candidate.planId||candidate.playerText||candidate.attachment||candidate.baseRecovery||candidate.baseVerification||candidate.spawnRequest||candidate.matchesReviewed===true||candidate.reviewed===true||candidate.submittedAt||candidate.title&&normalizeWikiIdentity(candidate.title)!==normalizeWikiIdentity(candidate.name)||
         !['needs-review',''].includes(candidate.status||'')||candidate.reasons?.length!==1||candidate.reasons[0]!=='missing-source'||
         Object.values(candidate.fields||{}).some(field=>field?.edited===true||field?.confirmed===true)||
@@ -27,10 +30,20 @@ export function automaticSourceDraftKeys(candidate,{pack={},resolver=createWikiR
     if(!facts.length)return null;
     const keys=[];
     for(const fact of facts){
-        const key=automaticSourceReceiptKey(fact,{resolver});if(!key)return null;
+        const key=sourceKey(fact,resolver,allowUnclassified);if(!key)return null;
         if(contributionRelationshipStatus(candidate,{role:'item-source',...fact},{resolver})!=='recorded')keys.push(key);
     }
     return [...new Set(keys)];
+}
+export function automaticSourceDraftKeys(candidate,{pack={},resolver=createWikiResolver(pack)}={}){
+    return draftKeys(candidate,resolver);
+}
+export function automaticUnclassifiedReviewKey(result,{pack={},resolver=createWikiResolver(pack)}={}){
+    if(result?.status!=='deferred'||result.reasonCode!=='review-instance-loot'||result.observedInstance!=='unknown'||result.instance!=='normal'||result.sourceEvidence!=='explicit-corpse')return null;
+    return sourceKey({...result,instance:'unknown'},resolver,true);
+}
+export function automaticUnclassifiedReviewMatches(candidate,key,{pack={},resolver=createWikiResolver(pack)}={}){
+    return candidate?.kind==='item'&&candidate.instance==='unknown'&&draftKeys(candidate,resolver,true)?.includes(key)===true;
 }
 export function automaticSourceDraftComplete(candidate,receipts,options){
     const keys=automaticSourceDraftKeys(candidate,options),recorded=new Set(receipts);

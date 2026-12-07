@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {automaticSourceReceiptKey,automaticSourceDraftKeys,automaticSourceDraftComplete} from '../app/automatic-source-results.js';
+import {automaticSourceReceiptKey,automaticSourceDraftKeys,automaticSourceDraftComplete,automaticUnclassifiedReviewKey,automaticUnclassifiedReviewMatches} from '../app/automatic-source-results.js';
 import {createContributionQueue} from '../app/contribution-queue.js';
 const pack={meta:{wikiEntitiesComplete:true,version:'synthetic'},wikiEntities:{items:['Known Blade'],npcs:['Known Mob','Other Mob'],zones:['Known Zone']},items:[{name:'Known Blade',dropSources:[]}],npcs:[{name:'Known Mob',zone:'Known Zone'},{name:'Other Mob',zone:'Known Zone'}],zones:[{name:'Known Zone'}]};
 const source={itemTitle:'Known Blade',npcTitle:'Known Mob',zoneTitle:'Known Zone',instance:'normal',status:'submitted'},key=automaticSourceReceiptKey(source,{pack});
@@ -8,6 +8,12 @@ assert.deepEqual(automaticSourceDraftKeys(candidate,{pack}),[key]);assert(automa
 assert.equal(automaticSourceDraftComplete({...candidate,sources:[...candidate.sources,{npc:'Other Mob',zone:'Known Zone',instance:'normal',sourceEvidence:'explicit-corpse'}]},[key],{pack}),false,'A different new source remains visible');
 for(const patch of [{reasons:['missing-source','tier0-verification']},{membership:'missing',intent:'create'},{manual:true},{playerText:'Contributor notes'},{planId:'pending-review'},{fields:{hp:{value:20,edited:true}}},{sources:[{...candidate.sources[0],confirmed:true}]}])assert.equal(automaticSourceDraftComplete({...candidate,...patch},[key],{pack}),false,'Other work stays visible: '+JSON.stringify(patch));
 assert.equal(automaticSourceReceiptKey({...source,instance:'raid'},{pack})===key,false,'Instance receipts never cross scopes');
+const unclassified={...candidate,instance:'unknown',sources:[{...candidate.sources[0],instance:'unknown'}]};
+const review={...source,status:'deferred',reasonCode:'review-instance-loot',observedInstance:'unknown',sourceEvidence:'explicit-corpse'},reviewKey=automaticUnclassifiedReviewKey(review,{pack});
+assert(reviewKey);assert(automaticUnclassifiedReviewMatches(unclassified,reviewKey,{pack}));
+for(const changed of [{...review,status:'quiet'},{...review,status:'submitted'},{...review,observedInstance:'normal'},{...review,observedInstance:'raid'},{...review,sourceEvidence:'recent-kill'},{...review,reasonCode:'network'}])assert.equal(automaticUnclassifiedReviewKey(changed,{pack}),null);
+for(const changed of [{...unclassified,name:'Another Blade',title:'Another Blade'},{...unclassified,instance:'raid'},{...unclassified,manual:true},...['npc','zone','instance','sourceEvidence'].map(field=>({...unclassified,sources:[{...unclassified.sources[0],[field]:{npc:'Other Mob',zone:'Other Zone',instance:'raid',sourceEvidence:'recent-kill'}[field]}]}))])assert(!automaticUnclassifiedReviewMatches(changed,reviewKey,{pack}),'Only the exact captured corpse source can match an unclassified notice');
+assert.equal(automaticSourceDraftKeys(unclassified,{pack}),null);assert(!automaticSourceDraftComplete(unclassified,[key,reviewKey],{pack}),'Review-only matching never withdraws an unclassified draft');
 const data=new Map(),storage={getItem:key=>data.get(key)||null,setItem:(key,value)=>data.set(key,value)};let queue=createContributionQueue({storage,getPack:()=>pack});
 const evidence={id:'synthetic-source-evidence',kind:'game-log',capturedAt:'2026-11-26T12:00:00Z',input:{event:'loot'},evidence:{text:'Synthetic source observation',logLine:'You have looted a Known Blade from Known Mob.'}};
 const add=npc=>queue.add({kind:'item',name:'Known Blade',zone:'Known Zone',instance:'normal',evidence,relations:[{type:'drop-source',name:npc,zone:'Known Zone',instance:'normal',evidence:'explicit-corpse',item:'Known Blade'}]});

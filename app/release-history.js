@@ -2,6 +2,37 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.0.20",
+  "title": "Manual review for raid loot",
+  "changes": [
+    "Use the base zone for recognized aliases and numbered difficulty labels in new drop reports.",
+    "Leave the instance unconfirmed in automatic reports and reserve raid-specific wiki edits for manual review.",
+    "Open the original captured draft when a wiki page requires a choice of loot placement."
+  ],
+  "steps": [
+    {
+      "title": "Open a captured drop for review",
+      "image": "1.0.20/review-drop-source",
+      "view": "contribute",
+      "action": "Open Contribute",
+      "copy": "When a wiki page separates loot by instance, open Contribute and choose Review drop source. The action opens the saved draft for the recorded drop.",
+      "alt": "Eye of Zomm Contribute shows a synthetic dropped blade and the Review drop source action.",
+      "caption": "The production Contribute component displays a synthetic source result in a disposable sandboxed Electron profile served over loopback.",
+      "imageSha256": "19e23eb07e062ead5835ba5b9166c6455f5e046428e8897b5b1856e50595fac7"
+    },
+    {
+      "title": "Choose the loot placement",
+      "image": "1.0.20/choose-loot-placement",
+      "view": "contribute",
+      "action": "Open Contribute",
+      "copy": "Check the item and captured source. The draft shows Instance unconfirmed until you choose a placement. Use Preview wiki changes to check the destination before publishing.",
+      "alt": "The captured draft shows the Raid Instance control in its unconfirmed state and the synthetic drop source included in the proposed changes.",
+      "caption": "The original synthetic draft remains unconfirmed after opening it. The fixture verifies a later explicit Raid Instance selection and records zero preview or publication calls.",
+      "imageSha256": "569873a389cbaf050ad1a2351ffdb59b239437dcab777eb34f471960f529900f"
+    }
+  ]
+},
+{
   "version": "1.0.19",
   "title": "Lighter startup and clearer diagnostics",
   "changes": [

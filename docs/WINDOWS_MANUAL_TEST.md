@@ -1,6 +1,12 @@
 # Eye of Zomm Windows/game-client acceptance test
 
-Current `v1.0.19` candidate: resume saved discovery replay from a separate persisted checkpoint, process bounded pages with cooperative yields, and keep one native contribution save in flight while staging the latest snapshot. Reuse cached wiki lookup indexes in contribution rendering. Record bounded private timings and outcomes for replay, application updates and dataset refresh phases, without game contents, URLs or private paths. See [the developer contract](../DEVELOPMENT.md) and [release-image provenance](RELEASE_HISTORY.md). Synthetic backlog/restart and logging checks are separate from installed-profile reproduction and final platform/package/publication receipts.
+## 1.0.20 loot review acceptance
+
+Confirm the running version is `v1.0.20`. In a disposable profile, verify that
+a captured drop with ambiguous wiki placement is shown under **Review drop
+source**. Open it and check that the existing draft retains **Instance
+unconfirmed** until you choose a placement. Verify the intended placement in
+Preview wiki changes before any explicit publish action.
 
 The older implementation and acceptance notes below retain historical context. They do not identify outstanding work or replace current source inspection.
 

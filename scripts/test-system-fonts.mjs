@@ -7,7 +7,7 @@ const screenshots=arg('--screenshots')?resolve(arg('--screenshots')):null;
 const temporary=await mkdtemp(join(tmpdir(),'eoz-system-fonts-'));
 async function run({root,temporary,phase,screenshots}){
     const {app,BrowserWindow}=require('electron'),fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict');
-    app.setPath('userData',path.join(temporary,'profile'));app.disableHardwareAcceleration();
+    app.setPath('userData',path.join(temporary,'profile'));
     const nativeShowInactive=BrowserWindow.prototype.showInactive;
     BrowserWindow.prototype.show=()=>{};BrowserWindow.prototype.showInactive=()=>{};
     global.fetch=async()=>{throw Error('External requests disabled in system-font fixture.');};
@@ -115,7 +115,8 @@ try{
     for(const phase of ['choose','restore']){
         await writeFile(join(temporary,'main.cjs'),`(${run.toString()})(${JSON.stringify({root,temporary,phase,screenshots})});`);
         const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;
-        const result=await new Promise((done,reject)=>{const child=spawn(electron,[temporary,'--disable-gpu','--mute-audio'],{env,windowsHide:true,stdio:['ignore','pipe','pipe']});let output='';child.stdout.on('data',chunk=>output+=chunk);child.stderr.on('data',chunk=>output+=chunk);child.once('error',reject);child.once('exit',code=>done({code,output}));});
+        // The font check opens the real WebGL viewer, which needs software GL on headless runners.
+        const result=await new Promise((done,reject)=>{const child=spawn(electron,[temporary,'--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--mute-audio'],{env,windowsHide:true,stdio:['ignore','pipe','pipe']});let output='';child.stdout.on('data',chunk=>output+=chunk);child.stderr.on('data',chunk=>output+=chunk);child.once('error',reject);child.once('exit',code=>done({code,output}));});
         assert.equal(result.code,0,result.output);assert.match(result.output,/EOZ_SYSTEM_FONTS=.*"ok":true/);console.log(result.output.match(/EOZ_SYSTEM_FONTS=.*/)[0]);
     }
 }finally{assert.equal(dirname(temporary),resolve(tmpdir()));assert(basename(temporary).startsWith('eoz-system-fonts-'));await rm(temporary,{recursive:true,force:true});}

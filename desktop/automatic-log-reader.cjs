@@ -48,7 +48,8 @@ class AutomaticLogReader {
             const at=Date.parse(line.match(/^\[([^\]]+)\]/)?.[1]||'');
             if(!Number.isFinite(at)||this.now()-at>10000||at-this.now()>2000)continue;
             const zone=loggedZoneName(pack.zones||[],this.parser.zone,this.parser.zoneShortName);
-            const record=logContributionObservation(event,{live:true,at,zone,instance:'normal',logId:this.source,cursor:this.cursor,
+            // Zone names and /who instance IDs do not establish normal or raid difficulty.
+            const record=logContributionObservation(event,{live:true,at,zone,logId:this.source,cursor:this.cursor,
                 logLine:line,playerNames:[this.parser.character,...this.parser.knownPlayerNames].filter(Boolean)}, {now:this.now()});
             if(record){
                 // Do not wait for network writes on the log-serving HTTP path.

@@ -49,17 +49,43 @@ for(const mutate of [gate=>gate.clear(),()=>{pack={...pack,meta:{version:'synthe
 
 const original={FormData:globalThis.FormData,document:globalThis.document,window:globalThis.window,discovery:globalThis.eyeOfZommDiscovery};
 clock=Date.now();
-async function workspace({verify,manual=false,seed=true,active=true,itemName='',instance='normal'}={},run){
+async function workspace({verify,manual=false,seed=true,active=true,itemName='',instance='normal',knownLoot=null}={},run){
     const dom=new JSDOM('<section class="view '+(active?'is-active':'')+'"><div id="contribution-workspace"></div></section><div id="character-workspace"></div><div id="capture-settings"></div>',{url:'http://127.0.0.1/',pretendToBeVisual:true});Object.assign(globalThis,{FormData:dom.window.FormData,document:dom.window.document,window:dom.window});
     const data=new Map(),storage={getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key)},pack={meta:{version:'synthetic-workspace',sample:false,wikiEntitiesComplete:true},items:[],npcs:[],zones:[{name:'Synthetic Vale'}],wikiEntities:{items:[],npcs:[],zones:['Synthetic Vale'],titles:['Synthetic Vale']}};
+    if(knownLoot){pack.items.push({name:knownLoot.item,dropSources:[]});pack.npcs.push({name:knownLoot.npc,zone:'Synthetic Vale'});}
     const queue=createContributionQueue({storage,getPack:()=>pack}),draft=seed?queue.add(itemName?{kind:'item',name:itemName,zone:candidate.zone,instance,fields:{hp:12}}:{kind:'npc',name:candidate.name,zone:candidate.zone,instance,fields:{level:42},relations:[fact]},manual):null,shows=[],notices=[],navigations=[];
     globalThis.eyeOfZommDiscovery={show:async value=>{shows.push(value);return value;},action:async()=>({})};
-    const wiki={status:async()=>({authenticated:false}),blueprints:async()=>({eras:[]}),onStatus:()=>()=>{},...(verify?{verifyDiscovery:verify}:{})};
+    let sourceResult;
+    const wiki={status:async()=>({authenticated:false}),blueprints:async()=>({eras:[]}),onStatus:()=>()=>{},onAutomaticSourceResult:callback=>{sourceResult=callback;return()=>{};},...(verify?{verifyDiscovery:verify}:{})};
     const view=mountCaptureWorkspace({document:dom.window.document,storage,characterStorage:storage,contributionStorage:storage,wiki,capture:null,inventory:null,share:null,getPack:()=>pack,notify:message=>notices.push(message),navigate:value=>navigations.push(value)});
-    try{await run({dom,data,storage,pack,draft,view,shows,notices,navigations,rows:()=>[...dom.window.document.querySelectorAll('[data-candidate-id]')],editor:()=>dom.window.document.querySelector('[data-candidate-form]')});}finally{view.dispose();dom.window.close();Object.assign(globalThis,{FormData:original.FormData,document:original.document,window:original.window,eyeOfZommDiscovery:original.discovery});}
+    try{await run({dom,data,storage,pack,draft,view,shows,notices,navigations,sourceResult,rows:()=>[...dom.window.document.querySelectorAll('[data-candidate-id]')],editor:()=>dom.window.document.querySelector('[data-candidate-form]')});}finally{view.dispose();dom.window.close();Object.assign(globalThis,{FormData:original.FormData,document:original.document,window:original.window,eyeOfZommDiscovery:original.discovery});}
 }
 await workspace({},async({draft,view,rows,editor,navigations})=>{assert.equal(rows().length,0);assert.equal(editor(),null);view.openContribution(draft.id);assert.equal(editor(),null);assert.deepEqual(navigations,[],'A hidden legacy draft cannot be opened by its stale ID');});
 await workspace({manual:true},async({rows,editor})=>{assert.equal(rows().length,1);assert(editor(),'Manual new-page creation works without live admission API');});
+{
+    const loot={item:'Synthetic Dropped Blade',npc:'A synthetic keeper'},zone='Synthetic Vale';
+    await workspace({seed:false,knownLoot:loot,verify:async()=>proof({state:'unknown',reasons:[]})},async({dom,data,view,sourceResult,rows,editor})=>{
+        const receipt=dom.window.document.querySelector('.contribution-latest-result'),result={status:'deferred',reasonCode:'review-instance-loot',instance:'normal',observedInstance:'unknown',sourceEvidence:'explicit-corpse',item:loot.item,npc:loot.npc,zone,reason:'Choose the loot section manually.'};
+        sourceResult(result);assert(receipt.hidden,'Native review can arrive before its corresponding capture');
+        receipt.querySelector('[data-review-unclassified-source]').click();assert.equal(editor(),null,'A review action never creates a missing draft');
+        const at=Date.now();view.consumeLog({type:'loot',item:loot.item,source:loot.npc,sourceEvidence:{kind:'explicit-corpse'},quantity:1,at},{live:true,at,zone,logId:'synthetic-log',cursor:1});await tick();
+        assert.equal(rows().length,0,'Unknown placement cannot pass the automatic discovery gate');
+        assert.equal(receipt.hidden,false);assert.match(receipt.textContent,/Choose the loot section manually/);
+        sourceResult({...result,reasonCode:'network'});assert(receipt.hidden,'General failures do not expose the unclassified draft');
+        sourceResult({...result,observedInstance:'normal'});assert(receipt.hidden,'Only a deferral from unknown evidence can surface this draft');
+        sourceResult({...result,zone:'Unrelated Vale'});assert(receipt.hidden,'A different exact zone cannot claim the draft');
+        sourceResult(result);receipt.dataset.reviewDraftId='different-draft';receipt.querySelector('[data-review-unclassified-source]').click();assert.equal(editor(),null,'An exact source cannot take over a different draft ID');
+        const filter=dom.window.document.querySelector('[data-gap-filter="missing-source"]');filter.checked=false;filter.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
+        sourceResult(result);receipt.querySelector('[data-review-unclassified-source]').click();
+        assert(editor(),'Explicit review opens the existing manual contribution editor');
+        assert.equal(editor().elements.raid.indeterminate,true);assert.match(editor().querySelector('.contribution-source-row small').textContent,/Instance unconfirmed/);
+        const saved=JSON.parse(data.get('eql-eye-of-zomm-contributions-v1')).candidates.find(value=>value.name===loot.item);
+        assert.equal(saved.manual,true);assert.equal(saved.instance,'unknown');assert.equal(saved.sources[0].instance,'unknown');assert(receipt.hidden);
+        editor().elements.raid.checked=true;editor().elements.raid.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+        assert.match(editor().querySelector('.contribution-source-row small').textContent,/Raid Zone/,'The source label follows the editor’s explicit manual placement');
+        editor().querySelector('[data-ignore-candidate]').click();sourceResult(result);assert(receipt.hidden);receipt.querySelector('[data-review-unclassified-source]').click();assert.equal(editor(),null,'An old notice cannot restore a dismissed draft');
+    });
+}
 {
     const calls=[],raid=deferred();await workspace({itemName:'Synthetic Unknown Blade +4',instance:'unknown',verify:request=>{calls.push(request);return request.instance==='raid'?raid.promise:Promise.resolve(proof({canonicalTitle:request.name,confirmedRelations:[]}));}},async({dom,data,draft,rows,editor})=>{
         assert.equal(editor(),null);await tick();assert.equal(rows().length,1);assert(editor(),'Tier recovery can mount after unknown-instance item proof');assert.equal(editor().elements.raid.indeterminate,true,'Unknown instance has a visible mixed-state control');assert.match(editor().querySelector('[data-instance-unknown]').textContent,/Instance unconfirmed/);

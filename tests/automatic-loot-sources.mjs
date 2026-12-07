@@ -8,7 +8,7 @@ const itemSource='<onlyinclude>{{Itempage\n|itemname=Example Gauntlets\n|statsbl
 const npc=name=>'{{Namedmobpage\n|name='+name+'\n|zone=[[Synthetic Vale]]\n|HP=12000\n|description=Keep authored prose.\n|known_loot=\n* {{:Original Relic}}\n|common_loot=?\n}}';
 const zone='{| class="zoneTopTable"\n! Notable NPCs\n| [[Original Guardian]]\n|-\n! Unique Items\n| {{:Example Gauntlets}}\n|}\n[[Category:Zones]]';
 let cursor=0;
-function record({event='loot',name='Example Gauntlets +5',source='Forest Warden',evidence='explicit-corpse',age=0,zoneName='Synthetic Vale',instance='normal',logId='synthetic-log',live=true,relationZone=zoneName}={}){
+function record({event='loot',name='Example Gauntlets +5',source='Forest Warden',evidence='explicit-corpse',age=0,zoneName='Synthetic Vale',instance='unknown',logId='synthetic-log',live=true,relationZone=zoneName}={}){
  const n=++cursor,at=new Date(NOW-age).toISOString();return{id:'synthetic-log-'+n,kind:'game-log',owner:'contribution',parser:{name:'native-eq-log',version:2},capturedAt:at,input:{event,zone:zoneName,instance,logId,cursor:n,live},subject:{kind:event==='kill'?'monster':event==='zone'?'zone':'item',name:event==='kill'?source:event==='zone'?zoneName:name},relations:event==='loot'?[{type:'drop-source',name:source,item:name,zone:relationZone,instance,evidence,at}]:[],evidence:{logLine:'Private synthetic player: this text must stay local.'}};
 }
 function fixture(){
@@ -30,12 +30,12 @@ assert.equal(f.writes[0].title,'Forest Warden');assert.equal(f.pages.get('Exampl
 await f.engine.observe(first);await f.engine.observe(record());assert.equal(f.writes.length,1,'Repeated observations never copy the reciprocal item field');await f.engine.observe(record({source:'Cave Warden'}));assert.equal(f.receipts.length,2);assert.equal(f.writes.length,2);
 f=fixture();f.pages.get('Forest Warden').content+='\r\n\r\n \t';await f.engine.observe(record());assert.equal(f.receipts.length,1,'Tracking and exact source validator use the same canonicalization around trailing source whitespace');assert(hasEoZPageCategory(f.writes[0].text));
 f=fixture();await f.engine.observe(record({source:'A Missing Warden'}));assert.equal(f.receipts.length,0);assert.equal(f.writes.length,0);assert.equal(f.pages.has('A Missing Warden'),false,'Unknown monster discovery stays available without automatic item redlinks');
-for(const options of [{evidence:'encounter-target'},{live:false},{age:11000},{zoneName:'Unknown'},{instance:'unknown'},{event:'item-link'},{source:"Syntheticowner's pet"},{source:'Gabobtik'},{relationZone:'Other Vale'}]){f=fixture();await f.engine.observe(record(options));assert.equal(f.writes.length,0,JSON.stringify(options));}
+for(const options of [{evidence:'encounter-target'},{live:false},{age:11000},{zoneName:'Unknown'},{instance:'unrecognized'},{event:'item-link'},{source:"Syntheticowner's pet"},{source:'Gabobtik'},{relationZone:'Other Vale'}]){f=fixture();await f.engine.observe(record(options));assert.equal(f.writes.length,0,JSON.stringify(options));}
 f=fixture();const rendererRecord=record();rendererRecord.parser.name='eq-log';assert.equal((await f.engine.observe(rendererRecord)).accepted,false);
 f=fixture();await f.engine.observe(record({evidence:'recent-kill'}));assert.equal(f.writes.length,0);await f.engine.observe(record({event:'kill'}));await f.engine.observe(record({evidence:'recent-kill'}));assert.equal(f.receipts.length,1);
 for(const options of [{logId:'other-log'},{zoneName:'Other Vale'},{age:61000}]){f=fixture();await f.engine.observe(record({event:'kill',...options}));await f.engine.observe(record({evidence:'recent-kill'}));assert.equal(f.writes.length,0);}
 f=fixture();await f.engine.observe(record({event:'kill'}));await f.engine.observe(record({event:'zone'}));await f.engine.observe(record({evidence:'recent-kill'}));assert.equal(f.writes.length,0);
-f=fixture();f.setUser(null);await f.engine.observe(record());assert.equal(f.writes.length,0);assert.equal(f.deferred.length,1);
+f=fixture();f.setUser(null);await f.engine.observe(record());assert.equal(f.writes.length,0);assert.equal(f.deferred.length,1);assert.equal(f.deferred[0].reasonCode,undefined,'An account error never requests an unclassified placement review');
 f=fixture();f.setLookup((name,kind)=>name==='Example Gauntlels'?{complete:true,exact:[{title:name,missing:true}],rawCandidates:[{title:'Example Gauntlets',pageId:1}],matches:[],redirects:[]}:null);await f.engine.observe(record({name:'Example Gauntlels +4'}));assert.equal(f.writes.length,0,'A close spelling cannot authorize a source write');
 f=fixture();f.setLookup((name,kind)=>name==='Warden Alias'?{complete:true,exact:[{title:'Forest Warden',pageId:2,missing:false}],rawCandidates:[{title:'Forest Warden',pageId:2}],matches:[],redirects:[{from:name,to:'Forest Warden'}]}:null);await f.engine.observe(record({source:'Warden Alias'}));assert.equal(f.receipts[0].npc,'Forest Warden');
 f=fixture();f.setLookup((name,kind)=>name==='Forest Warden'?{complete:false,exact:[],rawCandidates:[],matches:[],redirects:[]}:null);await f.engine.observe(record());assert.equal(f.writes.length,0);assert.match(f.deferred[0].reason,/incomplete/);
@@ -52,7 +52,48 @@ for(const side of ['npc','item','set']){f=fixture();const decisions=[];f.engine.
 f=fixture();f.pages.get('Forest Warden').content=npc('Forest Warden').replace('* {{:Original Relic}}','Various armor');let decisions=[];f.engine.onDecision=value=>decisions.push(value);await f.engine.observe(record());assert.equal(decisions.length,0);assert.equal(f.writes.length,0);assert.equal(f.deferred.length,1);
 f=fixture();f.pages.get('Forest Warden').content=npc('Forest Warden').replace('Keep authored prose.','Various harmless prose.').replace('[[Synthetic Vale]]','Various zones');f.pages.get('Example Gauntlets').content+='\nVarious description\n';f.pages.get('Synthetic Vale').content+='\nVarious zone prose\n';await f.engine.observe(record());assert.equal(f.writes.length,1,'Incidental Various outside the affected loot field does not veto an exact supported new source');
 f=fixture();f.pages.get('Forest Warden').content=npc('Forest Warden').replace('* {{:Original Relic}}','Only rare elites drop a selection');await f.engine.observe(record());assert.equal(f.writes.length,0);assert.equal(f.deferred.length,1,'Unsupported authored loot needs one review task');
-async function prepared(f){const account=await f.client.expectedUser(),catalog=await f.client.getItemCatalog();return f.client.prepareObservedLootRelation({relation:{item:'Example Gauntlets',npc:'Forest Warden',zone:'Synthetic Vale',instance:'normal'},itemPage:await f.client.page('Example Gauntlets'),npcPage:await f.client.page('Forest Warden'),zonePage:await f.client.page('Synthetic Vale'),account:account.user,observationId:'synthetic-retry-observation',relationKey:'a'.repeat(64),evidence:'explicit-corpse',catalog});}
+async function prepared(f,instance='normal'){const account=await f.client.expectedUser(),catalog=await f.client.getItemCatalog();return f.client.prepareObservedLootRelation({relation:{item:'Example Gauntlets',npc:'Forest Warden',zone:'Synthetic Vale',instance},itemPage:await f.client.page('Example Gauntlets'),npcPage:await f.client.page('Forest Warden'),zonePage:await f.client.page('Synthetic Vale'),account:account.user,observationId:'synthetic-retry-observation',relationKey:'a'.repeat(64),evidence:'explicit-corpse',catalog});}
+
+const separatedLoot=npc('Forest Warden')+'\n== Raid Instance ==\n'+npc('Forest Warden');
+f=fixture();f.pages.get('Forest Warden').content=separatedLoot;
+await assert.rejects(prepared(f,'raid'),/Raid loot edits need manual review/);
+await assert.rejects(prepared(f),/authored loot field needs review/);
+await f.engine.observe(record({instance:'raid'}));assert.equal(f.deferred.length,1);assert.match(f.deferred[0].reason,/manual review/);assert.equal(f.deferred[0].reasonCode,undefined);
+await f.engine.observe(record());assert.equal(f.deferred.length,2);assert.match(f.deferred[1].reason,/where this item belongs/);
+assert.equal(f.deferred[1].reasonCode,'review-instance-loot');assert.equal(f.deferred[1].observedInstance,'unknown');assert.equal(f.deferred[1].sourceEvidence,'explicit-corpse');
+assert.equal(f.writes.length,0);assert.equal(f.client.plans.size,0);
+
+f=fixture();f.pages.get('Example Gauntlets').content=itemSource.replace('* [[Original Guardian]]','* [[Original Guardian]]\n=== Raid Instance ===\n[[Other Vale]]\n* [[Another Guardian]]');
+await f.engine.observe(record());assert.equal(f.writes.length,0,'A partitioned authored item source stays available for manual placement');
+f=fixture();f.pages.get('Forest Warden').content=npc('Forest Warden').replace('Keep authored prose.','\n== Raid Instance ==\nKeep authored prose.');
+await f.engine.observe(record());assert.equal(f.writes.length,1,'A heading in description prose does not scope the loot fields');
+
+for(const source of [npc('Forest Warden')+'\n[[Category:Raid_Encounters|Forest Warden]]',
+    npc('Forest Warden').replace('|HP=','|respawn_time=Once per raid instance\n|HP=')]){
+    f=fixture();f.pages.get('Forest Warden').content=source;
+    await f.engine.observe(record());assert.equal(f.writes.length,0,'Explicit raid markers in the live article take precedence over an out-of-date catalog');
+    assert.match(f.deferred[0].reason,/where this item belongs/);
+}
+
+f=fixture();const raidCatalog=await f.client.getItemCatalog();
+raidCatalog.npcs.push({name:'Forest Warden',wikiTitle:'Forest Warden',raidInstance:true,zone:'Synthetic Vale'});
+f.client.getItemCatalog=async()=>raidCatalog;
+await f.engine.observe(record());assert.equal(f.writes.length,0,'Cached same-zone raid membership sends otherwise ordinary markup for review');assert.match(f.deferred[0].reason,/where this item belongs/);
+
+f=fixture();const fromOlderVersion=await prepared(f),savedRaid=f.client.plans.get(fromOlderVersion.id);
+savedRaid.automaticSource.instance='raid';savedRaid.reviewDigest=f.client.digest(savedRaid);
+const blockedRaid=await f.client.submitPlan({planId:savedRaid.id,reviewDigest:savedRaid.reviewDigest});
+assert.equal(blockedRaid.status,'opted-out');assert.match(blockedRaid.automaticOptOut.reason,/Raid loot edits need manual review/);assert.equal(f.writes.length,0);
+savedRaid.pages[0].status='unknown';f.pages.get('Forest Warden').content=savedRaid.pages[0].afterText;
+const reconciledRaid=await f.client.submitPlan({planId:savedRaid.id,reviewDigest:savedRaid.reviewDigest});
+assert.equal(reconciledRaid.status,'submitted');assert(reconciledRaid.pages[0].result.reconciled,'A previously applied write still reconciles without sending a new request');assert.equal(f.writes.length,0);
+
+f=fixture();f.pages.get('Forest Warden').content=separatedLoot;
+const manualRaid=await f.client.preparePlan({candidate:{kind:'item',name:'Example Gauntlets',title:'Example Gauntlets',intent:'update',instance:'raid',fields:{},sources:[{npc:'Forest Warden',zone:'Synthetic Vale',instance:'raid',confirmed:true}]},matchesReviewed:true});
+assert.deepEqual(manualRaid.blockers,[]);assert.equal((await f.client.submitPlan({planId:manualRaid.id,reviewDigest:manualRaid.reviewDigest})).status,'submitted');
+const [ordinaryHalf,raidHalf]=f.pages.get('Forest Warden').content.split('== Raid Instance ==');
+assert.doesNotMatch(ordinaryHalf,/Example Gauntlets/);assert.match(raidHalf,/Example Gauntlets/,'Explicitly reviewed manual work still targets the raid section');
+
 f=fixture();let retry=await prepared(f);f.pages.get('Forest Warden').content=npc('Forest Warden').replace('* {{:Original Relic}}','Various armor');let stopped=await f.client.submitPlan({planId:retry.id,reviewDigest:retry.reviewDigest});assert.equal(stopped.status,'opted-out');assert.equal(stopped.automaticOptOut.decision,'review');assert.equal(f.writes.length,0);assert.equal((await f.client.history.list({user,wikiOrigin:f.client.origin})).entries.length,0);
 f=fixture();retry=await prepared(f);f.pages.get('Example Gauntlets').content=itemSource.replace('[[Other Vale]]','[[Synthetic Vale]]').replace('[[Original Guardian]]','[[Forest Warden]]');stopped=await f.client.submitPlan({planId:retry.id,reviewDigest:retry.reviewDigest});assert.equal(stopped.automaticOptOut.decision,'covered');assert.equal(f.writes.length,0,'Saved retry rechecks live opposite-side coverage before writing');
 f=fixture();retry=await prepared(f);const stored=f.client.plans.get(retry.id);stored.pages[0].status='unknown';f.pages.get('Forest Warden').content=stored.pages[0].afterText;f.pages.get('Forest Warden').revision+=10;stopped=await f.client.submitPlan({planId:retry.id,reviewDigest:retry.reviewDigest});assert.equal(stopped.status,'submitted');assert.equal(stopped.pages[0].status,'applied');assert(stopped.pages[0].result.reconciled);assert.equal(f.writes.length,0);assert.equal((await f.client.history.list({user,wikiOrigin:f.client.origin})).entries[0].status,'submitted','An actual uncertain prior write retains its truthful receipt');
@@ -82,6 +123,7 @@ console.log('Native decision memo: dataset/TTL invalidation, no repeated attenti
 async function summaryFixture(){const f=fixture(),catalog=await f.client.getItemCatalog();catalog.items[0].stats={AC:12,HP:80};f.client.getItemCatalog=async()=>catalog;f.pages.get('Synthetic Vale').content=zone.replace('{{:Example Gauntlets}}','?');return f;}
 f=await summaryFixture();await f.engine.observe(record());assert.equal(f.writes.length,2);assert.deepEqual(f.writes.map(page=>page.title),['Forest Warden','Synthetic Vale']);assert(f.writes.every(page=>hasEoZPageCategory(page.text)),'Both independently validated automatic page bodies include the fixed tracking footer');assert.equal(f.pages.get('Example Gauntlets').content,itemSource);assert.match(f.pages.get('Synthetic Vale').content,/Unique Items\n\|\s*\{\{:Example Gauntlets\}\}/);assert.equal(f.receipts[0].plan.pages[1].role,'zone-loot');assert.equal((await f.client.history.list({user,wikiOrigin:f.client.origin})).entries[0].pages.length,2);
 for(const modify of [
+ f=>{const ordinary=f.pages.get('Synthetic Vale').content;f.pages.get('Synthetic Vale').content=ordinary+'\n== Raid Instance ==\n'+ordinary;},
  f=>{f.pages.get('Synthetic Vale').content=zone.replace('! Unique Items','! Other Information');},
  f=>{f.pages.get('Synthetic Vale').content=zone.replace('{{:Example Gauntlets}}','Various rare items');},
  f=>{f.pages.get('Synthetic Vale').content=zone.replace('{{:Example Gauntlets}}','{{:Unknown Conditional Armor Pool}}');},

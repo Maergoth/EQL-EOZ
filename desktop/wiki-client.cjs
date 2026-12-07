@@ -322,8 +322,9 @@ class WikiClient {
         await this.load();
         const {createWikiResolver}=await import('../app/wiki-identity.js'),{contributionRelation,liveContributionCoverage,automaticZoneLootSummary}=await import('../app/contribution-coverage.js'),{classifyCachedLoot}=await import('../app/loot-classification.js'),{patchContributionRelationship}=await models();
         const resolver=createWikiResolver(catalog||{}),fact=contributionRelation(relation,{resolver});
+        if(fact?.instance==='raid')throw new WikiError('source-review','Raid loot edits need manual review in Contribute.');
         if(!fact||!namedUser(account)||!['explicit-corpse','recent-kill'].includes(evidence)||typeof observationId!=='string'||observationId.length>240||!/^[a-f0-9]{64}$/.test(relationKey||'')||npcPage?.missing||npcPage?.title!==fact.npc||itemPage?.missing||itemPage?.title!==fact.item)throw new WikiError('source-review','The observed source requires manual review.');
-        const coverage=liveContributionCoverage(catalog,fact,{resolver,itemPage,npcPage});
+        const coverage=liveContributionCoverage(catalog,fact,{resolver,itemPage,npcPage,automatic:true});
         if(coverage.state!=='uncovered')throw new WikiError('source-review','This source is covered or its authored loot field needs review.');
         const classification=classifyCachedLoot(catalog,fact.item,[fact.npc],{resolver});
         if(!classification.kind)throw new WikiError('loot-review',classification.reason);
@@ -643,6 +644,7 @@ class WikiClient {
             if(page.status==='unknown'&&!state.missing&&hash(state.content)===hash(normalizeWikiSubmissionText(page.afterText))){page.status='applied';page.result={revision:state.revision,reconciled:true};await this.invalidateLivePage(page.title);}
         }
         if(plan.pages.every(page=>page.status==='applied'))return{states};
+        if(source.instance==='raid')return{states,blocked:true,decision:'review',reason:'Raid loot edits need manual review in Contribute.'};
         await this.assertContributionAllowed('item',source.itemTitle,catalog);await this.assertContributionAllowed('npc',source.npcTitle,catalog);
         // An independently eligible zone summary may remain after our source
         // write succeeded. Its own confirmed source is not an external duplicate.
@@ -651,7 +653,7 @@ class WikiClient {
         if(cached.state==='covered'&&!ownSourceApplied)return{states,blocked:true,decision:'covered',reason:cached.reason};
         try{validateAutomaticSourcePlan(plan,{pack:catalog,resolver});}catch(error){return{states,blocked:true,decision:'review',reason:safeMessage(error.message)};}
         const pageFor=async title=>{const key=normalizeWikiIdentity(title);if(!known.has(key))known.set(key,await this.page(title));return known.get(key);};
-        const itemPage=await pageFor(source.itemTitle),npcPage=await pageFor(source.npcTitle),coverage=liveContributionCoverage(catalog,relation,{resolver,itemPage,npcPage});
+        const itemPage=await pageFor(source.itemTitle),npcPage=await pageFor(source.npcTitle),coverage=liveContributionCoverage(catalog,relation,{resolver,itemPage,npcPage,automatic:true});
         if(coverage.state!=='uncovered'&&!(ownSourceApplied&&coverage.state==='covered'))return{states,blocked:true,decision:coverage.state==='covered'?'covered':'review',reason:coverage.reason};
         const summary=plan.pages.find(page=>page.role==='zone-loot'&&page.status!=='applied');
         if(summary){const expected=automaticZoneLootSummary(catalog,relation,{resolver,itemPage,zonePage:{title:summary.title,content:summary.beforeText,revision:summary.baseRevision,missing:false}});if(!expected||normalizeWikiSubmissionText((await pageCategories()).ensureEoZPageCategory(expected))!==summary.afterText)return{states,blocked:true,decision:'review',reason:'The optional zone summary no longer has verified item statistics or a supported existing Unique Items row.'};}
