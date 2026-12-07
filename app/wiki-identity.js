@@ -65,7 +65,9 @@ export function createWikiResolver(pack = {}) {
     }
     function direct(kind,name,observedName) {
         const normalized=normalizeWikiIdentity(name),key=`${kind}|${normalized}`,index=types.get(kind);
-        if (!index || !normalized) return {kind,key,name,observedName,membership:'unknown',canonicalTitle:null,record:null,records:[],candidates:[],complete};
+        if (!index || !normalized) return {kind,key,name,observedName,membership:'unknown',typed:false,canonicalTitle:null,record:null,records:[],candidates:[],complete};
+        // A generic page-title hit establishes page presence, not entity type.
+        const typed=index.has(normalized);
         const candidates=new Map();
         for(const entry of (index.get(normalized)||generic.get(normalized)||new Map()).values()){
             const titleKey=wikiPageTitleKey(entry.title),prior=candidates.get(titleKey);
@@ -74,7 +76,7 @@ export function createWikiResolver(pack = {}) {
         }
         const selected=[...candidates.values()],membership=selected.length>1?'ambiguous':selected.length===1?'present':complete?'missing':'unknown';
         const chosen=membership==='present'?selected[0]:null,records=chosen?.records||[];
-        return {kind,key,name,observedName,membership,canonicalTitle:chosen?.title||null,record:records[0]||null,records,candidates:selected.map(entry=>entry.title),complete};
+        return {kind,key,name,observedName,membership,typed,canonicalTitle:chosen?.title||null,record:records[0]||null,records,candidates:selected.map(entry=>entry.title),complete};
     }
     function resolve(rawKind,rawName,{itemAliases=true}={}) {
         const kind=wikiEntityKind(rawKind),observedName=clean(rawName),name=kind==='item'?itemBaseIdentity(observedName).name:observedName,result=direct(kind,name,observedName);

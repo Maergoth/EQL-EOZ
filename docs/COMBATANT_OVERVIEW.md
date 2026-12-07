@@ -27,6 +27,8 @@ applies only when a DoT tick omits its caster.
 Names containing combat verbs can create multiple valid attacker/recipient
 splits. An established exact name can disambiguate them; otherwise that line is
 left uncredited instead of inventing actor names.
+NPC names with one `, the ` epithet retain that exact identity across casts,
+damage, healing and shield messages; other comma-bearing text remains unsupported.
 
 Direct heals and heal-over-time ticks use the same actor and recipient rules.
 The phrase `over time` is a tick modifier, never part of a combatant's name.
@@ -43,6 +45,10 @@ available. Otherwise their attacker remains unknown. An unknown-attacker
 placeholder cannot connect otherwise unrelated encounters. Damage-shield retaliation credits the owner
 explicitly named in the message, without guessing who originally cast the buff.
 Its damage and the recipient's damage taken represent the same retaliation hit.
+The `by YOUR flames/thorns/frost` form credits the selected character, while
+retaining damage-shield classification rather than treating retaliation as a
+melee swing. A supported `(Critical)` ending on a casterless DoT retains the
+measured amount and exact ability, with the same attribution limits as other ticks.
 
 Cast-order matching assumes the earliest pending cast of the exact same spell
 produced the first eligible anonymous tick. Spell ranks remain distinct, and
@@ -61,6 +67,8 @@ changes clear the context. A target's death clears its pairings, and any death
 retires starts whose targets are still unknown. A caster's death does not remove
 already paired effects on other targets. Exact logged interruptions, resists,
 protected-target failures and wear-off messages invalidate applicable context.
+Spell-specific own interruption messages cancel the exact named pending spell;
+the words `Your <spell>` never become a nearby caster identity.
 Limits retain 128 pending starts, 256 target/spell pairs and eight owners per
 pair. Overflow falls back to unknown rather than assigning the next remaining
 caster. Retired unresolved competitors remain ambiguous until that effect's

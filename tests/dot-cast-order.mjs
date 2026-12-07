@@ -11,6 +11,28 @@ const tick=(parser,second,target,amount=10,spell='Synthetic Rot')=>add(parser,se
 const named=(parser,second,target,actor,amount=10,spell='Synthetic Rot')=>add(parser,second,`${target} has taken ${amount} damage from ${spell} by ${actor}.`);
 const row=(parser,name)=>parser.snapshot().combatants.find(value=>value.name===name);
 {
+    const parser=make();
+    const incoming=add(parser,0,'You have taken 1,234 damage from Synthetic Critical Rot. (Critical)');
+    assert.equal(incoming.type,'taken');assert.equal(incoming.amount,1234);assert.equal(incoming.attackerKnown,false);assert.equal(incoming.source,'Synthetic Critical Rot');
+    const nearby=add(parser,1,'a synthetic target has taken 17 damage by Synthetic Critical Rot. (Critical)');
+    assert.equal(nearby.type,'combatant-damage');assert.equal(nearby.actorKnown,false);assert.equal(nearby.source,'Synthetic Critical Rot');
+    assert.equal(parser.totalTaken,1234);assert.equal(parser.totalDamage,0);assert.equal(row(parser,'Unknown attacker').damage,1251);
+    assert.deepEqual(parser.snapshot().observed,[]);
+    for(const body of [
+        "Witness says, 'You have taken 999 damage from Synthetic Critical Rot. (Critical)'",
+        'You have taken 999 damage from Synthetic Critical Rot. (Unrecognized)',
+        'a synthetic target has taken 999 damage by Synthetic Critical Rot. (Unrecognized)',
+        'You have taken unknown damage from Synthetic Critical Rot. (Critical)'
+    ])assert.equal(add(parser,2,body),null,body);
+    for(const options of [{recordSession:false},{recordCombat:false}])add(parser,3,'You have taken 999 damage from Synthetic Critical Rot. (Critical)',options);
+    assert.equal(parser.totalTaken,1234);assert.equal(parser.totalDamage,0);
+    const inferred=make();cast(inferred,0,'You','Synthetic Critical Rot');
+    const own=add(inferred,1,'a synthetic target has taken 23 damage by Synthetic Critical Rot. (Critical)');
+    assert.equal(own.type,'damage');assert.equal(own.actorAttribution,'cast-order');assert.equal(own.source,'Synthetic Critical Rot');assert.equal(inferred.totalDamage,23);
+    assert.deepEqual(inferred.snapshot().observed,[],'A critical marker does not strengthen inferred ownership into NPC evidence');
+    assert.equal(logContributionObservation(own,{live:true,at:own.at,cursor:1,logId:'synthetic'}),null);
+}
+{
     const parser=make();cast(parser,0,'Alpha');cast(parser,0,'Beta');
     assert.deepEqual(parser.snapshot().combatants,[]);assert.deepEqual(parser.snapshot().observed,[]);assert.equal(parser.snapshot().encounters.length,0,'Starts alone never invent combatants, NPCs or encounters');
     const first=tick(parser,2,'a synthetic north target'),second=tick(parser,3,'a synthetic south target');
@@ -65,8 +87,27 @@ const row=(parser,name)=>parser.snapshot().combatants.find(value=>value.name===n
 for(const failure of ['Alpha spell is interrupted.',"Alpha can't cast spells while stunned!",'Alpha tries to cast a spell on a synthetic target, but a synthetic target are protected.']){
     const parser=make();cast(parser,0,'Alpha');assert.equal(add(parser,1,failure).type,'combatant-cast-failed');assert.equal(tick(parser,2,'a synthetic target').actorKnown,false,failure);
 }
-for(const failure of ['Your spell is interrupted.','a synthetic target resisted your Synthetic Rot.','Your target is too far away, get closer!','Your target is out of range, get closer!','You cannot see your target.']){
+{
+    const parser=make(),caster='Synthetic Warden, the Keeper of Tests';
+    cast(parser,0,caster);assert.equal(add(parser,1,`${caster} spell is interrupted.`).actor,caster);
+    assert.equal(tick(parser,2,'a synthetic target').actorKnown,false,'A comma-titled caster retains the same exact identity when its pending cast fails');
+}
+for(const failure of ['Your spell is interrupted.','Your Synthetic Rot spell is interrupted.','a synthetic target resisted your Synthetic Rot.','Your target is too far away, get closer!','Your target is out of range, get closer!','You cannot see your target.']){
     const parser=make();cast(parser,0,'You');assert.equal(add(parser,1,failure).type,'cast-interrupt');assert.equal(tick(parser,2,'a synthetic target').actorKnown,false,failure);assert.equal(parser.totalDamage,0);
+}
+{
+    const parser=make();cast(parser,0,'You','Synthetic Rot III');cast(parser,1,'You','Synthetic Rot IV');
+    assert.equal(add(parser,2,'Your Synthetic Rot III spell is interrupted.').type,'cast-interrupt');
+    assert.equal(tick(parser,3,'a synthetic target',10,'Synthetic Rot III').actorKnown,false,'A spell-specific interruption retires the named own cast');
+    assert.equal(tick(parser,4,'another synthetic target',11,'Synthetic Rot IV').type,'damage','The message must not cancel a different pending spell');
+    assert(!row(parser,'Your Synthetic Rot III'),'An own interrupted spell cannot create a fake nearby actor');
+    const colon=make();cast(colon,0,'You','Synthetic Ritual: Rot');
+    add(colon,1,'Your Synthetic Ritual: Rot spell is interrupted.');
+    assert.equal(tick(colon,2,'a synthetic target',10,'Synthetic Ritual: Rot').actorKnown,false,'Spell punctuation is part of the exact ability identity');
+    const quoted=make();cast(quoted,0,'You');add(quoted,1,"Witness says, 'Your Synthetic Rot spell is interrupted.'");
+    assert.equal(tick(quoted,2,'a synthetic target').type,'damage','Quoted failure messages cannot invalidate a real cast');
+    const contextOnly=make();cast(contextOnly,0,'You');add(contextOnly,1,'Your Synthetic Rot spell is interrupted.',{recordSession:false});
+    assert.equal(tick(contextOnly,2,'a synthetic target').type,'damage','A context-only read cannot mutate live cast inference');
 }
 {
     const parser=make();cast(parser,0,'Alpha');tick(parser,1,'a synthetic target');cast(parser,2,'Alpha');add(parser,3,'Alpha spell is interrupted.');

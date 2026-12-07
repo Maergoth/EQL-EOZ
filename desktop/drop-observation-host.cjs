@@ -5,6 +5,7 @@ const CHANNEL='eye-of-zomm:observations';
 const authFailure=error=>['authentication','login','eoz-login','notloggedin','assertuserfailed','assertnameduserfailed','assertuser','account-changed'].includes(String(error.code||error.message||'').toLowerCase());
 function uploadErrorMessage(error){
     const code=String(error.code||error.message||'').toLowerCase();
+    if(code==='observation-pet-review')return 'A pending batch contains an unverified generated pet name. It is retained unchanged for review; no observation upload was sent.';
     if(authFailure(error))return 'Use Log in to wiki in Eye of Zomm to send pending observations. The records are retained until you sign in.';
     if(code==='eoz-email')return 'Confirm the email address on your wiki account in wiki Preferences. Pending observations will retry automatically.';
     if(['eoz-blocked','blocked','permission','permissiondenied','badaccess-groups'].includes(code))return 'This wiki account is not allowed to submit observations. Check its wiki account restrictions; pending records are retained.';

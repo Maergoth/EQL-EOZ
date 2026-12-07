@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const textExtensions = new Set(['.md', '.js', '.cjs', '.mjs', '.json', '.html', '.css', '.php', '.sh', '.txt', '.yml', '.yaml']);
-const ignoredDirectories = new Set(['.git', 'dist', 'node_modules', 'THIRD_PARTY']);
+// Private fixtures and generated dependencies are not authored product copy.
+const ignoredDirectories = new Set(['.git', '.local', '.generated', 'dist', 'node_modules', 'THIRD_PARTY']);
 const ignoredContentFiles = new Set(['eye-of-zomm-pack.bootstrap.json']);
 const files = [];
 

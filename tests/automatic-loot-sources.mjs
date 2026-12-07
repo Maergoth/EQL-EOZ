@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {extractContributionBlueprints} from '../app/contribution-model.js';
 import {hasEoZPageCategory} from '../app/eoz-page-category.js';
+import {isGeneratedPetName} from '../app/generated-pets.js';
 const require=createRequire(import.meta.url),{AutomaticLootSources}=require('../desktop/automatic-loot-sources.cjs'),{WikiClient}=require('../desktop/wiki-client.cjs');
 const NOW=Date.parse('2026-10-25T12:00:00Z'),user={id:7,name:'Synthetic Editor'};
 const itemSource='<onlyinclude>{{Itempage\n|itemname=Example Gauntlets\n|statsblock=AC: 12<br>HP: 80\n|notes=Keep authored notes.\n|dropsfrom=\n[[Other Vale]]\n* [[Original Guardian]]\n}}</onlyinclude>';
@@ -31,6 +32,27 @@ await f.engine.observe(first);await f.engine.observe(record());assert.equal(f.wr
 f=fixture();f.pages.get('Forest Warden').content+='\r\n\r\n \t';await f.engine.observe(record());assert.equal(f.receipts.length,1,'Tracking and exact source validator use the same canonicalization around trailing source whitespace');assert(hasEoZPageCategory(f.writes[0].text));
 f=fixture();await f.engine.observe(record({source:'A Missing Warden'}));assert.equal(f.receipts.length,0);assert.equal(f.writes.length,0);assert.equal(f.pages.has('A Missing Warden'),false,'Unknown monster discovery stays available without automatic item redlinks');
 for(const options of [{evidence:'encounter-target'},{live:false},{age:11000},{zoneName:'Unknown'},{instance:'unrecognized'},{event:'item-link'},{source:"Syntheticowner's pet"},{source:'Gabobtik'},{relationZone:'Other Vale'}]){f=fixture();await f.engine.observe(record(options));assert.equal(f.writes.length,0,JSON.stringify(options));}
+
+// The historical generator includes combinations retired by newer EQEmu
+// versions. Keep a blocked fact reviewable instead of silently treating it as
+// covered, and require positive current NPC evidence for the name exception.
+assert.equal(isGeneratedPetName('Gabektik'),true,'The automatic test exercises an actual historical generated-name combination');
+f=fixture();let petDecisions=[];f.engine.onDecision=value=>petDecisions.push(value);
+let petOutcome=await f.engine.observe(record({source:'Gabektik'}));
+assert.equal(f.writes.length,0);assert.equal(f.client.plans.size,0);assert.equal(f.deferred.length,1);assert.equal(petDecisions.length,0);
+assert.equal(petOutcome.accepted,true);assert.equal(petOutcome.results[0].status,'deferred');assert.equal(petOutcome.results[0].npc,'Gabektik','The blocked relationship retains its exact source for review');
+
+f=fixture();f.pages.set('Gabektik',{title:'Gabektik',content:npc('Gabektik'),revision:70,pageId:70});
+await f.engine.observe(record({source:'Gabektik'}));
+assert.equal(f.deferred.length,0);assert.equal(f.writes.length,1);assert.equal(f.writes[0].title,'Gabektik');assert.equal(f.receipts[0].npc,'Gabektik','An existing live Namedmobpage permits a real NPC whose name overlaps the generator');
+
+f=fixture();f.setLookup((name,kind)=>name==='Gabektik'&&kind==='npc'?{complete:true,exact:[{title:'Forest Warden',pageId:2,missing:false}],rawCandidates:[{title:'Forest Warden',pageId:2}],matches:[],redirects:[{from:name,to:'Forest Warden'}]}:null);
+await f.engine.observe(record({source:'Gabektik'}));
+assert.equal(f.deferred.length,0);assert.equal(f.writes.length,1);assert.equal(f.writes[0].title,'Forest Warden');assert.equal(f.receipts[0].npc,'Forest Warden','A verified exact redirect to one known NPC preserves its canonical identity');
+
+f=fixture();f.setLookup((name,kind)=>name==='Gabektik'&&kind==='npc'?{complete:true,exact:[{title:'Forest Warden',pageId:2,missing:false},{title:'Cave Warden',pageId:3,missing:false}],rawCandidates:[{title:'Forest Warden',pageId:2},{title:'Cave Warden',pageId:3}],matches:[],redirects:[]}:null);
+petDecisions=[];f.engine.onDecision=value=>petDecisions.push(value);petOutcome=await f.engine.observe(record({source:'Gabektik'}));
+assert.equal(f.writes.length,0);assert.equal(f.client.plans.size,0);assert.equal(f.deferred.length,1);assert.equal(petDecisions.length,0);assert.equal(petOutcome.results[0].status,'deferred');assert.match(f.deferred[0].reason,/competing destination pages/i,'Competing exact aliases require review rather than generator-based deletion or an arbitrary destination');
 f=fixture();const rendererRecord=record();rendererRecord.parser.name='eq-log';assert.equal((await f.engine.observe(rendererRecord)).accepted,false);
 f=fixture();await f.engine.observe(record({evidence:'recent-kill'}));assert.equal(f.writes.length,0);await f.engine.observe(record({event:'kill'}));await f.engine.observe(record({evidence:'recent-kill'}));assert.equal(f.receipts.length,1);
 for(const options of [{logId:'other-log'},{zoneName:'Other Vale'},{age:61000}]){f=fixture();await f.engine.observe(record({event:'kill',...options}));await f.engine.observe(record({evidence:'recent-kill'}));assert.equal(f.writes.length,0);}

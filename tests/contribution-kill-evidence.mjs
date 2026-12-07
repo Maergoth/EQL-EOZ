@@ -47,4 +47,50 @@ fail=true;assert.equal(migration.reconcile({apply:true}).applied,false);assert.e
 assert.equal(migration.reconcile({apply:true}).applied,true);assert(!migration.snapshot().some(candidate=>candidate.id==='passive'));assert.deepEqual(migration.snapshot().find(candidate=>candidate.id==='zone').fields.knownNPCs.value,['a killed watcher']);assert.equal(migration.snapshot().find(candidate=>candidate.id==='zone').fields.knownLoot.value[0],'Synthetic Gem');assert.equal(migration.archived().length,2);assert.deepEqual(migration.archived().find(candidate=>candidate.id==='zone').fields.knownNPCs.value,zone.fields.knownNPCs.value,'Original zone population evidence remains in the archive');
 const once=disk.get(CONTRIBUTION_QUEUE_KEY);migration=createContributionQueue({...legacyOptions,autoReconcile:true});assert.equal(migration.reconcile({apply:true}).changed,false);assert.equal(disk.get(CONTRIBUTION_QUEUE_KEY),once,'The safe cleanup is restart-idempotent');
 parser.resetSourceContext();assert.equal(parser.knownPlayerNames.size,0,'Changing the log source clears the old source’s /who player roster');
+
+{
+    const at=Date.UTC(2026,11,7,12),p=new EQLogParser(),q=createContributionQueue({storage:null,getPack:()=>pack,now:()=>at});
+    p.setCharacterFromFilename('eqlog_SyntheticObserver_test.txt');
+    p.parse(`[${new Date(at).toISOString()}] You have entered Synthetic Vale.`);
+    let lineCursor=0;
+    for(const [name,message]of [['SyntheticGuildmate',"SyntheticGuildmate tells the guild, 'Synthetic message.'"],['SyntheticGroupmate',"SyntheticGroupmate tells the group, 'Synthetic message.'"],['SyntheticRaidmate',"SyntheticRaidmate tells the raid, 'Synthetic message.'"],['SyntheticJoined','SyntheticJoined has joined the group.']]){
+        assert.equal(p.parse(`[${new Date(at).toISOString()}] ${message}`,{recordSession:false}),null,'A historical context read can establish identity without creating a session event');
+        assert(p.knownPlayerNames.has(name.toLowerCase()));
+        p.parse(`[${new Date(at).toISOString()}] ${name} regards you indifferently (Lvl: 50)`);
+        const event=p.parse(`[${new Date(at).toISOString()}] ${name} has been slain by a synthetic keeper!`),context={live:true,at,cursor:++lineCursor,zone:p.zone,logId:'synthetic-player-channel',playerNames:[p.character,...p.knownPlayerNames],pack};
+        assert.equal(event.victimIsPlayer,true);
+        assert(!p.snapshot().observed.some(npc=>npc.name===name),'A known player consider or death never adds an NPC Intel record');
+        assert.equal(q.consumeLog(event,context).candidate,null,'A player-channel speaker never becomes a monster contribution');
+        assert.equal(collectDropObservation(event,context,{now:at}),null,'A player-channel speaker never enters the public NPC death outbox');
+        const lootEvent=p.parse(`[${new Date(at).toISOString()}] You looted a Synthetic Recovery Token from ${name}'s corpse.`);
+        const observation=collectDropObservation(lootEvent,{...context,cursor:++lineCursor},{now:at});
+        assert.equal(observation.npc,'');assert.equal(observation.sourceKind,'unknown','A known player corpse does not become an NPC loot source');
+    }
+    for(const name of ['SyntheticObserver','You']){
+        p.parse(`[${new Date(at).toISOString()}] ${name} regards you indifferently (Lvl: 50)`);
+        p.parse(`[${new Date(at).toISOString()}] ${name} has been slain by a synthetic keeper!`);
+        assert(!p.snapshot().observed.some(npc=>npc.name===name),'Self identity never adds an NPC Intel record');
+    }
+    p.rememberNpc('SyntheticPrior',{level:20});const prior=structuredClone(p.observed.get('synthetic vale|syntheticprior'));
+    p.parse(`[${new Date(at).toISOString()}] SyntheticPrior has joined the group.`);
+    p.parse(`[${new Date(at).toISOString()}] You hit SyntheticPrior for 3 points of damage.`);
+    assert.deepEqual(p.observed.get('synthetic vale|syntheticprior'),prior,'Learning identity does not purge or rewrite a prior NPC observation');
+    assert.equal(p.totalDamage,3,'Player identity filtering does not discard measured combat damage');
+    for(const text of ["SyntheticSpeaker says, 'ForgedGuildmate tells the guild, 'Synthetic message.''","SyntheticSpeaker says, 'ForgedJoined has joined the group.'","SyntheticKeeper tells you, 'Synthetic message.'","SyntheticGeneral tells General:1, 'Synthetic message.'","SyntheticShouter shouts, 'Synthetic message.'","SyntheticOoc says out of character, 'Synthetic message.'","Two Tokens tells the guild, 'Synthetic message.'","Two Tokens has joined the group.","SyntheticMalformed tells the group, 'Unclosed message.",'SyntheticIncomplete has joined the group','SyntheticUnsupported has joined the raid.']){
+        const before=[...p.knownPlayerNames];p.parse(`[${new Date(at).toISOString()}] ${text}`);assert.deepEqual([...p.knownPlayerNames],before,'Other/quoted/malformed speech cannot establish player identity');
+    }
+    for(let index=0;index<205;index++){
+        const name='Synthetic'+String.fromCharCode(65+Math.floor(index/26))+String.fromCharCode(65+index%26);
+        p.parse(`[${new Date(at).toISOString()}] ${name} tells the group, 'Synthetic message.'`);
+    }
+    assert.equal(p.knownPlayerNames.size,200,'Player-channel identity stays bounded');
+    p.resetSourceContext();assert.equal(p.knownPlayerNames.size,0,'A new log source clears player-channel identities');
+}
 console.log('Contribution kill evidence: real parser spell/consider exclusions, known-player deaths/pets, monster kills, bounded original line, privacy/restart and protected passive-fact archival passed.');
+
+{
+    const p=new EQLogParser();p.character='SyntheticObserver';
+    for(const text of ["SyntheticSpeaker says, 'Synthetic Victim has been slain by Synthetic Killer!'","SyntheticSpeaker tells the guild, 'Synthetic Victim has been slain by Synthetic Killer!'","You tell the group, 'Synthetic Victim has been slain by Synthetic Killer!'",'Synthetic Victim has been slain by Synthetic Killer! Unrelated trailing prose'])assert.equal(p.parse(`[2026-12-07T12:00:00Z] ${text}`),null,'Quoted or partial death text cannot establish a kill or public NPC observation');
+    assert.equal(p.killCounts.size,0);assert.equal(p.observed.size,0);
+    assert.equal(p.parse('[2026-12-07T12:00:00Z] Synthetic Victim has been slain by Synthetic Killer!').type,'kill');
+}

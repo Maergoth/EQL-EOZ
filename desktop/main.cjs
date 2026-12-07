@@ -27,6 +27,7 @@ const { DiscoveryHost } = require('./discovery-host.cjs');
 const { WikiItemExistence } = require('./wiki-item-existence.cjs');
 const { CaptureHost } = require('./capture-host.cjs');
 const { AutomaticLogReader } = require('./automatic-log-reader.cjs');
+const { readLogBytes } = require('./log-read-window.cjs');
 const {LogContextHistory}=require('./log-context-history.cjs');
 const { AutomaticLootSources } = require('./automatic-loot-sources.cjs');
 const { ContributionIgnores, ContributionIgnoresHost, CHANGED:CONTRIBUTION_IGNORES_CHANGED } = require('./contribution-ignores.cjs');
@@ -701,9 +702,7 @@ async function readLogWindow(offsetValue) {
         }
 
         const startOffset = offset;
-        const remaining = Math.max(0, Math.min(MAX_READ_BYTES, length - offset));
-        const buffer = Buffer.alloc(remaining);
-        const { bytesRead } = remaining ? await handle.read(buffer, 0, remaining, offset) : { bytesRead: 0 };
+        const { bytesRead, text } = await readLogBytes(handle, { startOffset, length, maxBytes:MAX_READ_BYTES });
 
         const result = {
             logPath,
@@ -712,7 +711,7 @@ async function readLogWindow(offsetValue) {
             newOffset: startOffset + bytesRead,
             length,
             reset,
-            text: bytesRead ? buffer.subarray(0, bytesRead).toString('utf8') : ''
+            text
         };
         if(reset){
             const catalog=await automaticWikiCatalog();

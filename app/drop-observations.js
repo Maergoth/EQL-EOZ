@@ -1,5 +1,5 @@
 import {createWikiResolver,normalizeWikiIdentity,itemBaseIdentity} from './wiki-identity.js';
-import {classifyNpcEvidence} from './generated-pets.js';
+import {classifyNpcEvidence,isGeneratedPetName,isOwnedPetName} from './generated-pets.js';
 import {viewerZoneName} from './zone-identity.js';
 
 // Correlation only: no raw source path, player name, chat or screen data leaves
@@ -36,7 +36,11 @@ export function collectDropObservation(event,context={}, {now=Date.now(),freshne
     const zone=zoneMatch.records?.length&&zoneMatch.canonicalTitle?clean(zoneMatch.canonicalTitle):zoneLabel;
     const npcRaw=clean(event.type==='kill'?event.victim:event.source),item=event.type==='loot'?clean(event.item):'';
     if(event.isPlayer===true||event.victimIsPlayer===true||event.targetType==='player'||event.isPet===true)return null;
-    const known=resolver.resolve('npc',npcRaw),npcEligible=npcRaw&&!players.has(normalizeWikiIdentity(npcRaw))&&classifyNpcEvidence(npcRaw,known).eligible;
+    const known=resolver.resolve('npc',npcRaw),spellings=[npcRaw,known.canonicalTitle,...(known.candidates||[])].filter(Boolean);
+    // Ambiguous names can remain editable drafts, but are not automatic
+    // upload proof. Hold their NPC fact here before it can freeze a mixed batch.
+    const sourceAllowed=!spellings.some(isOwnedPetName)&&(!spellings.some(isGeneratedPetName)||known.membership==='present'&&known.typed!==false);
+    const npcEligible=npcRaw&&!players.has(normalizeWikiIdentity(npcRaw))&&sourceAllowed&&classifyNpcEvidence(npcRaw,known).eligible;
     if(event.type==='kill'&&!npcEligible)return null;
     let npc=npcEligible&&!/^unknown$/i.test(npcRaw)?npcRaw:'',sourceKind=event.type==='kill'?'kill-line':event.sourceEvidence?.kind;
     if(!['explicit-corpse','explicit-source','recent-kill','encounter-target'].includes(sourceKind)||!npc){if(event.type==='loot'){sourceKind='unknown';npc='';}}

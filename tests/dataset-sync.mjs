@@ -124,12 +124,12 @@ test('refresh diagnostics distinguish network, inflation, parse and disk phases 
         assert.equal((await api.updateStaticDataPack()).status,'updated');
         const entries=await api.diagnostics(),stages=entries.filter(entry=>entry.event==='dataset.refresh-stage');
         assert.deepEqual(stages.filter(entry=>entry.status==='started').map(entry=>entry.stage),
-            ['pack-prepare','pack-manifest','pack-download','pack-checksum','pack-decompress','pack-parse','pack-write']);
+            ['pack-prepare','pack-manifest','pack-cache','pack-download','pack-checksum','pack-decompress','pack-parse','pack-write']);
         assert.equal(stages.find(entry=>entry.stage==='pack-manifest'&&entry.status==='complete').durationMs,17);
         assert.equal(stages.find(entry=>entry.stage==='pack-download'&&entry.status==='complete').durationMs,23);
         assert.equal(entries.at(-1).status,'updated');assert.equal(entries.at(-1).durationMs,40);
         assert(!JSON.stringify(entries).includes('diagnostic-private-version')&&!JSON.stringify(entries).includes('Synthetic Zone')&&!JSON.stringify(entries).includes('https:'));
-    },{clock});
+    },{clock,bundledPack:pack('fixture-bootstrap')});
 });
 
 test('refresh diagnostics show an in-progress transfer and the exact failed phase',async()=>{

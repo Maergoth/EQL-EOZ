@@ -310,6 +310,13 @@ ambiguous and quoted-chat counterexamples. See
 [chat boundaries](docs/CHAT_ITEM_BOUNDARIES.md) and
 [zone/consider context](docs/CONSIDER_LEVEL_PREFILL.md).
 
+[The December log audit](docs/LOG_PARSING_AUDIT.md) records feature coverage,
+remaining evidence limits and the aggregate-only `scripts/audit-game-log.mjs`
+replay tool. Native byte windows use `desktop/log-read-window.cjs` to preserve
+UTF-8 identities and consumed-byte cursors. Both native and renderer intake use
+`log-line-buffer.js`; an oversized or initial partial line is discarded through
+its newline before another event can be admitted.
+
 ### Triggers, countdowns and alerts
 
 `timer-engine.js`, `trigger-match-core.js`, `trigger-matcher.js` and
@@ -406,6 +413,10 @@ classification. A lower bound of six verified canonical monsters can establish
 Common; a smaller incomplete count cannot establish Unique. Missing fields or
 unknown collection membership are not negative evidence. Do not infer a pet,
 monster, rare status or item-set membership from name similarity.
+
+`generated-pets.js` uses a finite, source-pinned union of historical EQEmu pet
+names. [Pet-name provenance and enumeration](docs/GENERATED_PET_NAMES.md) explain
+its 1,190-name scope, verified NPC exceptions and unsupported custom names.
 
 Keep stable row DOM across unrelated heartbeats, distance changes and reader
 updates. Preserve open disclosures, scroll, hover targets and keyboard state.
