@@ -27,6 +27,34 @@ desktop fixtures also need the platform dependencies and a display; follow
 [validation](VALIDATION.md), the [Windows acceptance guide](docs/WINDOWS_MANUAL_TEST.md)
 and the [Linux runtime/display guide](docs/FONTS_LINUX.md).
 
+## Build-tool archive compatibility
+
+The lockfile updates `cross-spawn` to 7.1.2 and `ws` to 8.23.1 within their
+existing parent ranges. Scoped overrides use `tar` 8.1.5 for
+`app-builder-lib` 26.15.3 and `node-gyp` 12.4.0, retaining the pinned Electron
+and builder versions. These address the current high/critical dependency
+advisories; the normal `npm run audit:deps` severity policy is unchanged.
+
+Tar 8 replaces writable extraction streams with an `input` iterator.
+`npm ci` runs `scripts/patch-node-gyp-tar.mjs` after installation to adapt only
+the pinned node-gyp header-download pipeline. The patch validates exact versions
+and a reviewed upstream source SHA-256, is idempotent and rejects changed source.
+It preserves streamed checksums, consumes the complete response even when tar
+stops at archive end, and leaves node-gyp's temporary cleanup and rollback intact.
+Builder's file-based archive operations use tar 8's retained command API.
+`tests/node-gyp-tar.mjs` exercises the actual adapted installer with benign
+synthetic streamed/gzipped headers, trailing padding, filtering, checksum and
+stream failures, cleanup and builder file creation/extraction.
+
+Remove the two scoped overrides, postinstall hook and compatibility patch when
+both upstream parents support a patched tar version directly. Review the new
+dependency graph, run the compatibility fixture and normal source/platform
+packaging checks, and keep the audit gate enabled. See the official
+[tar 8 migration notes](https://github.com/isaacs/node-tar/releases/tag/v8.0.0),
+[tar advisory](https://github.com/advisories/GHSA-7c32-79xj-j3jp),
+[cross-spawn advisory](https://github.com/advisories/GHSA-w3gc-668g-rf8f) and
+[ws advisory](https://github.com/advisories/GHSA-37g9-w4hg-h9qr).
+
 ## Start with the boundary
 
 Eye of Zomm reads ordinary logs and supported files from a user-selected game
