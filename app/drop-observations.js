@@ -5,6 +5,14 @@ import {viewerZoneName} from './zone-identity.js';
 // Correlation only: no raw source path, player name, chat or screen data leaves
 // this collector. Known/ignored/submitted wiki entities are intentionally kept.
 const clean=(value,max=230)=>String(value??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,max);
+function resolveReportedZone(resolver,zone){
+    const exact=resolver.resolve('zone',zone);
+    if(!zone||exact.membership==='ambiguous'||exact.records?.length)return exact;
+    // Flat wiki titles can record redirect presence without a canonical target.
+    const alternate=/^the /i.test(zone)?zone.replace(/^the /i,''):`The ${zone}`;
+    const matched=resolver.resolve('zone',alternate);
+    return matched.membership==='present'&&matched.records?.length?matched:exact;
+}
 export function dropObservationToken(value){
     let a=2166136261,b=3335557771,c=2246822519,d=3266489917;
     for(const char of String(value??'').slice(0,4096)){const x=char.charCodeAt(0);a=Math.imul(a^x,16777619);b=Math.imul(b^x,2246822519);c=Math.imul(c^x,3266489917);d=Math.imul(d^x,668265263);}
@@ -23,7 +31,9 @@ export function collectDropObservation(event,context={}, {now=Date.now(),freshne
     if(!Number.isFinite(at)||at<0||now-at>freshnessMs||at-now>2000)return null;
     const players=new Set((context.playerNames||[]).map(normalizeWikiIdentity));players.add('you');players.add('yourself');
     const resolver=context.resolver||createWikiResolver(context.pack||{});
-    const zone=viewerZoneName(clean(context.zone||event.zone));
+    const zoneLabel=viewerZoneName(clean(context.zone||event.zone));
+    const zoneMatch=resolveReportedZone(resolver,zoneLabel);
+    const zone=zoneMatch.records?.length&&zoneMatch.canonicalTitle?clean(zoneMatch.canonicalTitle):zoneLabel;
     const npcRaw=clean(event.type==='kill'?event.victim:event.source),item=event.type==='loot'?clean(event.item):'';
     if(event.isPlayer===true||event.victimIsPlayer===true||event.targetType==='player'||event.isPet===true)return null;
     const known=resolver.resolve('npc',npcRaw),npcEligible=npcRaw&&!players.has(normalizeWikiIdentity(npcRaw))&&classifyNpcEvidence(npcRaw,known).eligible;
@@ -40,7 +50,8 @@ export function collectDropObservation(event,context={}, {now=Date.now(),freshne
     // Zone names and difficulty/visit numbers do not establish a raid source.
     const result={id:'obs-'+dropObservationToken(JSON.stringify([sourceToken,sessionToken,at,sequence,event.type,npcRaw,item,quantity])),kind:event.type,observedAt,zone,npc,item,quantity,instance:'unknown',sourceKind,sourceToken,sessionToken,sequence};
     const server=clean(context.server,80);if(server)result.server=server;
-    for(const [kind,name,key]of [['zone',zone,'zoneTitle'],['npc',npc,'npcTitle'],['item',item,'itemTitle']]){const resolved=resolver.resolve(kind,name);if(resolved.membership==='present'&&resolved.canonicalTitle)result[key]=clean(resolved.canonicalTitle);}
+    if(zoneMatch.membership==='present'&&zoneMatch.canonicalTitle)result.zoneTitle=clean(zoneMatch.canonicalTitle);
+    for(const [kind,name,key]of [['npc',npc,'npcTitle'],['item',item,'itemTitle']]){const resolved=resolver.resolve(kind,name);if(resolved.membership==='present'&&resolved.canonicalTitle)result[key]=clean(resolved.canonicalTitle);}
     const tier=event.type==='loot'?itemBaseIdentity(item).tier:null;if(tier!==null)result.tier=tier;
     const catalogVersion=clean(context.catalogVersion||context.pack?.meta?.manifestVersion||context.pack?.meta?.version,120);if(catalogVersion)result.catalogVersion=catalogVersion;
     const characterName=dropObservationCharacterName(context);if(characterName)result.characterName=characterName;

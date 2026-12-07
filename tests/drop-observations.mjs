@@ -20,6 +20,29 @@ const difficultyLoot=collectDropObservation(
 assert.equal(difficultyLoot.zone,'Known Vale');
 assert.equal(difficultyLoot.zoneTitle,'Known Vale');
 assert.equal(difficultyLoot.instance,'unknown','Automatic reports do not label difficulty or a caller-supplied instance as raid.');
+const reportedZone=(zone,zonePack)=>collectDropObservation(
+    {type:'loot',item:'Known Ring',source:'The Known Guardian',sourceEvidence:{kind:'explicit-corpse'}},
+    {...context(),zone,pack:zonePack},
+    {now}
+);
+const redirectPack={...pack,wikiEntities:{...pack.wikiEntities,titles:['Known Vale','The Known Vale']}};
+const redirectLoot=reportedZone('The Known Vale 4 (Refined)',redirectPack);
+assert.equal(redirectLoot.zone,'Known Vale','A flat redirect title and numbered difficulty use the canonical zone record.');
+assert.equal(redirectLoot.zoneTitle,'Known Vale');
+assert.equal(redirectLoot.npc,'The Known Guardian','Zone matching does not alter the NPC name.');
+assert.equal(reportedZone('The Known Vale 27(New difficulty label)',redirectPack).zoneTitle,'Known Vale');
+const prefixedPack={...pack,zones:[{name:'The Quiet Vale',wikiTitle:'The Quiet Vale'}]};
+assert.equal(reportedZone('Quiet Vale',prefixedPack).zoneTitle,'The Quiet Vale');
+const exactPack={...pack,zones:[...pack.zones,{name:'The Known Vale',wikiTitle:'The Known Vale'}]};
+assert.equal(reportedZone('The Known Vale',exactPack).zoneTitle,'The Known Vale','Distinct exact zone titles take precedence.');
+const aliasPack={...pack,zones:[...pack.zones,{name:'Other Vale',wikiTitle:'Other Vale',aliases:['The Known Vale']}]};
+assert.equal(reportedZone('The Known Vale',aliasPack).zoneTitle,'Other Vale','An explicit catalog alias takes precedence.');
+const ambiguousPack={...pack,zones:[{name:'First Vale',aliases:['Shared Vale']},{name:'Second Vale',aliases:['Shared Vale']}]};
+for(const [zone,zonePack] of [['The Missing Vale',pack],['The Shared Vale',ambiguousPack],['Shared Vale',ambiguousPack]]){
+    const unmatched=reportedZone(zone,zonePack);
+    assert.equal(unmatched.zone,zone);
+    assert.equal(unmatched.zoneTitle,undefined,'Missing and ambiguous matches retain the reported zone.');
+}
 const publicContext={...context(),includeCharacterName:true,characterNameSupported:true,configuredCharacter:{name:'Configured Character',server:'Synthetic'},detectedCharacter:'configured character'};
 assert.equal(dropObservationCharacterName(publicContext),'Configured Character');
 assert.equal(collectDropObservation({type:'kill',victim:'Known Guardian'},publicContext,{now}).characterName,'Configured Character');

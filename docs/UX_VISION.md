@@ -1,6 +1,10 @@
 # Eye of Zomm — Product and UX Vision
 
-Current `v1.0.19` candidate: resume saved discovery replay from a separate persisted checkpoint, process bounded pages with cooperative yields, and keep one native contribution save in flight while staging the latest snapshot. Reuse cached wiki lookup indexes in contribution rendering. Record bounded private timings and outcomes for replay, application updates and dataset refresh phases, without game contents, URLs or private paths. See [the developer contract](../DEVELOPMENT.md) and [release-image provenance](RELEASE_HISTORY.md). Synthetic backlog/restart and logging checks are separate from installed-profile reproduction and final platform/package/publication receipts.
+In `v1.0.20`, Contribute opens a captured drop for manual review when the wiki
+page separates loot by instance. The source label stays unconfirmed until the
+contributor chooses a placement.
+
+The `v1.0.19` release resumed saved discovery replay from a separate persisted checkpoint, processed bounded pages with cooperative yields, and kept one native contribution save in flight while staging the latest snapshot. Reuse cached wiki lookup indexes in contribution rendering. Record bounded private timings and outcomes for replay, application updates and dataset refresh phases, without game contents, URLs or private paths. See [the developer contract](../DEVELOPMENT.md) and [release-image provenance](RELEASE_HISTORY.md). Synthetic backlog/restart and logging checks are separate from installed-profile reproduction and final platform/package/publication receipts.
 
 The older implementation and acceptance notes below retain historical context. They do not identify outstanding work or replace current source inspection.
 

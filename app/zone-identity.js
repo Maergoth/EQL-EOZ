@@ -20,7 +20,7 @@ const gameZoneAliases = new Map(Object.entries({
 }));
 
 function cleanZoneName(value) {
-    return String(value || '').replace(/\s+\d+\s+\([^)]*\)\s*$/, '').replace(/\s+/g, ' ').trim();
+    return String(value || '').replace(/\s+\d+\s*\([^)]*\)\s*$/, '').replace(/\s+/g, ' ').trim();
 }
 // Exact archive equivalences already present in the pinned viewer's client
 // file alias table. Prefer the requested ID whenever its archive is present.

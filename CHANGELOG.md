@@ -5,6 +5,13 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.0.20 - Manual review for raid loot
+
+- Use the base zone for recognized aliases, including a leading “The”, and numbered difficulty labels in new drop reports. Exact zone matches take precedence, and ambiguous names stay as reported.
+- Keep automatic drop observations together regardless of raid status. Game log zone and difficulty labels leave the instance type unconfirmed.
+- Open the captured draft with **Review drop source** when the wiki page requires an instance choice. Choose the placement before previewing the edit.
+- Reserve raid-specific wiki edits for manual review. Automatic edits still support ordinary loot fields when the placement is clear.
+
 ## 1.0.19 - Lighter startup and clearer diagnostics
 
 - Resume saved discovery processing from its own checkpoint instead of replaying the whole journal after every launch. Process bounded pages and yield between busy slices so the interface can respond.

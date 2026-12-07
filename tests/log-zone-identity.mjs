@@ -20,5 +20,16 @@ assert.equal(loggedZoneName(zones,'Synthetic Known Vale Annex','unknown_short'),
 assert.equal(loggedZoneName([...zones,{name:'Synthetic Uncharted Vale',aliases:['syntheticshort']}],'Synthetic Uncharted Vale','syntheticshort'),'Synthetic Uncharted Vale','A later catalog refresh preserves the same display identity');
 const restarted=new EQLogParser();restarted.setCharacterFromFilename('C:/Synthetic/eqlog_Syntheticplayer_server.txt');const replayed=restarted.parse('[Sun Oct 25 06:07:56 2026] [50 WAR] Syntheticplayer (Human) ZONE: Synthetic Uncharted Vale (syntheticshort)');assert.equal(loggedZoneName(zones,replayed.zone,replayed.zoneShortName),'Synthetic Uncharted Vale','A restarted selected-log parser can establish the readable identity from /who alone');
 event=apply('[Sun Oct 25 06:09:10 2026] You have entered Known Vale.');assert.equal(event.zone,'Synthetic Known Vale');
+const difficultyParser=new EQLogParser();difficultyParser.setCharacterFromFilename('C:/Synthetic/eqlog_Syntheticplayer_server.txt');
+const parenthesizedZone='Synthetic Vale (Lower Wing)';
+for(const suffix of [' 1 (Awakened)',' 4(Refined)',' 23 (New difficulty label)']){
+    const parsed=difficultyParser.parse(`[Sun Oct 25 06:10:00 2026] You have entered ${parenthesizedZone}${suffix}.`);
+    assert.equal(parsed.zone,parenthesizedZone,'Zone entry removes the numbered difficulty while retaining the zone’s own parentheses');
+}
+const whoDifficulty=new EQLogParser();whoDifficulty.setCharacterFromFilename('C:/Synthetic/eqlog_Syntheticplayer_server.txt');
+event=whoDifficulty.parse(`[Sun Oct 25 06:11:00 2026] [50 WAR] Syntheticplayer (Human) ZONE: ${parenthesizedZone} 4(Custom difficulty) 1595 (syntheticshort)`);
+assert.equal(event.zone,parenthesizedZone);assert.equal(event.zoneShortName,'syntheticshort');
+assert.equal(whoDifficulty.logContextSnapshot().instanceId,'1595','A /who visit ID remains separate from the difficulty');
+assert.equal(loggedZoneName(zones,parenthesizedZone),parenthesizedZone,'A parenthetical without a preceding difficulty number stays');
 const source=readFileSync(new URL('../app/app.js',import.meta.url),'utf8');assert(source.includes('const canonicalZone = loggedZoneName(pack.zones,event.zone,event.zoneShortName);'),'Actual log ingestion uses the shared readable-name fallback');assert(source.includes('parser.zone = loggedZoneName(pack.zones,parser.zone,parser.zoneShortName);'),'A data refresh rechecks both full and short identities');
 console.log('Log zone identity: uncatalogued /who short IDs preserve readable wiki identity; known short/full aliases, data refresh and unavailable map boundaries passed.');
