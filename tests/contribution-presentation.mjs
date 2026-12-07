@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {CONTRIBUTION_FILTERS,contributionQueueInfo,visibleContributionQueue,contributionQueueCounts,contributionDestinations,contributionLootEntryInfo} from '../app/contribution-presentation.js';
+import {createWikiResolver} from '../app/wiki-identity.js';
 const rows=[
  {id:'tier',kind:'item',membership:'present',reasons:['tier0-verification']},
  {id:'source',kind:'item',membership:'present',reasons:['missing-source','tier0-verification']},
@@ -42,4 +43,16 @@ const manualNpcDestinations=contributionDestinations(manualNpc,{pack});
 assert.equal(manualNpcDestinations.some(destination=>destination.primary&&destination.changes.some(change=>change.role==='npc-loot')),true,'An untargeted NPC update can propose its primary loot edit');
 assert.equal(manualNpcDestinations.some(destination=>!destination.primary),false,'Untouched loot in a manual NPC review does not advertise reciprocal edits the trusted planner omits');
 assert.equal(contributionDestinations({...manualNpc,fields:{knownLoot:{...manualNpc.fields.knownLoot,edited:true}}},{pack}).some(destination=>destination.title==='Missing Source Gem'),true,'Explicit loot edits do advertise the planner’s reciprocal item-source update');
+let resolverBuilds=0;
+const measuredPack={...pack,get wikiEntities(){resolverBuilds++;return pack.wikiEntities;}};
+for(const count of [1,12]){
+    const candidate={...manualNpc,reasons:['missing-source'],fields:{knownLoot:{value:Array.from({length:count},(_,index)=>'Synthetic new loot '+index),edited:true}}};
+    const expected=contributionDestinations(candidate,{pack});resolverBuilds=0;
+    assert.deepEqual(contributionDestinations(candidate,{pack:measuredPack}),expected);
+    assert.equal(resolverBuilds,1,'Destination hints build one wiki resolver regardless of loot count or reciprocal pages');
+    const resolver=createWikiResolver(measuredPack);resolverBuilds=0;
+    assert.deepEqual(contributionDestinations(candidate,{pack:measuredPack,resolver}),expected);
+    for(const item of candidate.fields.knownLoot.value)assert.deepEqual(contributionLootEntryInfo(candidate,item,{pack:measuredPack,resolver}),contributionLootEntryInfo(candidate,item,{pack}));
+    assert.equal(resolverBuilds,0,'All nested relationship and loot classifications use the supplied resolver');
+}
 console.log('Contribution delta presentation: known associations, real source gaps, reciprocal destinations, bare loot context, case/instance identity and targeted tier updates passed.');

@@ -2,6 +2,28 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.0.19",
+  "title": "Lighter startup and clearer diagnostics",
+  "changes": [
+    "Resume saved discoveries from a separate progress checkpoint, process bounded pages and give the interface time between busy slices.",
+    "Keep one contribution save in flight and stage the latest draft snapshot instead of retaining repeated queue copies.",
+    "Reuse cached wiki lookups when showing contribution destinations and loot classifications.",
+    "Distinguish saved-discovery processing, application updates and wiki refreshes in private app logs with separate timings and outcomes."
+  ],
+  "steps": [
+    {
+      "title": "Collect startup diagnostics after a problem",
+      "image": "1.0.19/startup-replay-diagnostics",
+      "view": "settings",
+      "action": "Open Settings",
+      "copy": "Saved discoveries now resume from their own progress checkpoint, with bounded processing and fewer repeated saves. If startup still slows down, reproduce it once, then open Settings → Help and support → Open app logs. Share eye-of-zomm.log and eye-of-zomm.previous.log with support. The new milestones distinguish discovery processing, app updates and wiki dataset refreshes without recording game contents or private paths.",
+      "alt": "Actual Eye of Zomm 1.0.19 Settings filtered to App logs, showing the version header, Open app logs button, successful folder request and manual recovery instructions.",
+      "caption": "Production Settings, main and preload in isolated sandboxed Electron with a disposable synthetic profile. The fixture verifies replay totals and timing through the trusted preload, separate dataset milestones and the fixed app-log folder request. Bounded backlog and restart behavior are checked separately. No installed profile, player records, reporter logs or public wiki requests were used.",
+      "imageSha256": "108311cd06b480af899532eea6bdb8be46fb56df9f017fa8a00737e5c2ffc16e"
+    }
+  ]
+},
+{
   "version": "1.0.18",
   "title": "Maps on demand and lower 3D memory",
   "changes": [

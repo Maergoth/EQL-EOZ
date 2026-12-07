@@ -37,6 +37,41 @@ assert.equal(CONTRIBUTION_AUTOMATIC_QUEUE_BYTES,8000000);
 assert.equal(CONTRIBUTION_AUTOMATIC_DRAFTS,900);
 
 {
+    const protectedRows=Array.from({length:24},(_,index)=>candidate(index,{manual:true,attachment:attachment(index)}));
+    const f=fixture(protectedRows);
+    const write=f.storage.setItem;
+    let writes=0,failing=false;
+    f.storage.setItem=(key,value)=>{writes++;if(failing)throw Error('Synthetic disk failure');write(key,value);};
+    let queue=f.mount();
+    const original=queue.snapshot();
+    writes=0;
+    for(let sequence=1;sequence<=200;sequence++){
+        assert.equal(queue.consume({id:'historical-'+sequence,sequence,kind:'game-log',owner:'contribution',
+            subject:{kind:'monster',name:'A synthetic watcher'},input:{event:'consider',zone:'Synthetic Vale'}},{replaying:true}),null);
+    }
+    assert.equal(writes,0,'Rejected replay records never enqueue individual full-queue saves');
+    assert.equal(queue.checkpointReplay(200),true);
+    assert.equal(writes,1,'An ordered page has one persisted checkpoint');
+    assert.deepEqual(queue.snapshot(),original,'Authored drafts and their attached previews survive unchanged');
+    queue=f.mount();
+    assert.equal(queue.replayCursor(),200,'Restart resumes from the persisted replay checkpoint');
+    const saved=f.values.get(CONTRIBUTION_QUEUE_KEY);
+    failing=true;
+    assert.equal(queue.checkpointReplay(201),false);
+    assert.equal(queue.replayCursor(),200,'A failed save leaves the previous checkpoint in memory and on disk');
+    assert.equal(f.values.get(CONTRIBUTION_QUEUE_KEY),saved);
+    failing=false;
+    assert.equal(queue.checkpointReplay(201),true);
+    const fresh={id:'historical-202',sequence:202,kind:'game-log',owner:'contribution',subject:{kind:'item',name:'Synthetic unsaved replay blade'},input:{event:'loot'}};
+    assert(queue.consume(fresh,{replaying:true}),'A new observation can still restore an eligible draft');
+    writes=0;
+    assert.equal(queue.consume(fresh,{replaying:true}),null,'Retrying an already applied record is a no-op');
+    assert.equal(writes,0,'Already applied records skip snapshot serialization and writes');
+    assert.equal(queue.checkpointReplay(202),true);
+    assert.equal(f.mount().snapshot().filter(row=>row.name===fresh.subject.name).length,1);
+}
+
+{
     const f=fixture();let queue=f.mount();
     for(let index=0;index<10;index++){
         const draft=queue.add({kind:'item',name:`Synthetic illustrated relic ${index}`},true);

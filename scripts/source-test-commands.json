@@ -7,6 +7,7 @@
   ["tests/app-update-countdown.mjs"],
   ["tests/renderer-drain.mjs"],
   ["tests/app-log.mjs"],
+  ["tests/node-gyp-tar.mjs"],
   ["tests/icon-finder-host.mjs"],
   ["tests/character-item-card.mjs"],
   ["tests/character-itembox.mjs"],

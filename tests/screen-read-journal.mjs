@@ -10,7 +10,13 @@ try{
     const records=await Promise.all(Array.from({length:6},(_,i)=>journal.append(observation(`synthetic-${i}`))));
     assert.deepEqual(records.map(record=>record.sequence),[1,2,3,4,5,6]);
     let history=await journal.read({afterSequence:2,limit:2});assert.deepEqual(history.records.map(record=>record.sequence),[3,4]);
-    assert.equal(history.lastSequence,6);await journal.close();
+    assert.equal(history.lastSequence,6);
+    const readSegment=journal._readFile.bind(journal);let segmentsRead=0;
+    journal._readFile=(...args)=>{segmentsRead++;return readSegment(...args);};
+    assert.deepEqual(await journal.read({afterSequence:6}),{records:[],lastSequence:6,historyGap:false,warnings:[]});
+    assert.equal((await journal.read({afterSequence:16})).historyGap,true,'A restored checkpoint ahead of the journal is reported');
+    assert.equal(segmentsRead,0,'A fully replayed journal does not reread every segment');
+    await journal.close();
     journal=new ScreenReadJournal({root,segmentBytes:400,maxBytes:2000});await journal.initialize();
     assert.equal((await journal.append(observation('restart'))).sequence,7,'cursor survives restart and rotation');
     const files=(await readdir(root)).filter(name=>name.endsWith('.ndjson'));

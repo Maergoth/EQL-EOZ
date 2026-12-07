@@ -5,6 +5,13 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.0.19 - Lighter startup and clearer diagnostics
+
+- Resume saved discovery processing from its own checkpoint instead of replaying the whole journal after every launch. Process bounded pages and yield between busy slices so the interface can respond.
+- Keep one contribution save in flight and stage the latest draft snapshot, reducing duplicate queue copies during startup and busy log sessions. Preserve save failures for explicit retry.
+- Reuse cached wiki lookup indexes when displaying contribution destinations and loot classifications, avoiding repeated catalog rebuilds.
+- Record separate local timings and outcomes for discovery replay, application updates and wiki dataset refreshes. Open app logs from Settings → Help and support to collect this evidence after reproducing a problem; diagnostic records exclude game contents, raw messages, URLs and private paths.
+
 ## 1.0.18 - Maps on demand and lower 3D memory
 
 - Start in Overview even when Live Map was selected previously. Follow logs and open Settings before choosing to load local 3D maps.

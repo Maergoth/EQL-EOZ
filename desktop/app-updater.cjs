@@ -269,7 +269,7 @@ async function assertNormalDirectoryAncestors(directory) {
 
 class AppUpdater {
     constructor({ version, cacheDirectory, isPackaged = false, platform = process.platform, arch = process.arch, linuxPackage = 'AppImage', fetchImpl = globalThis.fetch,
-        launchInstaller = async () => 'No installer launcher configured.', onInstallerLaunched = () => {},
+        launchInstaller = async () => 'No installer launcher configured.', onInstallerLaunched = () => {}, onDiagnostic = () => {},
         now = () => new Date(), metadataTimeoutMs = METADATA_TIMEOUT_MS, downloadTimeoutMs = DOWNLOAD_TIMEOUT_MS }) {
         parseVersion(version);
         this.version = version;
@@ -281,6 +281,7 @@ class AppUpdater {
         this.fetch = fetchImpl;
         this.launchInstaller = launchInstaller;
         this.onInstallerLaunched = onInstallerLaunched;
+        this.onDiagnostic = onDiagnostic;
         this.now = now;
         this.metadataTimeoutMs = metadataTimeoutMs;
         this.downloadTimeoutMs = downloadTimeoutMs;
@@ -298,6 +299,25 @@ class AppUpdater {
     }
 
     snapshot() { return { ...this.state }; }
+
+    diagnosticTime() { try { return this.now().getTime(); } catch { return Date.now(); } }
+
+    diagnostic(event, details) {
+        // Diagnostics must never change update behavior or retain release URLs,
+        // installer paths, response bodies or arbitrary error messages.
+        try {
+            if (details.error) details = { ...details, error:{ name:details.error.name, code:details.error.code } };
+            this.onDiagnostic(event, details)?.catch?.(() => {});
+        } catch {}
+    }
+
+    diagnosticStage(operation, stage) {
+        const at = this.diagnosticTime();
+        if (operation.stage) this.diagnostic('app-update.stage', { stage:operation.stage, status:'complete', durationMs:Math.max(0, at-operation.stageStarted) });
+        operation.stage = stage;
+        operation.stageStarted = at;
+        this.diagnostic('app-update.stage', { stage, status:'started' });
+    }
 
     async ensureDirectory() {
         await assertNormalDirectoryAncestors(this.directory);
@@ -354,6 +374,8 @@ class AppUpdater {
     async initialize() {
         if (!this.initialization) this.initialization = (async () => {
             if (!this.supported) return;
+            const operation = { kind:'initialize', started:this.diagnosticTime() };
+            this.diagnostic('app-update.start', { stage:'update-initialize', status:'started' });
             try {
                 await this.ensureDirectory();
                 const preferences = await this.readRecord('preferences.json').catch(() => null);
@@ -364,12 +386,17 @@ class AppUpdater {
                 const release = validateRelease({ tag_name:saved.tag, prerelease:parseVersion(saved.tag).prerelease.length > 0,
                     assets:[{ name:saved.name, browser_download_url:saved.url, size:saved.size, digest:`sha256:${saved.sha256}` }] }, this.version, this.target);
                 if (!release || release.version !== saved.version) return;
+                this.diagnosticStage(operation, 'update-verify');
                 await this.verifyInstaller(release);
                 this.pending = release;
                 this.release = release;
                 Object.assign(this.state, { status:'ready', availableVersion:release.version, totalBytes:release.size, downloadedBytes:release.size, releaseUrl:release.releaseUrl });
+                operation.outcome = 'ready';
             } catch (error) {
+                operation.failureStatus = 'failed'; operation.error = error;
                 this.state.error = error instanceof UpdateError ? error.message : 'The saved application update is unavailable. Check for updates to try again.';
+            } finally {
+                this.finishDiagnostic(operation);
             }
         })();
         await this.initialization;
@@ -388,18 +415,30 @@ class AppUpdater {
     }
 
     begin(kind, timeoutMs) {
-        const operation = { kind, controller:new AbortController(), cancelled:false, timedOut:false };
+        const operation = { kind, controller:new AbortController(), cancelled:false, timedOut:false, started:this.diagnosticTime() };
         operation.timer = setTimeout(() => { operation.timedOut = true; operation.controller.abort(); }, timeoutMs);
         this.active = operation;
+        this.diagnostic('app-update.start', { stage:`update-${kind}`, status:'started' });
         return operation;
     }
 
     finish(operation) {
         clearTimeout(operation.timer);
         if (this.active === operation) this.active = null;
+        this.finishDiagnostic(operation);
+    }
+
+    finishDiagnostic(operation) {
+        if (operation.diagnosticFinished) return;
+        operation.diagnosticFinished = true;
+        const at = this.diagnosticTime();
+        if (operation.stage) this.diagnostic('app-update.stage', { stage:operation.stage, status:operation.failureStatus || 'complete', durationMs:Math.max(0, at-operation.stageStarted), error:operation.error });
+        this.diagnostic('app-update.finished', { stage:`update-${operation.kind}`, status:operation.failureStatus || operation.outcome || 'complete', durationMs:Math.max(0, at-operation.started), error:operation.error });
     }
 
     failure(error, operation) {
+        operation.failureStatus = operation.cancelled ? 'cancelled' : operation.timedOut ? 'timed-out' : 'failed';
+        operation.error = error;
         this.state.status = this.pending && this.release?.version === this.pending.version ? 'ready' : this.release ? 'available' : 'unavailable';
         this.state.error = operation.cancelled ? '' : operation.timedOut ? 'The application update timed out. Try again later.' : error instanceof UpdateError ? error.message : 'The application update is unavailable. Check your connection and try again.';
         if (operation.kind === 'download' && this.state.status !== 'ready') this.state.downloadedBytes = 0;
@@ -411,6 +450,7 @@ class AppUpdater {
         const operation = this.begin('check', this.metadataTimeoutMs);
         Object.assign(this.state, { status:'checking', error:'' });
         try {
+            this.diagnosticStage(operation, 'update-metadata');
             const response = await fetchTrusted(this.fetch, RELEASES_URL, operation.controller.signal, `EQLWiki-EyeOfZomm/${this.version}`);
             const chunks = [];
             await consumeResponse(response, { limit:MAX_METADATA_BYTES, signal:operation.controller.signal, onChunk:chunk => chunks.push(chunk) });
@@ -423,6 +463,7 @@ class AppUpdater {
                 status:this.release ? (this.pending?.version === this.release.version ? 'ready' : 'available') : 'current',
                 availableVersion:this.release?.version || '', releaseUrl:this.release?.releaseUrl || '',
                 totalBytes:this.release?.size || 0, downloadedBytes:this.pending && this.pending.version === this.release?.version ? this.pending.size : 0 });
+            operation.outcome = this.state.status;
         } catch (error) { this.failure(error, operation); }
         finally { this.finish(operation); }
         return this.snapshot();
@@ -437,14 +478,17 @@ class AppUpdater {
         Object.assign(this.state, { status:'downloading', error:'', downloadedBytes:0, totalBytes:release.size });
         let handle;
         try {
+            this.diagnosticStage(operation, 'update-download');
             await this.ensureDirectory();
             handle = await fsp.open(temporary, 'wx', 0o600);
             const response = await fetchTrusted(this.fetch, release.url, operation.controller.signal, `EQLWiki-EyeOfZomm/${this.version}`);
             const digest = crypto.createHash('sha256');
             await consumeResponse(response, { limit:MAX_INSTALLER_BYTES, expectedSize:release.size, signal:operation.controller.signal,
                 onChunk:async (chunk, size) => { await handle.writeFile(chunk); digest.update(chunk); this.state.downloadedBytes = size; } });
+            this.diagnosticStage(operation, 'update-verify');
             if (digest.digest('hex') !== release.sha256) throw new UpdateError('The downloaded installer failed SHA-256 verification. Try downloading again.');
             operation.controller.signal.throwIfAborted();
+            this.diagnosticStage(operation, 'update-stage');
             await handle.sync();
             await handle.close();
             handle = null;
@@ -453,6 +497,7 @@ class AppUpdater {
             this.pending = release;
             this.state.status = 'ready';
             await this.pruneInstallers(release.name);
+            operation.outcome = 'ready';
         } catch (error) { this.failure(error, operation); }
         finally {
             await handle?.close().catch(() => {});
@@ -488,7 +533,7 @@ class AppUpdater {
             this.state.status = 'installing';
             this.state.error = '';
             let target;
-            try { target = await this.verifyInstaller(this.pending, operation.controller.signal); }
+            try { this.diagnosticStage(operation, 'update-verify'); target = await this.verifyInstaller(this.pending, operation.controller.signal); }
             catch (error) {
                 // A broken saved package must be downloadable again in this
                 // session. A Windows handoff failure below keeps a valid package.
@@ -501,10 +546,16 @@ class AppUpdater {
                 throw error instanceof UpdateError ? error : new UpdateError('The saved installer is unavailable. Download it again.');
             }
             operation.controller.signal.throwIfAborted();
+            this.diagnosticStage(operation, 'update-handoff');
             const error = await this.launchInstaller(target);
             if (error) throw new UpdateError(this.manualInstall ? 'The download folder could not be opened. Try again.' : 'Windows could not start the update installer. Try again.');
+            operation.outcome = this.manualInstall ? 'opened' : 'launched';
             if (this.manualInstall) this.state.status = 'ready';
-            else await this.onInstallerLaunched();
+            else {
+                // Record the accepted handoff before Electron quits the process.
+                this.finishDiagnostic(operation);
+                await this.onInstallerLaunched();
+            }
         } catch (error) { this.failure(error, operation); }
         finally { this.finish(operation); }
         return this.snapshot();

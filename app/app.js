@@ -78,7 +78,7 @@ async function flushObservations(){
         catch{if(!observationWarning){observationWarning=true;showNotice('Drop observations could not be saved yet. They will retry while the app stays open.',{tone:'warning'});}if(!observationRetry)observationRetry=setTimeout(()=>{observationRetry=null;void flushObservations();},30000);return false;}
     })();observationSending=task;const saved=await task;if(observationSending===task)observationSending=null;return saved&&observationPending.length?flushObservations():saved;
 }
-window.eyeOfZommLifecycle?.onDrain(async()=>{sessionDraining=true;clearTimeout(pollTimer);while(observationPending.length){if(!await flushObservations())return false;}try{await captureWorkspace.drainCharacterForClose?.();}catch{return false;}return true;},()=>{sessionDraining=false;captureWorkspace.resumeCharacterAfterCloseDrain?.();schedulePoll(0);});
+window.eyeOfZommLifecycle?.onDrain(async()=>{sessionDraining=true;clearTimeout(pollTimer);while(observationPending.length){if(!await flushObservations())return false;}try{await captureWorkspace.drainForClose?.();}catch{return false;}return true;},()=>{sessionDraining=false;captureWorkspace.resumeAfterCloseDrain?.();schedulePoll(0);});
 let lootByNpcZone = new Map();
 let lootByNpcName = new Map();
 let itemByName = new Map();
@@ -2759,6 +2759,7 @@ discoveryContributionFlow=createDiscoveryContributionFlow({
 });
 const characterStorage=await createCharacterStorage({onWarning:message=>showNotice(message,{tone:'warning'})});
 captureWorkspace = mountCaptureWorkspace({features,characterStorage,contributionStorage:characterStorage,getPack:()=>pack,getProfile:()=>({...effectiveProfile(state()),character:state().character}),
+    onReplay:(event,details,error)=>recordAppLog(`contribution.replay-${event}`,error,{stage:'contribution-replay',...details}),
     getAppearance:()=>settings.appearance,notify:showNotice,navigate:view=>setView(view),
     onDiscoveryItem:(observation,match)=>discoveryContributionFlow.recordItem(observation,match),
     onDiscoveryLocation:location=>discoveryContributionFlow.recordLocation(location),

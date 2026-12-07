@@ -223,6 +223,7 @@ function getAppUpdater() {
         cacheDirectory:path.join(userDataDir(), 'app-updates'),
         isPackaged:app.isPackaged,
         linuxPackage:process.env.APPIMAGE ? 'AppImage' : 'deb',
+        onDiagnostic:(event, details) => appLog.record(event, details),
         launchInstaller:target => process.platform === 'linux' ? shell.openPath(path.dirname(target))
             : launchSilentNsisInstaller(target, { installDirectory:path.dirname(process.execPath) }),
         onInstallerLaunched:() => app.quit()
@@ -546,102 +547,134 @@ function updateStaticDataPack(force = false) {
 }
 
 async function performStaticDataPackUpdate(force = false) {
-    await ensureUserDirs();
-    const state = await readPackState();
-    const now = new Date();
-
-    state.lastCheckUtc = now.toISOString();
-
+    const started = Date.now();
+    let outcome = 'unavailable', failure;
+    appLog.record('dataset.refresh-start',{stage:'pack-refresh',status:'started'});
+    const phase = async (stage, task) => {
+        const at = Date.now();
+        appLog.record('dataset.refresh-stage',{stage,status:'started'});
+        try {
+            const result = await task();
+            appLog.record('dataset.refresh-stage',{stage,status:'complete',durationMs:Math.max(0,Date.now()-at)});
+            return result;
+        } catch(error) {
+            appLog.record('dataset.refresh-stage',{stage,status:'failed',durationMs:Math.max(0,Date.now()-at),error});
+            throw error;
+        }
+    };
     try {
-        const manifest = await fetchWithTimeout(PACK_MANIFEST_URL, 8000, async response => {
-            if (!response.ok) throw new Error(`Manifest HTTP ${response.status}`);
-            const bytes = await readResponseBytes(response, MAX_PACK_MANIFEST_BYTES);
-            return JSON.parse(bytes.toString('utf8'));
-        });
+        const state = await phase('pack-prepare',async()=>{await ensureUserDirs();return readPackState();});
+        const now = new Date();
 
-        if (!manifest?.version || !manifest?.pack) {
-            throw new Error('Eye of Zomm dataset manifest is missing version or pack.');
-        }
-        const packName = String(manifest.pack);
-        if (!/^[A-Za-z0-9._-]+\.json\.gz$/.test(packName)) {
-            throw new Error('Eye of Zomm dataset manifest contains an invalid pack filename.');
-        }
-        if (!/^[a-f0-9]{64}$/i.test(String(manifest.sha256 || ''))) {
-            throw new Error('Eye of Zomm dataset manifest is missing a valid SHA-256 checksum.');
-        }
+        state.lastCheckUtc = now.toISOString();
 
-        if (!fs.existsSync(productionPackPath()) && fs.existsSync(bundledBootstrapPath())) {
-            const bundled = await readJson(bundledBootstrapPath(), null);
-            if (validatePack(bundled) && String(bundled.meta?.manifestVersion || '') === String(manifest.version)) {
-                state.version = String(manifest.version);
-                state.lastStatus = 'bundled-current';
-                state.lastError = '';
-                state.lastSuccessUtc = new Date().toISOString();
-                state.generatedAtUtc = String(bundled.meta?.generatedAt || '');
-                await savePackState(state);
-                return { ok: true, skipped: true, status: 'bundled-current', version: state.version, productionPack: false, bundledPack: true, dataPack:state };
+        try {
+            const manifest = await phase('pack-manifest',()=>fetchWithTimeout(PACK_MANIFEST_URL, 8000, async response => {
+                if (!response.ok) throw new Error(`Manifest HTTP ${response.status}`);
+                const bytes = await readResponseBytes(response, MAX_PACK_MANIFEST_BYTES);
+                return JSON.parse(bytes.toString('utf8'));
+            }));
+
+            if (!manifest?.version || !manifest?.pack) {
+                throw new Error('Eye of Zomm dataset manifest is missing version or pack.');
             }
-        }
-
-        if (
-            String(state.version || '') === String(manifest.version) &&
-            fs.existsSync(productionPackPath())
-        ) {
-            const cached = await readJson(productionPackPath(), null);
-            if (validatePack(cached) && String(cached.meta?.manifestVersion || '') === String(manifest.version)) {
-                state.lastStatus = 'current';
-                state.lastError = '';
-                state.lastSuccessUtc = new Date().toISOString();
-                state.generatedAtUtc = String(cached.meta?.generatedAt || '');
-                await savePackState(state);
-                return { ok: true, skipped: true, status: 'current', version: state.version, productionPack: true, dataPack:state };
+            const packName = String(manifest.pack);
+            if (!/^[A-Za-z0-9._-]+\.json\.gz$/.test(packName)) {
+                throw new Error('Eye of Zomm dataset manifest contains an invalid pack filename.');
             }
+            if (!/^[a-f0-9]{64}$/i.test(String(manifest.sha256 || ''))) {
+                throw new Error('Eye of Zomm dataset manifest is missing a valid SHA-256 checksum.');
+            }
+
+            if (!fs.existsSync(productionPackPath()) && fs.existsSync(bundledBootstrapPath())) {
+                const bundled = await phase('pack-cache',()=>readJson(bundledBootstrapPath(), null));
+                if (validatePack(bundled) && String(bundled.meta?.manifestVersion || '') === String(manifest.version)) {
+                    state.version = String(manifest.version);
+                    state.lastStatus = 'bundled-current';
+                    state.lastError = '';
+                    state.lastSuccessUtc = new Date().toISOString();
+                    state.generatedAtUtc = String(bundled.meta?.generatedAt || '');
+                    await savePackState(state);
+                    outcome = 'bundled-current';
+                    return { ok: true, skipped: true, status: 'bundled-current', version: state.version, productionPack: false, bundledPack: true, dataPack:state };
+                }
+            }
+
+            if (
+                String(state.version || '') === String(manifest.version) &&
+                fs.existsSync(productionPackPath())
+            ) {
+                const cached = await phase('pack-cache',()=>readJson(productionPackPath(), null));
+                if (validatePack(cached) && String(cached.meta?.manifestVersion || '') === String(manifest.version)) {
+                    state.lastStatus = 'current';
+                    state.lastError = '';
+                    state.lastSuccessUtc = new Date().toISOString();
+                    state.generatedAtUtc = String(cached.meta?.generatedAt || '');
+                    await savePackState(state);
+                    outcome = 'current';
+                    return { ok: true, skipped: true, status: 'current', version: state.version, productionPack: true, dataPack:state };
+                }
+            }
+
+            const packUrl = new URL(packName, PACK_MANIFEST_URL).toString();
+            const compressed = await phase('pack-download',()=>fetchWithTimeout(packUrl, 45000, async response => {
+                if (!response.ok) throw new Error(`Pack HTTP ${response.status}`);
+                return readResponseBytes(response, MAX_PACK_DOWNLOAD_BYTES);
+            }));
+
+            await phase('pack-checksum',()=>{
+                const actual = crypto.createHash('sha256').update(compressed).digest('hex');
+                if (actual.toLowerCase() !== String(manifest.sha256).toLowerCase()) {
+                    throw new Error('Downloaded Eye of Zomm data pack failed SHA-256 verification.');
+                }
+            });
+
+            const jsonBuffer = await phase('pack-decompress',()=>zlib.gunzipSync(compressed, { maxOutputLength:MAX_PACK_JSON_BYTES }));
+            const decoded = await phase('pack-parse',()=>{
+                const value = JSON.parse(jsonBuffer.toString('utf8'));
+                if (!validatePack(value)) throw new Error('Downloaded Eye of Zomm data pack has an invalid schema.');
+                return value;
+            });
+            decoded.meta = { ...(decoded.meta || {}), manifestVersion: String(manifest.version), cachedByDesktop: true };
+
+            const target = productionPackPath();
+            const tmp = `${target}.tmp-${process.pid}-${Date.now()}`;
+            await phase('pack-write',async()=>{
+                await fsp.writeFile(tmp, JSON.stringify(decoded), 'utf8');
+                await fsp.rename(tmp, target);
+            });
+
+            state.version = String(manifest.version);
+            state.lastStatus = 'updated';
+            state.lastError = '';
+            state.lastSuccessUtc = new Date().toISOString();
+            state.lastUpdatedUtc = state.lastSuccessUtc;
+            state.generatedAtUtc = String(decoded.meta?.generatedAt || '');
+            await savePackState(state);
+            outcome = 'updated';
+
+            return { ok: true, skipped: false, status: 'updated', version: state.version, productionPack: true, dataPack:state };
+        } catch (error) {
+            failure = error;
+            appLog.record('dataset.refresh-failed',{stage:'pack-refresh',error});
+            state.lastStatus = 'unavailable';
+            state.lastError = String(error?.message || error);
+            await savePackState(state);
+            return {
+                ok: false,
+                skipped: false,
+                status: 'unavailable',
+                version: String(state.version || ''),
+                productionPack: fs.existsSync(productionPackPath()),
+                dataPack:state,
+                error: state.lastError
+            };
         }
-
-        const packUrl = new URL(packName, PACK_MANIFEST_URL).toString();
-        const compressed = await fetchWithTimeout(packUrl, 45000, async response => {
-            if (!response.ok) throw new Error(`Pack HTTP ${response.status}`);
-            return readResponseBytes(response, MAX_PACK_DOWNLOAD_BYTES);
-        });
-
-        const actual = crypto.createHash('sha256').update(compressed).digest('hex');
-        if (actual.toLowerCase() !== String(manifest.sha256).toLowerCase()) {
-            throw new Error('Downloaded Eye of Zomm data pack failed SHA-256 verification.');
-        }
-
-        const jsonBuffer = zlib.gunzipSync(compressed, { maxOutputLength:MAX_PACK_JSON_BYTES });
-        const decoded = JSON.parse(jsonBuffer.toString('utf8'));
-        if (!validatePack(decoded)) throw new Error('Downloaded Eye of Zomm data pack has an invalid schema.');
-        decoded.meta = { ...(decoded.meta || {}), manifestVersion: String(manifest.version), cachedByDesktop: true };
-
-        const target = productionPackPath();
-        const tmp = `${target}.tmp-${process.pid}-${Date.now()}`;
-        await fsp.writeFile(tmp, JSON.stringify(decoded), 'utf8');
-        await fsp.rename(tmp, target);
-
-        state.version = String(manifest.version);
-        state.lastStatus = 'updated';
-        state.lastError = '';
-        state.lastSuccessUtc = new Date().toISOString();
-        state.lastUpdatedUtc = state.lastSuccessUtc;
-        state.generatedAtUtc = String(decoded.meta?.generatedAt || '');
-        await savePackState(state);
-
-        return { ok: true, skipped: false, status: 'updated', version: state.version, productionPack: true, dataPack:state };
-    } catch (error) {
-        appLog.record('dataset.refresh-failed',{stage:'pack-refresh',error});
-        state.lastStatus = 'unavailable';
-        state.lastError = String(error?.message || error);
-        await savePackState(state);
-        return {
-            ok: false,
-            skipped: false,
-            status: 'unavailable',
-            version: String(state.version || ''),
-            productionPack: fs.existsSync(productionPackPath()),
-            dataPack:state,
-            error: state.lastError
-        };
+    } catch(error) {
+        failure = error;
+        throw error;
+    } finally {
+        appLog.record('dataset.refresh-finished',{stage:'pack-refresh',status:outcome,durationMs:Math.max(0,Date.now()-started),error:failure});
     }
 }
 
@@ -1234,7 +1267,8 @@ async function bootstrap() {
 }
 
 const rendererLogEvents=new Set(['renderer.ready','renderer.error','renderer.rejection','log.info-failed','log.read-failed','log.line-too-long',
-    'log.choose-failed','dataset.refresh-failed','map.zone-load-start','map.zone-load-finished','map.viewer-failed']);
+    'log.choose-failed','dataset.refresh-failed','map.zone-load-start','map.zone-load-finished','map.viewer-failed',
+    'contribution.replay-start','contribution.replay-finished','contribution.replay-failed']);
 const trustedAppLogSender=event=>Boolean(windowRef&&!windowRef.isDestroyed()&&event.sender===windowRef.webContents&&event.senderFrame===windowRef.webContents.mainFrame&&event.senderFrame?.url===`http://${HOST}:${port}/`);
 ipcMain.handle('eye-of-zomm:viewer-process',(event,action)=>{
     if(!trustedAppLogSender(event))return false;
@@ -1248,7 +1282,8 @@ ipcMain.handle('eye-of-zomm:app-log:record',(event, name, details)=>{
         sessionNeedsReload=false;
         dismissWindowRecovery();
     }
-    const recorded=appLog.record(name,{stage:details.stage,error:details.error,source:rendererLogSource(details.source),line:details.line,column:details.column,durationMs:details.durationMs,
+    const recorded=appLog.record(name,{stage:details.stage,status:details.status,error:details.error,source:rendererLogSource(details.source),line:details.line,column:details.column,durationMs:details.durationMs,
+        records:details.records,pages:details.pages,
         reason:name==='map.viewer-failed'?'timed-out':undefined});
     if(name==='renderer.ready')recordRendererMemory(windowRef);
     if(name==='map.zone-load-start'||name==='map.zone-load-finished')recordRendererMemory(windowRef,'map-viewer');

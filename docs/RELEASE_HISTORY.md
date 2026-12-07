@@ -1,5 +1,23 @@
 # Browsable release history
 
+The 1.0.19 image shows the actual Settings → Help and support App logs section,
+filtered to its current/previous filenames, with the release version header,
+successful folder request and expanded manual recovery instructions. The
+production main/preload fixture uses disposable synthetic profiles and verifies
+replay totals, elapsed time and terminal status through the trusted preload,
+separate dataset milestones, missing-log startup and controlled native recovery.
+The capture illustrates collecting diagnostics; bounded backlog and restart
+behavior are exercised separately by the discovery workspace fixtures. No
+installed profile, player records, reporter logs, game pixels or public wiki
+requests are used. Reproduce with
+`node scripts/test-app-logging.mjs --screenshot <private-output.png>`.
+The visually reviewed version-owned PNG has SHA-256
+`108311cd06b480af899532eea6bdb8be46fb56df9f017fa8a00737e5c2ffc16e`.
+It contains only generic manual recovery paths, without host usernames or
+temporary paths. Earlier release entries and image bytes remain unchanged.
+This native fixture is separate from installed-profile reproduction and final
+platform/package/publication acceptance.
+
 The 1.0.18 image shows the production Overview after a saved Live Map session
 reopens without starting the embedded 3D viewer. The actual main/preload fixture
 uses disposable synthetic profiles, a tiny catalog and fresh synthetic zone and

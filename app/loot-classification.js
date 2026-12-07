@@ -41,7 +41,7 @@ export function classifyCachedLoot(pack,itemTitle,proposedNpcs=[],{resolver=crea
     return {schemaVersion:1,itemTitle:item.canonicalTitle||itemTitle,global:true,complete,count,recordedCount,kind,source:'cached-wiki-dataset',datasetVersion:String(pack?.meta?.version||''),generatedAt:String(pack?.meta?.generatedAt||''),npcs:[...npcs.values()].sort((a,b)=>a.localeCompare(b)),...(kind?{}:{reason:'The cached wiki source count cannot prove fewer than six monsters. Review the wiki source coverage or sync newer data before publishing new Unique loot.'})};
 }
 
-export function cachedLootKindLabel(pack,itemTitle,proposedNpcs=[]){
-    const proof=classifyCachedLoot(pack,itemTitle,proposedNpcs);
+export function cachedLootKindLabel(pack,itemTitle,proposedNpcs=[],options={}){
+    const proof=classifyCachedLoot(pack,itemTitle,proposedNpcs,options);
     return {proof,label:proof.kind?(proof.kind==='common'?'Common Loot':'Unique Loot')+' · '+(proof.complete?'':'at least ')+proof.count+' distinct monsters across the wiki':'Classification needs complete cached wiki data'};
 }

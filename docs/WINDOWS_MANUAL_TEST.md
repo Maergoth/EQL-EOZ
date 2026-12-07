@@ -1,8 +1,27 @@
 # Eye of Zomm Windows/game-client acceptance test
 
-Current `v1.0.18` candidate: start in Overview even after a previous Live Map session, keeping Settings and ordinary log activity available before 3D loading. Mount the embedded viewer only for the explicitly selected Live Map tab and release it when leaving, preserving pending destinations; build collision geometry only for a route. Stream generated model writes, transfer owned buffers, skip unused EQG prop/duplicate terrain exports, retire decoded scene-cache copies and release temporary texture data. Bound archive expansion and generated assets while preserving supported geometry and placements. See [the map developer contract](../DEVELOPMENT.md#maps-geometry-and-navigation). Synthetic loading/budget checks and separate local-zone memory observations do not replace final platform/package and publication receipts for the released commit.
+Current `v1.0.19` candidate: resume saved discovery replay from a separate persisted checkpoint, process bounded pages with cooperative yields, and keep one native contribution save in flight while staging the latest snapshot. Reuse cached wiki lookup indexes in contribution rendering. Record bounded private timings and outcomes for replay, application updates and dataset refresh phases, without game contents, URLs or private paths. See [the developer contract](../DEVELOPMENT.md) and [release-image provenance](RELEASE_HISTORY.md). Synthetic backlog/restart and logging checks are separate from installed-profile reproduction and final platform/package/publication receipts.
 
 The older implementation and acceptance notes below retain historical context. They do not identify outstanding work or replace current source inspection.
+
+## 1.0.19 startup replay and diagnostic acceptance
+
+Use a disposable profile with a synthetic saved-discovery backlog spanning more
+than one page, including records that produce no contribution draft. Verify the
+interface remains responsive during replay, progress resumes after restart and
+unchanged history does not start again from the beginning. Keep authored edits
+while new log events arrive. Hold one native draft save pending, then verify
+later changes coalesce to the latest snapshot and flush confirms that snapshot.
+Inject a failed write and confirm it remains visible and can be retried.
+
+Open Settings → Help and support → Open app logs. Check separate start, phase
+and terminal records for contribution replay, an app update check and a dataset
+refresh. Replay records contain aggregate counts and duration, including partial
+or deferred outcomes; update and refresh records distinguish network, validation
+and local processing. Test cancelled/timed-out update requests and a failed
+dataset checksum. Logs must omit raw messages, URLs, game contents and private
+paths. Native synthetic acceptance and the release screenshot do not establish
+that a reporter's installed profile has recovered; record that separately.
 
 ## 1.0.16 app logging and startup acceptance
 

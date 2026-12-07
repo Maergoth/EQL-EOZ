@@ -1,7 +1,7 @@
 {
   "name": "eqlwiki-eye-of-zomm",
   "productName": "EQLWiki - Eye of Zomm",
-  "version": "1.0.18",
+  "version": "1.0.19",
   "desktopName": "com.eqlwiki.eyeofzomm.desktop",
   "homepage": "https://github.com/Maergoth/EQL-EOZ",
   "description": "Local-first EQLWiki desktop app for EverQuest Legends logs, maps, NPCs, items, and wiki intelligence.",
@@ -10,6 +10,7 @@
   "main": "desktop/main.cjs",
   "type": "module",
   "scripts": {
+    "postinstall": "node scripts/patch-node-gyp-tar.mjs",
     "build:workers": "node scripts/prepare-ocr-assets.mjs && node scripts/build-appearance.mjs && node scripts/assemble-zone-viewer.mjs && node scripts/patch-viewer-terrain-indices.mjs && node scripts/patch-viewer-worker-memory.mjs && node scripts/patch-viewer-archive-budget.mjs && node scripts/build-navmesh-worker.mjs",
     "audit:deps": "node scripts/audit-deps.mjs",
     "prestart": "npm run build:workers",
@@ -86,6 +87,14 @@
     "recast-navigation": "0.43.1",
     "tesseract.js": "7.0.0",
     "tesseract.js-core": "7.0.0"
+  },
+  "overrides": {
+    "app-builder-lib@26.15.3": {
+      "tar": "8.1.5"
+    },
+    "node-gyp@12.4.0": {
+      "tar": "8.1.5"
+    }
   },
   "build": {
     "appId": "com.eqlwiki.eyeofzomm",

@@ -11,11 +11,11 @@ const KEY=CONTRIBUTION_QUEUE_KEY;
 const clean=(value,max=240)=>String(value??'').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,' ').trim().slice(0,max);
 const candidateKey=(kind,name,zone='')=>`${kind}|${contributionNameKey(kind==='item'?itemIdentity(name).name:name)}|${kind==='item'?'':contributionNameKey(zone)}`;
 export function createContributionQueue({storage=globalThis.localStorage,getPack=()=>({}),isIgnored=()=>false,isDraftInUse=()=>false,onWarning=()=>{},now=Date.now,autoReconcile=true}={}){
-    let candidates=[],archive=[],automaticSourceReceipts=[],automaticSourceDecisions=[],sequence=0,cursor=0,catalogCache=null,lastReconciled=null,lastLog=null,armed=null,readBlocked=false,migrated=false;const ignored=new Set(),seenLogIds=new Set(),registry=new Map();
+    let candidates=[],archive=[],automaticSourceReceipts=[],automaticSourceDecisions=[],sequence=0,cursor=0,replayCursor=0,catalogCache=null,lastReconciled=null,lastLog=null,armed=null,readBlocked=false,migrated=false;const ignored=new Set(),seenLogIds=new Set(),registry=new Map();
     let automaticPause=null,saveWarning='',unsavedChanges=false,manualCapacityWarning=false,workRevision=0,processedRevision=-1,processedCatalog=null;
     let evictedDiscoveries=0;
     const encode=value=>new TextEncoder().encode(value).length;
-    const serialized=(overrides={})=>JSON.stringify({schemaVersion:1,sequence,cursor,candidates,archive,automaticSourceReceipts,automaticSourceDecisions,registry:[...registry.values()].slice(-2000),ignored:[...ignored].slice(-2000),seenLogIds:[...seenLogIds].slice(-2000),...overrides});
+    const serialized=(overrides={})=>JSON.stringify({schemaVersion:1,sequence,cursor,replayCursor,candidates,archive,automaticSourceReceipts,automaticSourceDecisions,registry:[...registry.values()].slice(-2000),ignored:[...ignored].slice(-2000),seenLogIds:[...seenLogIds].slice(-2000),...overrides});
     function prepareSave(overrides){
         const text=serialized(overrides);
         return {text,bytes:encode(text)};
@@ -146,6 +146,7 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
             }
             return loaded;
         });sequence=Number(saved.sequence)||0;cursor=Number(saved.cursor)||0;
+        if(Number.isSafeInteger(saved.replayCursor)&&saved.replayCursor>=0)replayCursor=saved.replayCursor;
         if(saved.archive!==undefined&&(!Array.isArray(saved.archive)||saved.archive.length>CONTRIBUTION_ARCHIVE_DRAFTS))throw Error('Unsupported archive');
         if((saved.archive||[]).some(candidate=>!candidate||!['item','npc','zone'].includes(candidate.kind)||typeof candidate.id!=='string'||typeof candidate.name!=='string'))throw Error('Unsupported archived candidate');
         archive=saved.archive||[];
@@ -204,7 +205,7 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
         if(id&&!existing.evidenceIds.includes(id))existing.evidenceIds=[...existing.evidenceIds,id].slice(-8);
     }
     function add(input,force=false,allowProcessing=true){
-        let {kind,name,zone='',instance='unknown',fields={},evidence=null,relations=[]}=input;
+        let {kind,name,zone='',instance='unknown',fields={},evidence=null,relations=[],replaying=false}=input;
         const automatic=!force&&!['ocr','manual','screen-read'].includes(evidence?.kind)&&!relations.some(relation=>relation?.type==='spawn-location');
         name=clean(name);if(!['item','npc','zone'].includes(kind)||!name)return null;
         const observedName=name,identity=kind==='item'?itemIdentity(name):{name,tier:null};name=identity.name;
@@ -243,6 +244,7 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
         // A published or currently covered source is no longer review work.
         // Keep the durable receipt instead of recreating a hidden full draft.
         if(automatic&&!protectedDraft(candidate)&&automaticSourceDraftComplete(candidate,sourceDecisionKeys(),{resolver:resolver()}))return null;
+        if(replaying&&previous&&JSON.stringify(candidate)===JSON.stringify(previous))return null;
         const nextCandidates=previous?candidates.map(value=>value===previous?candidate:value):[...candidates,candidate];
         const nextRegistry=new Map(registry);rememberState(kind,candidate.name,candidate.status==='submitted'?'submitted':candidate.status==='partial'?'partial':'queued','missing-page','',nextRegistry);
         const proposal={candidates:nextCandidates,sequence:previous?sequence:sequence+1,registry:[...nextRegistry.values()]};
@@ -283,8 +285,10 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
         workRevision++;
         return structuredClone(candidate);
     }
-    function consume(observation){
-        const saveObservation=()=>save(observation?.kind==='game-log');
+    function consume(observation,{replaying=false}={}){
+        // Ordered replay saves its progress once per page, including pages
+        // whose observations produce no review work.
+        const saveObservation=()=>{if(!replaying)save(observation?.kind==='game-log');};
         cursor=Math.max(cursor,Number(observation?.sequence)||0);
         const kind=observation?.subject?.kind==='monster'?'npc':observation?.subject?.kind;
         if(observation?.owner==='character'||!['item','npc','zone'].includes(kind)){saveObservation();return null;}
@@ -311,17 +315,17 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
             if(kind==='npc'){for(const type of ['mob-zone','zone-population'])if(!relations.some(value=>value.type===type))relations.push({type,name:observation.subject.name,zone,evidence:observation.input?.event||'observed'});}
             if(kind==='item'&&!relations.some(value=>value.type==='zone-loot'))relations.push({type:'zone-loot',name:itemName,zone,evidence:'loot'});
         }
-        const result=add({kind,name:observation.subject.name,zone,instance,fields,evidence:observation,relations});
+        const result=add({kind,name:observation.subject.name,zone,instance,fields,evidence:observation,relations,replaying});
         let relatedCandidate=null;
         if(kind==='item')for(const relation of relations.filter(relation=>relation.type==='drop-source'&&relation.evidence==='explicit-corpse'&&relation.name&&relation.zone)){
             const npcRelations=[{type:'mob-zone',name:relation.name,zone:relation.zone,instance,evidence:'explicit-corpse'},{type:'zone-population',name:relation.name,zone:relation.zone,instance,evidence:'explicit-corpse'}];
-            const proposal=add({kind:'npc',name:relation.name,zone:relation.zone,instance,fields:{knownLoot:[itemName]},evidence:observation,relations:npcRelations});
+            const proposal=add({kind:'npc',name:relation.name,zone:relation.zone,instance,fields:{knownLoot:[itemName]},evidence:observation,relations:npcRelations,replaying});
             if(proposal)relatedCandidate=proposal;
         }
         if(zone){
             const population=relations.filter(value=>value.type==='zone-population').map(value=>value.name),loot=relations.filter(value=>value.type==='zone-loot').map(value=>value.name);
             const zoneFields={...(population.length?{knownNPCs:population}:{}),...(loot.length?{knownLoot:loot}:{})};
-            if(kind!=='zone'&&(population.length||loot.length)){const proposal=add({kind:'zone',name:zone,zone,instance,fields:zoneFields,evidence:observation,relations});if(proposal)relatedCandidate??=proposal;}
+            if(kind!=='zone'&&(population.length||loot.length)){const proposal=add({kind:'zone',name:zone,zone,instance,fields:zoneFields,evidence:observation,relations,replaying});if(proposal)relatedCandidate??=proposal;}
         }
         // An admitted draft save already includes the observation cursor and
         // replay IDs. Avoid sending the same queue to storage a second time.
@@ -442,6 +446,13 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
     ensureReconciled();
     return{
         snapshot:()=>{ensureReconciled();return structuredClone(candidates);},cursor:()=>cursor,archived:()=>structuredClone(archive),reconcile,suppression,refreshCatalog:ensureReconciled,storageStatus,
+        replayCursor:()=>replayCursor,
+        checkpointReplay(next){
+            if(!Number.isSafeInteger(next)||next<0||readBlocked||automaticPause||saveWarning.startsWith('automatic-'))return false;
+            if(next===replayCursor)return true;
+            if(!save(false,prepareSave({replayCursor:next})))return false;
+            replayCursor=next;return true;
+        },
         process:()=>reconcile({apply:true,includeCompleted:true,trimHistory:true,retireSources:true}),
         clearCompletedHistory(){
             if(readBlocked)return {persisted:false,removed:0};

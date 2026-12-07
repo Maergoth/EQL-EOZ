@@ -34,6 +34,11 @@ explicit browser-only operation. That fallback has finite model/roster/browser
 quota limits and cannot provide expandable inventory storage. A full inventory is
 not mirrored to localStorage after native migration.
 
+The contribution queue sends one snapshot to the native host at a time. Edits
+accepted while that save is pending are included in the next snapshot. Eye of
+Zomm waits for the latest accepted contribution snapshot when closing or
+reloading the main window.
+
 See [the architecture and acceptance contract](SCALABLE_INVENTORY_STORAGE.md) for
 worker/IPC, paging, migration, import atomicity and release-proof requirements.
 All databases, WAL files, backups and player exports remain private. Source
