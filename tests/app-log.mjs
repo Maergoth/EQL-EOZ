@@ -27,6 +27,16 @@ try{
     entry=(await lines(logger.filePath)).at(-1);
     assert.deepEqual(entry,{at:new Date(now).toISOString(),version:'1.0.15',event:'renderer.memory',stage:'renderer',workingSetKiB:393216,peakWorkingSetKiB:524288});
     assert.equal(logger.record('renderer.memory',{workingSetKiB:0,privateKiB:'SECRET'}),false,'Missing or invalid measurements do not enter the log');
+    assert(logger.record('contribution.replay-finished',{stage:'contribution-replay',status:'complete',records:1702,pages:4,durationMs:152.6,record:'SECRET',url:'https://private.invalid',message:'SECRET'}));
+    entry=(await lines(logger.filePath)).at(-1);
+    assert.deepEqual(entry,{at:new Date(now).toISOString(),version:'1.0.15',event:'contribution.replay-finished',stage:'contribution-replay',status:'complete',records:1702,pages:4,durationMs:153});
+    assert(logger.record('contribution.replay-failed',{stage:'contribution-replay',status:'SECRET',records:999,pages:3,error:{name:'TypeError',message:'SECRET'}}));
+    entry=(await lines(logger.filePath)).at(-1);assert(!('records'in entry)&&!('pages'in entry)&&!('status'in entry));
+    assert(logger.record('contribution.replay-finished',{records:-1,pages:10000001}));entry=(await lines(logger.filePath)).at(-1);assert(!('records'in entry)&&!('pages'in entry));
+    for(const status of ['deferred','partial']){
+        assert(logger.record('contribution.replay-finished',{stage:'contribution-replay',status,records:0,pages:0}));
+        assert.equal((await lines(logger.filePath)).at(-1).status,status,'Checkpoint and page-budget outcomes remain distinguishable');
+    }
     const throwing=new Proxy({}, {get(){throw Error('PRIVATE getter');}});assert.doesNotThrow(()=>logger.record('renderer.rejection',throwing));assert.doesNotThrow(()=>createAppLog(throwing).record('app.start'));
     assert.equal(process.listenerCount('uncaughtException'),listeners);assert.equal(console.error,originalConsole,'The logger never intercepts process or console globals');
     const burst=createAppLog({directory:join(temporary,'burst'),sourceRoot:root,version:'1.0.15',now:()=>now});let accepted=0;
@@ -34,7 +44,13 @@ try{
     assert.equal(accepted,24,'Varied noisy channels share one short burst budget');assert.equal((await lines(burst.filePath)).length,24);
     assert(burst.record('app.fatal',{stage:'main-process',error:{name:'RangeError'}}),'Fatal evidence bypasses a full noise budget');assert.equal((await lines(burst.filePath)).at(-1).suppressed,76);
     assert(burst.record('app.promise-rejection',{stage:'main-process',error:{name:'TypeError'}}),'A fatal native promise rejection also bypasses the noise budget');
-    assert(burst.record('log.choose',{reason:'selected'}),'Explicit picker actions bypass a full noise budget');now+=10001;assert(burst.record('renderer.error',{source:'app/app.js',line:999}),'The noise budget recovers after its bounded interval');
+    assert(burst.record('log.choose',{reason:'selected'}),'Explicit picker actions bypass a full noise budget');
+    for(const [event,stage] of [['app-update.stage','update-verify'],['dataset.refresh-stage','pack-parse'],['contribution.replay-finished','contribution-replay']]){
+        assert(burst.record(event,{stage,status:'complete',durationMs:41}),'Fixed diagnostic milestones survive an unrelated error burst');
+        const diagnostic=(await lines(burst.filePath)).at(-1);assert.equal(diagnostic.stage,stage);assert.equal(diagnostic.status,'complete');
+        assert.equal(burst.record(event,{stage,status:'complete',durationMs:42}),false,'Diagnostic milestones retain repeated-event throttling');
+    }
+    now+=10001;assert(burst.record('renderer.error',{source:'app/app.js',line:999}),'The noise budget recovers after its bounded interval');
     const rotated=createAppLog({directory:join(temporary,'rotation'),sourceRoot:root,version:'1.0.15',maxFileBytes:1024,now:()=>now+=10001});
     for(let index=0;index<100;index++)assert(rotated.record('renderer.error',{source:'app/app.js',line:index,error:{name:'TypeError'}}));
     const rotationFiles=await readdir(dirname(rotated.filePath));assert.deepEqual(rotationFiles.sort(),['eye-of-zomm.log','eye-of-zomm.previous.log']);

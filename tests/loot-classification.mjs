@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {classifyCachedLoot} from '../app/loot-classification.js';
+import {classifyCachedLoot,cachedLootKindLabel} from '../app/loot-classification.js';
+import {createWikiResolver} from '../app/wiki-identity.js';
 import {buildContributionDraft,extractContributionBlueprints,patchContributionPrimary,patchContributionRelationship,contributionZoneLootEntries} from '../app/contribution-model.js';
 import {contributionLootMarkup} from '../app/contribution-editor.js';
 import {assertGlobalLootCountContract} from '../scripts/global-loot-count-contract.mjs';
@@ -16,6 +17,8 @@ assert.deepEqual(contributionZoneLootEntries('<nowiki>{| class="zoneTopTable"\n!
 assert.equal(proof.kind,'unique');assert.equal(proof.count,5);assert.equal(proof.complete,true);
 proof=classifyCachedLoot(pack(5),'Powder Alias',['Synthetic Guardian 5']);
 assert.equal(proof.kind,'common');assert.equal(proof.count,6,'The new sixth source counts before choosing the destination section');
+const sharedPack=pack(5),sharedResolver=createWikiResolver(sharedPack),expectedLabel=cachedLootKindLabel(sharedPack,'Powder Alias',['Synthetic Guardian 5']);
+assert.deepEqual(cachedLootKindLabel(sharedPack,'Powder Alias',['Synthetic Guardian 5'],{resolver:sharedResolver}),expectedLabel,'Shared resolver classification preserves aliases and the proposed sixth source');
 proof=classifyCachedLoot(pack(5),'Synthetic Shared Powder',['Guardian Alias','Synthetic_Guardian_0']);
 assert.equal(proof.kind,'unique');assert.equal(proof.count,5,'Aliases, zones and normal/raid variants do not inflate distinct monster count');
 proof=classifyCachedLoot(pack(6),'Synthetic Shared Powder');assert.equal(proof.kind,'common');

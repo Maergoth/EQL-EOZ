@@ -454,6 +454,13 @@ historical 1,000-card or whole-roster limits as the native contract. See
 recognition. `app/screen-read-parser.js` produces typed proposals with confidence
 and provenance; `screen-read-journal.cjs` persists structured observations.
 
+Contribution recovery resumes from the last ordered journal page saved with
+its draft snapshot. Records that leave the queue unchanged cause no individual
+save, and the app yields between batches of work. The native storage adapter
+keeps one contribution save in flight and stages the latest pending snapshot.
+The app log records replay counts and durations alongside separate application
+update and wiki dataset stages. These records exclude observation content.
+
 Screen Reading permission is default-off and independent of an active session.
 One owner coordinates Character, Contribute and explicit capture requests. Keep
 source/session/generation, timestamp, parser version and requested purpose bound

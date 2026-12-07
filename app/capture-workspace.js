@@ -1,4 +1,5 @@
 import {normalizeFeatures,featureEnabled} from './feature-registry.js';
+import {CONTRIBUTION_QUEUE_KEY} from './contribution-evidence.js';
 import { mountContributionChoicePickers, readContributionChoicePicker } from './contribution-choice-picker.js';
 import { createContributionQueue } from './contribution-queue.js';
 import { createContributionIgnoreMatcher } from './contribution-ignore-identity.js';
@@ -94,7 +95,7 @@ export function parseEditedStats(text){
 export function mountCaptureWorkspace({document=globalThis.document,storage=globalThis.localStorage,characterStorage=storage,
     characterRepository=globalThis.eyeOfZommCharacterRepository,
     capture=globalThis.eyeOfZommCapture,wiki=globalThis.eyeOfZommWiki,share=globalThis.eyeOfZommShare,inventory=globalThis.eyeOfZommInventory,achievements=globalThis.eyeOfZommAchievements,navigate=()=>{},contributionStorage=storage,
-    features={},getPack=()=>({}),getProfile=()=>({}),getAppearance=()=>({}),notify=()=>{},onDiscoveryItem=()=>false,onDiscoveryLocation=()=>false,onDiscoveryCapture=()=>{}}={}){
+    features={},getPack=()=>({}),getProfile=()=>({}),getAppearance=()=>({}),notify=()=>{},onDiscoveryItem=()=>false,onDiscoveryLocation=()=>false,onDiscoveryCapture=()=>{},onReplay=()=>{}}={}){
     const root=document.getElementById('contribution-workspace'),characterRoot=document.getElementById('character-workspace'),settingsRoot=document.getElementById('capture-settings');
     if(!root||!characterRoot||!settingsRoot)return{consumeLog(){},refresh(){},dispose(){},beginDiscoveryContribution:async()=>({ok:false,error:'Contribute is unavailable.'}),cancelDiscoveryContribution:async()=>({ok:true})};
     root.dataset.featureUi='contributions';characterRoot.dataset.featureUi='character';settingsRoot.dataset.featureUi='screenReading';
@@ -412,15 +413,15 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         for(const key of keys)if(!fields[key])fields[key]={value:key==='effectName'?effect?.name||'':key==='effectType'?effect?.type||'':key==='effectCastTime'?effect?.castTime||'':key==='effectLevel'?effect?.level||'':['knownLoot','knownNPCs','classes','slots','races'].includes(key)?[]:'',confirmed:false};
         const displayCandidate={...candidate,fields},localMatches=matches?.candidateId===candidate.id?matches.matches:queue.matches(candidate);
         const fieldEntries=Object.entries(fields).filter(([key])=>candidate.kind!=='item'||key!=='iconId'),isUpdate=summary.updating,mainFields=isUpdate?fieldEntries.filter(([key])=>summary.fields.includes(key)):fieldEntries,extraFields=isUpdate?fieldEntries.filter(([key])=>!summary.fields.includes(key)):[];
-        const gapSummary=isUpdate?`<section class="contribution-change-summary"><h3>What will be added</h3>${summary.gaps.map(gap=>`<p><strong>${escape(gap.label)}</strong> · ${escape(gap.description)}</p>`).join('')}<div data-contribution-destination-host>${contributionDestinationHintsMarkup(candidate,{pack:getPack()})}</div><p class="settings-helper">Preview shows each page change. Existing content stays in place.</p></section>`:'';
+        const gapSummary=isUpdate?`<section class="contribution-change-summary"><h3>What will be added</h3>${summary.gaps.map(gap=>`<p><strong>${escape(gap.label)}</strong> · ${escape(gap.description)}</p>`).join('')}<div data-contribution-destination-host>${contributionDestinationHintsMarkup(candidate,{pack:getPack(),resolver:contributionResolver()})}</div><p class="settings-helper">Preview shows each page change. Existing content stays in place.</p></section>`:'';
         const fieldMarkup=entries=>entries.filter(([key])=>!isNewZone||!ZONE_CREATION_FIELD_KEYS.includes(key)).map(([key,field])=>contributionFieldMarkup(key,field,{kind:candidate.kind,requireLocation:!isUpdate})).join(''),mainFieldMarkup=fieldMarkup(mainFields);
         const optionalFields=isUpdate?`<details data-additional-contribution><summary>Other optional changes</summary><div class="contribution-fields">${fieldMarkup(extraFields)}</div><label>Description / notes<textarea name="playerText" rows="3" maxlength="12000" placeholder="ex. Summons nearby players.">${escape(candidate.playerText)}</textarea></label>${candidate.kind==='item'?'':contributionScreenshotMarkup(candidate)}</details>`:'';
         liveMatchesView?.dispose();liveMatchesView=null;
-        host.innerHTML=`<div class="capture-actions contribution-iterate"><button type="button" class="text-button" data-candidate-previous>← Previous</button><span data-queue-position></span><button type="button" class="text-button" data-candidate-next>Next →</button></div><form data-candidate-form ${isNewZone?'data-new-zone="true"':''}><h2>${escape(candidate.name)}</h2>${contributionItemEvidenceMarkup(candidate,fields)}${contributionMatchMarkup(candidate,localMatches)}<div class="capture-form-grid">${isUpdate?`<input type="hidden" name="name" value="${escape(candidate.name)}">`:`<label>${isNewZone?'Zone name':'Observed name'}<input name="name" value="${escape(candidate.name)}" maxlength="230" required placeholder="${isNewZone?'ex. Forgotten Vale':'ex. A loathing lich'}"></label>`}<label>Destination page<input name="title" value="${escape(candidate.title)}" maxlength="230" required placeholder="${isNewZone?'ex. Forgotten Vale':'ex. A loathing lich'}"></label>${isNewZone?`<input type="hidden" name="zone" value="${escape(candidate.zone)}"><input type="checkbox" name="raid" hidden>`:`<div class="contribution-zone-field" ${isUpdate&&!summary.fields.includes('zone')&&!summary.sections.sources&&!summary.sections.loot?'hidden':''}><label>Zone<input name="zone" value="${escape(candidate.zone)}" maxlength="230" placeholder="ex. Plane of Hate"></label><label class="check-control"><input type="checkbox" name="raid" ${candidate.instance==='raid'?'checked':''}> Raid Instance${candidate.instance==='unknown'?'<small data-instance-unknown>Instance unconfirmed</small>':''}</label></div>`}${isUpdate?`<input type="hidden" name="era" value="${escape(candidate.era||'Classic Era')}">`:`<label>Era<select name="era">${eras.map(value=>`<option ${((candidate.era||'Classic Era')===value)?'selected':''}>${escape(value)}</option>`).join('')}</select></label>`}</div>${gapSummary}${!isUpdate?`<div data-contribution-destination-host>${contributionDestinationHintsMarkup(candidate,{pack:getPack()})}</div>`:''}${contributionContextMarkup(candidate,{showSpawn:!isUpdate||summary.fields.includes('location')})}${isNewZone?zoneCreationMarkup(candidate,fields):''}${candidate.kind==='item'&&(!isUpdate||summary.sections.stats)?'<section data-item-base-review></section>':''}${mainFieldMarkup?`<section class="contribution-fields"><h3>${isUpdate?'Gap details':'Page details'}</h3>${mainFieldMarkup}</section>`:''}${['npc','zone'].includes(candidate.kind)&&(!isUpdate||summary.sections.loot)?contributionLootMarkup(displayCandidate,{pack:getPack()}):''}${candidate.kind==='item'&&(!isUpdate||summary.sections.sources)?`<section class="contribution-source-editor"><h3>Drop sources</h3>${candidate.sources.map((source,index)=>`<div class="contribution-source-row"><span>${escape(source.npc)} · ${escape(source.zone)} <small> · ${source.instance==='raid'?'Raid Zone':'Normal Zone'}</small></span><button type="button" class="secondary-button" data-source-toggle="${index}" aria-pressed="${contributionSourceIncluded(source)}">${contributionSourceIncluded(source)?'Included':'Include source'}</button></div>`).join('')}<div class="capture-form-grid"><label>Monster<input data-add-source-npc placeholder="ex. A loathing lich" maxlength="230"></label></div><button type="button" class="secondary-button" data-add-source>Add source</button></section>`:''}${isUpdate?optionalFields:isNewZone?contributionScreenshotMarkup(candidate):`<label>Description / notes<textarea name="playerText" rows="4" maxlength="12000" placeholder="ex. Summons nearby players.">${escape(candidate.playerText)}</textarea></label>${candidate.kind==='item'?'':contributionScreenshotMarkup(candidate)}`}${contributionEvidenceMarkup(candidate)}<div class="capture-actions"><button class="primary-button" type="submit" data-prepare-contribution>Preview wiki changes</button>${candidate.planId?'<button class="secondary-button" type="button" data-resume-plan>Resume saved review</button>':''}<button class="text-button" type="button" data-ignore-candidate>Ignore entry</button><a href="https://eqlwiki.com/API_Documentation" target="_blank" rel="noopener">API documentation</a></div></form>`;
+        host.innerHTML=`<div class="capture-actions contribution-iterate"><button type="button" class="text-button" data-candidate-previous>← Previous</button><span data-queue-position></span><button type="button" class="text-button" data-candidate-next>Next →</button></div><form data-candidate-form ${isNewZone?'data-new-zone="true"':''}><h2>${escape(candidate.name)}</h2>${contributionItemEvidenceMarkup(candidate,fields)}${contributionMatchMarkup(candidate,localMatches)}<div class="capture-form-grid">${isUpdate?`<input type="hidden" name="name" value="${escape(candidate.name)}">`:`<label>${isNewZone?'Zone name':'Observed name'}<input name="name" value="${escape(candidate.name)}" maxlength="230" required placeholder="${isNewZone?'ex. Forgotten Vale':'ex. A loathing lich'}"></label>`}<label>Destination page<input name="title" value="${escape(candidate.title)}" maxlength="230" required placeholder="${isNewZone?'ex. Forgotten Vale':'ex. A loathing lich'}"></label>${isNewZone?`<input type="hidden" name="zone" value="${escape(candidate.zone)}"><input type="checkbox" name="raid" hidden>`:`<div class="contribution-zone-field" ${isUpdate&&!summary.fields.includes('zone')&&!summary.sections.sources&&!summary.sections.loot?'hidden':''}><label>Zone<input name="zone" value="${escape(candidate.zone)}" maxlength="230" placeholder="ex. Plane of Hate"></label><label class="check-control"><input type="checkbox" name="raid" ${candidate.instance==='raid'?'checked':''}> Raid Instance${candidate.instance==='unknown'?'<small data-instance-unknown>Instance unconfirmed</small>':''}</label></div>`}${isUpdate?`<input type="hidden" name="era" value="${escape(candidate.era||'Classic Era')}">`:`<label>Era<select name="era">${eras.map(value=>`<option ${((candidate.era||'Classic Era')===value)?'selected':''}>${escape(value)}</option>`).join('')}</select></label>`}</div>${gapSummary}${!isUpdate?`<div data-contribution-destination-host>${contributionDestinationHintsMarkup(candidate,{pack:getPack(),resolver:contributionResolver()})}</div>`:''}${contributionContextMarkup(candidate,{showSpawn:!isUpdate||summary.fields.includes('location')})}${isNewZone?zoneCreationMarkup(candidate,fields):''}${candidate.kind==='item'&&(!isUpdate||summary.sections.stats)?'<section data-item-base-review></section>':''}${mainFieldMarkup?`<section class="contribution-fields"><h3>${isUpdate?'Gap details':'Page details'}</h3>${mainFieldMarkup}</section>`:''}${['npc','zone'].includes(candidate.kind)&&(!isUpdate||summary.sections.loot)?contributionLootMarkup(displayCandidate,{pack:getPack(),resolver:contributionResolver()}):''}${candidate.kind==='item'&&(!isUpdate||summary.sections.sources)?`<section class="contribution-source-editor"><h3>Drop sources</h3>${candidate.sources.map((source,index)=>`<div class="contribution-source-row"><span>${escape(source.npc)} · ${escape(source.zone)} <small> · ${source.instance==='raid'?'Raid Zone':'Normal Zone'}</small></span><button type="button" class="secondary-button" data-source-toggle="${index}" aria-pressed="${contributionSourceIncluded(source)}">${contributionSourceIncluded(source)?'Included':'Include source'}</button></div>`).join('')}<div class="capture-form-grid"><label>Monster<input data-add-source-npc placeholder="ex. A loathing lich" maxlength="230"></label></div><button type="button" class="secondary-button" data-add-source>Add source</button></section>`:''}${isUpdate?optionalFields:isNewZone?contributionScreenshotMarkup(candidate):`<label>Description / notes<textarea name="playerText" rows="4" maxlength="12000" placeholder="ex. Summons nearby players.">${escape(candidate.playerText)}</textarea></label>${candidate.kind==='item'?'':contributionScreenshotMarkup(candidate)}`}${contributionEvidenceMarkup(candidate)}<div class="capture-actions"><button class="primary-button" type="submit" data-prepare-contribution>Preview wiki changes</button>${candidate.planId?'<button class="secondary-button" type="button" data-resume-plan>Resume saved review</button>':''}<button class="text-button" type="button" data-ignore-candidate>Ignore entry</button><a href="https://eqlwiki.com/API_Documentation" target="_blank" rel="noopener">API documentation</a></div></form>`;
         const form=$('[data-candidate-form]');form.dataset.reviewCandidateId=candidate.id;form.elements.raid.indeterminate=candidate.instance==='unknown'&&!isNewZone;contributionChoices=mountContributionChoicePickers({root:form});form.dataset.originalCandidate=JSON.stringify(Object.fromEntries(['name','title','zone','era','playerText'].map(key=>[key,candidate[key]])));
         const availability=()=>{$('[data-prepare-contribution]').disabled=publishing||!selected();};
         const bindMatches=()=>form.querySelectorAll('[data-use-existing]').forEach(button=>button.onclick=()=>{const current=saveCandidate();matches=null;queue.update(current.id,{title:button.dataset.useExisting,intent:'update',matchesReviewed:false,planId:null});invalidatePlan();renderQueue();renderCandidate();});bindMatches();
-        form.oninput=event=>{if(event.target.name==='raid'){form.dataset.instanceEdited='true';form.elements.raid.indeterminate=false;form.querySelector('[data-instance-unknown]')?.remove();}markContributionEdited();if(['name','title'].includes(event.target.name))matches=null;const saved=saveCandidate();if(!saved){invalidatePlan();renderQueue();renderCandidate();return;}updateZoneCreationVisibility(form);invalidatePlan();availability();if(['name','title','zone','raid','intent'].includes(event.target.name)){form.querySelector('[data-contribution-destination-host]').innerHTML=contributionDestinationHintsMarkup(saved,{pack:getPack()});renderQueue();}if(['name','title'].includes(event.target.name)){$('[data-live-matches-status]').textContent='';$('[data-match-results]').innerHTML=contributionMatchesMarkup(saved,queue.matches(saved));bindMatches();}if(event.target.name==='intent'){matches=null;renderQueue();renderCandidate();}};
+        form.oninput=event=>{if(event.target.name==='raid'){form.dataset.instanceEdited='true';form.elements.raid.indeterminate=false;form.querySelector('[data-instance-unknown]')?.remove();}markContributionEdited();if(['name','title'].includes(event.target.name))matches=null;const saved=saveCandidate();if(!saved){invalidatePlan();renderQueue();renderCandidate();return;}updateZoneCreationVisibility(form);invalidatePlan();availability();if(['name','title','zone','raid','intent'].includes(event.target.name)){form.querySelector('[data-contribution-destination-host]').innerHTML=contributionDestinationHintsMarkup(saved,{pack:getPack(),resolver:contributionResolver()});renderQueue();}if(['name','title'].includes(event.target.name)){$('[data-live-matches-status]').textContent='';$('[data-match-results]').innerHTML=contributionMatchesMarkup(saved,queue.matches(saved));bindMatches();}if(event.target.name==='intent'){matches=null;renderQueue();renderCandidate();}};
         form.addEventListener('click',event=>{if(event.target.closest('[data-source-toggle],[data-add-source],[data-loot-kind],[data-add-loot],[data-remove-attachment],[data-contribution-file],[data-contribution-paste]'))markContributionEdited();},true);
         form.onsubmit=event=>{event.preventDefault();void act(preparePlan);};
         liveMatchesView=mountContributionLiveMatches({form,candidate,lookup:liveMatchesLookup,isActive:()=>!publishing&&contributionTab==='discoveries'&&Boolean(root.closest('.view.is-active')),onResult(result){
@@ -1028,10 +1029,16 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         if(!enabled(observation?.owner==='character'?'character':'contributions'))return;
         if(!replaying&&!optIn&&observation?.kind!=='game-log')return;
         if(disposed||!observation)return;cursor=Math.max(cursor,Number(observation.sequence)||0);
+        if(replaying){
+            if(observation.kind!=='game-log'||observation.owner==='character')return false;
+            const candidate=queue.consume(observation,{replaying:true});
+            if(candidate&&!selectedId)selectedId=candidate.id;
+            return Boolean(candidate);
+        }
         if(observation.owner==='character'&&observation.subject?.kind==='item')return;
         if(observation.owner==='character'&&observation.subject?.kind==='character'){
-            if(walkthrough.snapshot().active){const token=manualItemRead?.epoch===walkthroughEpoch&&manualItemRead.sessionId===observation.sessionId?manualItemRead:null;if(!replaying&&acceptsStatsRead(observation,token)){lastStats=observation;lastStatsManualRead=observation.kind==='manual'?token:null;renderWalkthrough();}}
-            else if(!replaying&&observation.kind==='manual'){
+            if(walkthrough.snapshot().active){const token=manualItemRead?.epoch===walkthroughEpoch&&manualItemRead.sessionId===observation.sessionId?manualItemRead:null;if(acceptsStatsRead(observation,token)){lastStats=observation;lastStatsManualRead=observation.kind==='manual'?token:null;renderWalkthrough();}}
+            else if(observation.kind==='manual'){
                 const token=manualItemRead,at=Date.parse(observation.capturedAt||''),generation=token?.captureGeneration;
                 if(token?.inactive&&!token.equipSlotId&&token.eligible&&token.epoch===walkthroughEpoch&&token.sessionId===observation.sessionId&&Number.isFinite(at)&&at>=token.at&&at<=Date.now()&&Number.isSafeInteger(generation)&&generation>=0&&observation.input?.captureGeneration===generation+1&&[generation,generation+1].includes(captureState.generation)&&token.captureSourceId===(captureState.source?.id||null)&&token.captureSessionId===(captureState.sessionId||'')){lastStats=observation;renderStatProposal();}
             }
@@ -1039,10 +1046,9 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
             // Screenshots enrich chat/log discoveries; they never discover a
             // new item or replay an old screenshot into a fresh queue entry.
             const imageItem=['ocr','manual','screen-read'].includes(observation.kind);
-            if(imageItem&&replaying)return;
             const resolver=contributionResolver(),target=imageItem?contributionReaderTarget(observation,queue.snapshot(),{linkedIds:itemDiscoveryRequests().map(request=>request.candidateId),resolveName:name=>resolver.resolve('item',name).canonicalTitle||name,isKnownName:name=>resolver.resolve('item',name).membership==='present'}):null;
             if(imageItem&&!target)return;
-            const liveItem=!replaying&&observation.owner==='contribution'&&observation.kind==='ocr'&&observation.subject?.kind==='item'&&observation.parser?.name==='item-examine';
+            const liveItem=observation.owner==='contribution'&&observation.kind==='ocr'&&observation.subject?.kind==='item'&&observation.parser?.name==='item-examine';
             if(liveItem&&(busy||publishing)){
                 // Preparing/publishing a review freezes its draft. Actual live
                 // evidence can still finish an explicit discovery notice.
@@ -1055,7 +1061,7 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
             const current=matching?saveCandidate():target;
             if(imageItem&&!current)return;
             const candidate=queue.consume(current?{...observation,subject:{...observation.subject,name:current.name},relations:[],input:{...observation.input,zone:''}}:observation);
-            if(candidate){if(!replaying)void discoveryGate.check(candidate);if(!selectedId)selectedId=candidate.id;renderQueue();if(matching){
+            if(candidate){void discoveryGate.check(candidate);if(!selectedId)selectedId=candidate.id;renderQueue();if(matching){
                 const known=getPack().items?.find(item=>normalizeWikiIdentity(itemExaltationBaseIdentity(item.wikiTitle||item.name))===normalizeWikiIdentity(itemExaltationBaseIdentity(current.name)));
                 if(/^\d{1,7}$/.test(String(known?.iconId))&&!candidate.fields.iconId?.edited&&!candidate.fields.iconId?.confirmed&&!candidate.fields.iconId?.value)queue.update(candidate.id,{fields:{...candidate.fields,iconId:{value:Number(known.iconId),confirmed:false}}});
                 invalidatePlan();renderReaderCandidate();
@@ -1065,7 +1071,68 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
             if(matching&&candidate)void stageReaderEvidence(observation,candidate).then(()=>publishFreshItem(observation)).finally(completed);else completed();
         }
     }
-    async function replay(){if(!capture)return;const epoch=walkthroughEpoch;let after=0;for(let page=0;page<30&&!disposed;page++){const result=await capture.read({afterSequence:after,limit:200});if(disposed||epoch!==walkthroughEpoch)return;for(const record of result.records||[])intake(record,{replaying:true});const last=result.records?.at(-1)?.sequence;if(!last||last<=after||last>=result.lastSequence)break;after=last;}}
+    let replayRunning=false,replaySuspended=false;
+    async function replay(){
+        const current=()=>!disposed&&!replaySuspended&&enabled('contributions');
+        if(typeof capture?.read!=='function'||replayRunning||!current())return;
+        replayRunning=true;
+        const started=performance.now();
+        let after=queue.replayCursor(),pages=0,records=0,changed=false,outcome='complete',error;
+        try{
+            onReplay('start',{status:'started'});
+            for(let page=0;page<30;page++){
+                const result=await capture.read({afterSequence:after,limit:200});
+                if(!current()){outcome='cancelled';break;}
+                if(Number.isSafeInteger(result.lastSequence)&&result.lastSequence<after){
+                    // A restored profile can reference an older journal.
+                    if(!queue.checkpointReplay(0)){outcome='deferred';break;}
+                    after=0;
+                    continue;
+                }
+                cursor=Math.max(cursor,after);
+                pages++;
+                let last=after,sliceStarted=performance.now();
+                for(const record of result.records||[]){
+                    if(!Number.isSafeInteger(record.sequence)||record.sequence<=last)continue;
+                    changed=intake(record,{replaying:true})||changed;
+                    records++;last=record.sequence;
+                    if(performance.now()-sliceStarted>=16){
+                        await new Promise(resolve=>setTimeout(resolve,0));
+                        if(!current()){outcome='cancelled';break;}
+                        sliceStarted=performance.now();
+                    }
+                }
+                if(outcome==='cancelled')break;
+                if(last===after)break;
+                if(!queue.checkpointReplay(last)){outcome='deferred';break;}
+                after=last;
+                if(after>=result.lastSequence)break;
+                if(page===29)outcome='partial';
+            }
+        }catch(caught){error=caught;if(current())warning('Saved discoveries could not finish loading. Reopen Eye of Zomm to try again.');}
+        finally{
+            replayRunning=false;
+            onReplay(error?'failed':'finished',{durationMs:performance.now()-started,records,pages,status:error?'failed':outcome},error);
+            if(current()&&changed&&discoveryListActive()){
+                renderQueue();
+                if(!root.contains(document.activeElement))renderCandidate({onlyChanged:true});
+            }
+        }
+    }
+    async function drainForClose(){
+        replaySuspended=true;
+        await repositoryClient?.drainForClose();
+        const state=contributionStorage?.status?.(CONTRIBUTION_QUEUE_KEY);
+        if(state?.pending||state?.failed){
+            const saved=await contributionStorage.flush();
+            if(saved?.ok!==true)throw Error('Contribution drafts are still waiting to save.');
+        }
+    }
+    function resumeAfterCloseDrain(){
+        replaySuspended=false;
+        repositoryClient?.resumeAfterCloseDrain();
+        void replay();
+    }
     async function preview(){
         await repositoryClient?.flush();
         const snapshot=character.snapshot(),sheet=buildCharacterWikiSheet(snapshot);
@@ -1105,6 +1172,7 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
             host.hidden=false;host.textContent=result.persisted===false?'The queue could not be saved. Keep Eye of Zomm open and try again.':result.changed?'Queue processed. Unfinished drafts and saved submissions were kept. No wiki edits were published.':'Queue checked. Unfinished drafts are kept for review. No wiki edits were published.';
             renderQueue();
             if(previous!==selectedId){invalidatePlan();renderCandidate();}else renderReviewState();
+            if(result.persisted)void replay();
         }).finally(()=>{if(!disposed)renderContributionStorage();});
     });
     listen($('[data-clear-completed-contributions]'),'click',()=>{
@@ -1273,7 +1341,7 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         if(!enabled('screenReading')){walkthroughEpoch++;sourceListEpoch++;contributionReaderEpoch++;contributionReaderSuppressed=true;manualItemRead=null;closeArea();}
         if(!enabled('character')){walkthroughEpoch++;sourceListEpoch++;stopInventoryWatch();if(dialog.open)dialog.close();if(augmentDialog.open)augmentDialog.close();hideItemTooltip();}
         else if(!previous.character&&repositoryClient){void (repositoryClient.ready?Promise.resolve():repositoryClient.start()).then(()=>{if(epoch!==featureEpoch||!enabled('character'))return;renderCharacter();void inventoryPager?.refresh({reset:true});}).catch(()=>{});}
-        if(!previous.contributions&&enabled('contributions')){gapCacheKey='';loadContributionIgnores();if(wikiLoaded)loadBlueprints();}
+        if(!previous.contributions&&enabled('contributions')){gapCacheKey='';loadContributionIgnores();if(wikiLoaded)loadBlueprints();void replay();}
         renderCapture();
     }
     function loadBlueprints(){if(blueprintsLoaded||!enabled('contributions')||!wiki?.blueprints)return;blueprintsLoaded=true;const epoch=ignoreLoadEpoch;void wiki.blueprints().then(blueprints=>{if(disposed||!enabled('contributions')||epoch!==ignoreLoadEpoch){blueprintsLoaded=false;return;}if(Array.isArray(blueprints.eras)&&blueprints.eras.length){eras=blueprints.eras;const select=$('[name=era]');if(select){const value=select.value;select.innerHTML='<option value="">Confirm era</option>'+eras.map(era=>`<option>${escape(era)}</option>`).join('');select.value=value;}}}).catch(()=>{blueprintsLoaded=false;});}
@@ -1324,7 +1392,7 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         listen(document.defaultView,'beforeunload',event=>{if(closing||!repositoryClient.status.pending)return;event.preventDefault();event.returnValue=false;void repositoryClient.flush().then(()=>{closing=true;document.defaultView.close();}).catch(error=>warning(error.message));});
         if(enabled('character'))void repositoryClient.start().catch(()=>{});
     }
-    return{dropObservationIdentity:()=>{const selected=profiles.list().find(profile=>profile.id===profiles.activeId());return selected?{name:selected.name,server:selected.server}:null;},setFeatures,prepareFeatureChange:async patch=>{if(patch.character===false)await repositoryClient?.flush();},beginDiscoveryContribution,cancelDiscoveryContribution,setDiscoveryNotable,flushCharacter:()=>repositoryClient?.flush()||Promise.resolve(),drainCharacterForClose:()=>repositoryClient?.drainForClose()||Promise.resolve(),resumeCharacterAfterCloseDrain:()=>repositoryClient?.resumeAfterCloseDrain(),consumeLog(event,context){
+    return{dropObservationIdentity:()=>{const selected=profiles.list().find(profile=>profile.id===profiles.activeId());return selected?{name:selected.name,server:selected.server}:null;},setFeatures,prepareFeatureChange:async patch=>{if(patch.character===false)await repositoryClient?.flush();},beginDiscoveryContribution,cancelDiscoveryContribution,setDiscoveryNotable,flushCharacter:()=>repositoryClient?.flush()||Promise.resolve(),drainForClose,resumeAfterCloseDrain,consumeLog(event,context){
         if(!enabled('contributions'))return null;
         if(disposed||!event||context?.live!==true)return;
         const source=String(context.logId||'current');

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {buildContributionDraft,extractContributionBlueprints,patchContributionPrimary,patchContributionRelationship,contributionItemEffects} from '../app/contribution-model.js';
-import {contributionFieldMarkup,contributionLootMarkup,contributionMatchMarkup,contributionScreenshotMarkup,contributionPublishReceiptMarkup,contributionPublishedPagesMarkup} from '../app/contribution-editor.js';
+import {contributionFieldMarkup,contributionLootMarkup,contributionDestinationHintsMarkup,contributionMatchMarkup,contributionScreenshotMarkup,contributionPublishReceiptMarkup,contributionPublishedPagesMarkup} from '../app/contribution-editor.js';
+import {createWikiResolver} from '../app/wiki-identity.js';
 const wrap=value=>({value,confirmed:true}),blueprints=extractContributionBlueprints('=== Item Page Blueprint ===\n<pre>{{Itempage|itemname=?|statsblock=?}}</pre>\n=== NPC Page Blueprint ===\n<pre>{{Namedmobpage|name=?}}</pre>\n=== Raid Encounter Blueprint ===\n<pre>{{Namedmobpage|name=?}}</pre>\n=== Zone Page Blueprint ===\n<pre>{| class="zoneTopTable"\n|}</pre>\n=== Spell Page Blueprint ===\n<pre>{{Spellpage\n|spellname=Spell\n|description=Description\n|classes=Classes\n|items_with_effect=Items\n|casting_time=Time\n|mana=Mana\n|slots=Effects\n}}</pre>',123);
 for(const [value,selected]of [['',''],[true,'true'],[false,'false']]){
     const field=contributionFieldMarkup('notable',{value,confirmed:typeof value==='boolean'},{kind:'npc'});assert.match(field,/Is this monster notable\?/);assert.match(field,new RegExp(`<option value="${selected}" selected>`));assert.doesNotMatch(field,/named\?/i,'Notable does not imply named');
@@ -23,6 +24,20 @@ for(const title of ['<script>alert(1)</script>','x" onmouseover="oops'])assert.d
 console.log('Contribution editor: optional fields, location gate, complete effect links, real spell blueprint, scoped existing-page patches, Common/Unique loot, matching-first and screenshot controls passed.');
 
 assert.match(contributionMatchMarkup({fields:{},membership:'present',intent:'create'}),/value="create" selected/,'An explicit create choice survives a stale cached membership; live plan still checks actual page existence');
+
+const editorPack={meta:{wikiEntitiesComplete:true},wikiEntities:{items:npc.fields.knownLoot.value,npcs:[npc.name],titles:[npc.name,npc.zone,...npc.fields.knownLoot.value]},items:npc.fields.knownLoot.value.map(name=>({name,dropSources:[]})),npcs:[{name:npc.name}],zones:[{name:npc.zone}]};
+let resolverBuilds=0;
+const measuredPack={...editorPack,get wikiEntities(){resolverBuilds++;return editorPack.wikiEntities;}};
+for(const render of [contributionLootMarkup,contributionDestinationHintsMarkup]){
+    const expected=render(npc,{pack:editorPack});resolverBuilds=0;
+    assert.equal(render(npc,{pack:measuredPack}),expected);
+    assert.equal(resolverBuilds,1,'Each editor section constructs at most one resolver for all loot rows');
+}
+const sharedResolver=createWikiResolver(measuredPack);resolverBuilds=0;
+for(const render of [contributionLootMarkup,contributionDestinationHintsMarkup])assert.equal(render(npc,{pack:measuredPack,resolver:sharedResolver}),render(npc,{pack:editorPack}));
+assert.equal(resolverBuilds,0,'A complete editor can reuse the workspace resolver across its sections');
+contributionDestinationHintsMarkup(npc,{pack:measuredPack,compact:true});
+assert.equal(resolverBuilds,0,'Compact destination links do not construct an unused resolver');
 
 const identityCards=contributionMatchMarkup({kind:'npc',fields:{},intent:'update'},[{title:'A Loathing Lich'},{title:'A_Loathing_Lich'},{title:'A loathing lich'}]);
 assert.equal((identityCards.match(/data-use-existing=/g)||[]).length,1,'Case and underscore variants do not show duplicate cards');

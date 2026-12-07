@@ -18,18 +18,17 @@ export function contributionFieldMarkup(key,field,{kind,requireLocation=true}={}
     if(kind==='item'&&key==='iconId')return `<div class="contribution-field contribution-icon-field" data-field-key="iconId" data-original-field="${original}"><label>Icon ID<input data-field-value data-type="${typeof field.value}" type="number" min="0" max="9999999" step="1" value="${e(text)}" placeholder="ex. 5667"></label><div data-contribution-icons></div></div>`;
     return `<label class="contribution-field" data-field-key="${e(key)}" data-original-field="${original}"><span>${e(labels[key]||key.replace(/([a-z])([A-Z])/g,'$1 $2'))}</span>${multiline?`<textarea data-field-value data-array="${array}" rows="${key==='statLines'?7:3}" placeholder="${e('ex. '+(examples[key]||'?'))}">${e(text)}</textarea>`:`<input data-field-value data-type="${typeof field.value}" ${array?'data-array="true"':''} value="${e(text)}" placeholder="${e('ex. '+(examples[key]||'?'))}" ${kind==='npc'&&key==='location'&&requireLocation?'required':''}>`}</label>`;
 }
-export function contributionLootMarkup(candidate,{pack}={}){
+export function contributionLootMarkup(candidate,{pack,resolver=pack?createWikiResolver(pack):null}={}){
     const field=candidate.fields.knownLoot||{value:[],confirmed:false},titles=Array.isArray(field.value)?field.value:[];
-    const resolver=pack?createWikiResolver(pack):null;
     return `<section class="contribution-loot"><h3>Observed loot</h3><p class="settings-helper">The cached wiki dataset counts distinct monsters across all zones: Common Loot at six or more, Unique Loot below six. Existing authored classifications are preserved.</p><label hidden data-field-key="knownLoot" data-original-field="${e(JSON.stringify({value:titles,confirmed:field.confirmed===true}))}"><textarea data-field-value data-array="true">${e(titles.join('\n'))}</textarea></label>${titles.map(title=>{const info=contributionLootEntryInfo(candidate,title,{pack,resolver});return `<div class="contribution-loot-row" data-loot-status="${info.status}"><a href="https://eqlwiki.com/${encodeURIComponent(title)}" target="_blank" rel="noopener">${e(title)}</a>${contributionDestinationLinkMarkup(candidate.title||candidate.name,{description:info.description})}<span class="contribution-loot-choice">${e(info.classificationLabel||'Classification needs complete cached wiki data')}</span></div>`;}).join('')||'<p class="settings-helper">Loot from this monster will appear here as it is logged.</p>'}<div class="capture-actions"><input data-add-loot-name aria-label="Add observed loot" placeholder="ex. Thornstinger"><button type="button" class="secondary-button" data-add-loot>Add loot</button></div></section>`;
 }
 export function contributionDestinationLinkMarkup(title,{description='',operation=''}={}){
     if(!String(title||'').trim())return '';
     return `<small class="contribution-destination-hint">${description?`<span>${e(description)}</span> `:''}<span aria-hidden="true">›</span> To <a href="https://eqlwiki.com/${encodeURIComponent(title)}" target="_blank" rel="noopener">${e(title)}</a>${operation?` <span>· ${e(operation)}</span>`:''}</small>`;
 }
-export function contributionDestinationHintsMarkup(candidate,{compact=false,pack}={}){
+export function contributionDestinationHintsMarkup(candidate,{compact=false,pack,resolver}={}){
     if(compact)return contributionDestinationLinkMarkup(candidate.title||candidate.name,{operation:contributionQueueInfo(candidate).pageType});
-    const shown=contributionDestinations(candidate,{pack});
+    const shown=contributionDestinations(candidate,{pack,resolver});
     return `<section class="contribution-destinations"><h3>Proposed additions by page</h3>${shown.map(destination=>`<div class="contribution-destination-page">${destination.changes.map(change=>contributionDestinationLinkMarkup(destination.title,{description:change.description,operation:destination.operation})).join('')}</div>`).join('')}<p class="settings-helper">The preview checks the live pages and shows the exact changes before publication. Related pages are updated only when they exist.</p></section>`;
 }
 function uniqueMatches(matches=[]){

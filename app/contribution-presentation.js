@@ -66,12 +66,11 @@ export function contributionLootEntryInfo(candidate={},item,{pack,resolver=pack?
     if(status==='recorded')return {status,description:'Already recorded in cached wiki',classificationLabel:'Existing classification preserved'};
     if(candidate.kind==='zone'&&!relation&&candidate.fields?.knownLoot?.edited!==true)return {status:'needs-source',description:'Captured loot · monster source not recorded'};
     const proposed=candidate.kind==='npc'?[candidate.title||candidate.name]:(candidate.relations||[]).filter(row=>row.type==='drop-source'&&normalizeWikiIdentity(row.item)===normalizeWikiIdentity(item)).map(row=>row.name);
-    const classification=pack?cachedLootKindLabel(pack,item,proposed):{label:'Classification needs complete cached wiki data'};
+    const classification=pack?cachedLootKindLabel(pack,item,proposed,{resolver}):{label:'Classification needs complete cached wiki data'};
     return {status,description:classification.label,classificationLabel:classification.label};
 }
-export function contributionDestinations(candidate={}, {pack}={}){
+export function contributionDestinations(candidate={}, {pack,resolver=pack?createWikiResolver(pack):null}={}){
     const destinations=new Map(),title=candidate.title||candidate.name;
-    const resolver=pack?createWikiResolver(pack):null;
     const updating=candidate.intent==='update'||candidate.intent!=='create'&&candidate.membership==='present';
     const reasons=candidate.reasons||[],targeted=updating&&reasons.some(reason=>['missing-source','missing-population','tier0-verification'].includes(reason));
     const section=key=>!targeted||reasons.includes(key),field=key=>candidate.fields?.[key],titles=key=>Array.isArray(field(key)?.value)?field(key).value:[];
@@ -93,7 +92,11 @@ export function contributionDestinations(candidate={}, {pack}={}){
         if(candidate.kind==='npc'&&field('notable')?.confirmed===true&&field('notable').value===true)add(zone,'zone-population',npc,'Add Notable NPC: '+npc+' · '+zoneName(instance),{instance,npc,zone,notable:true});
         else if(instance==='normal')add(npc,'mob-zone',zone,'Check dynamic zone-list category: '+zone,{primary:candidate.kind==='npc',instance,npc,zone});
     };
-    const lootKind=item=>pack?cachedLootKindLabel(pack,item,candidate.kind==='npc'?[title]:[]).label:'classification checked from cached wiki data at preview';
+    const lootLabels=new Map();
+    const lootKind=item=>{
+        if(!lootLabels.has(item))lootLabels.set(item,pack?cachedLootKindLabel(pack,item,candidate.kind==='npc'?[title]:[],{resolver}).label:'classification checked from cached wiki data at preview');
+        return lootLabels.get(item);
+    };
     const lootAllowed=section('missing-source')||field('knownLoot')?.edited===true;
     if(candidate.kind==='item'){
         for(const source of (candidate.sources||[]).filter(source=>source.npc&&source.zone&&contributionSourceIncluded(source)&&(section('missing-source')||source.edited===true))){

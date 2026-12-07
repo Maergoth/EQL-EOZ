@@ -345,6 +345,11 @@ An **application update** changes installed code and interface. A newly
 verified Windows update offers a five-second restart countdown that you can
 cancel. Linux reveals the verified AppImage/deb for manual installation.
 
+If the Windows app freezes before you can use Settings, quit it from the tray
+and run the [latest Windows installer](https://github.com/Maergoth/EQL-EOZ/releases/latest)
+over the existing installation. The upgrade refreshes the cached interface
+and keeps your settings and saved drafts.
+
 **Sync with Wiki** updates cached items, NPCs, icons and source records.
 Official packages include a production snapshot. Startup/hourly checks while
 EoZ is open use a small manifest and download changed data; failed checks keep
@@ -405,6 +410,10 @@ In **1.0.17** and later, the log also records how much memory the app window
 uses. If the window crashes or takes too long to start, the recovery prompt
 offers **Reload window** and **Open app logs**. If the problem returns, share
 the app log and the approximate time of the freeze with support.
+
+Starting in **1.0.19**, the logs also record the stage and duration of saved
+discovery recovery, app update checks, and wiki data refreshes. If the log has
+rotated, share `eye-of-zomm.previous.log` along with the current file.
 
 Use [DEVELOPMENT.md](DEVELOPMENT.md) for setup, architecture, component/style
 contracts and validation; [CONTRIBUTING.md](CONTRIBUTING.md) describes contribution

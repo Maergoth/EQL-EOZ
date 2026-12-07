@@ -79,11 +79,13 @@ class ScreenReadJournal {
     }
     async _prune() {
         const files = await this._files(); let total = files.reduce((sum, file) => sum + file.size, 0);
+        const retained=[];
         for (const file of files) {
-            if (this.now() - file.mtime <= this.retentionMs && total <= this.maxBytes) continue;
+            if (this.now() - file.mtime <= this.retentionMs && total <= this.maxBytes) {retained.push(file);continue;}
             await fs.unlink(path.join(this.root, file.name)); total -= file.size; this.historyGap = true;
             if(file.name===this.segment){this.segment=null;this.segmentSize=0;this.day='';}
         }
+        return retained;
     }
     maintain() {
         if(this.closed)return Promise.resolve();
@@ -133,15 +135,20 @@ class ScreenReadJournal {
         if (!Number.isSafeInteger(afterSequence) || afterSequence < 0) throw new Error('Invalid capture history cursor.');
         limit = Math.max(1, Math.min(500, Number(limit) || 100));
         const operation=this.queue.then(async()=>{
-            await this.initialize();await this._prune();
+            await this.initialize();const files=await this._prune();
+            const result=(records,cursorGap)=>({records,lastSequence:this.sequence,historyGap:this.historyGap||cursorGap,
+                warnings:[...(this.warnings.length?['Some capture history was corrupt and could not be read.']:[]),...(this.maintenanceWarning?['Capture history cleanup could not complete. It will be retried.']:[])]});
+            if(afterSequence>0&&afterSequence>=this.sequence){
+                if(files.some(file=>file.size>this.segmentBytes+MAX_RECORD))throw Error('Invalid journal segment size or type.');
+                return result([],afterSequence>this.sequence);
+            }
             const records = [];
-            for (const entry of await this._files()) {
+            for (const entry of files) {
                 for (const record of (await this._readFile(entry.name)).records) if (record.sequence > afterSequence) records.push(record);
             }
             records.sort((a,b) => a.sequence - b.sequence);
             const cursorGap=afterSequence>this.sequence||afterSequence<this.sequence&&(!records.length||records[0].sequence!==afterSequence+1||records.at(-1).sequence!==this.sequence||records.some((record,index)=>index&&record.sequence!==records[index-1].sequence+1));
-            return {records:records.slice(0,limit),lastSequence:this.sequence,historyGap:this.historyGap||cursorGap,
-                warnings:[...(this.warnings.length?['Some capture history was corrupt and could not be read.']:[]),...(this.maintenanceWarning?['Capture history cleanup could not complete. It will be retried.']:[])]};
+            return result(records.slice(0,limit),cursorGap);
         });
         this.queue=operation.catch(()=>{});return operation;
     }

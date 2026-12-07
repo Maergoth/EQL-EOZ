@@ -14,6 +14,72 @@ const CONTRIBUTIONS='eql-eye-of-zomm-contributions-v1';
 }
 const memory=()=>{const values=new Map();return{getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};};
 const draft=label=>JSON.stringify({schemaVersion:1,label});
+const turn=()=>new Promise(resolve=>setTimeout(resolve,0));
+function controlled(){
+    const requests=[],flushes=[],disk=new Map();let active=0,maximum=0;
+    return {requests,flushes,disk,get maximum(){return maximum;},api:{
+        read:async()=>({values:{}}),
+        write:payload=>{active++;maximum=Math.max(maximum,active);return new Promise((resolve,reject)=>requests.push({payload,resolve(result={ok:true}){active--;if(result.ok)disk.set(payload.key,payload.value);resolve(result);},reject(error=Error('Synthetic disk failure')){active--;reject(error);}}));},
+        flush:()=>new Promise(resolve=>flushes.push(resolve))
+    }};
+}
+{
+    const host=controlled(),local=memory(),states=[];
+    const bridge=await createCharacterStorage({repositoryMode:true,api:host.api,legacyStorage:local});
+    bridge.subscribe(()=>states.push(bridge.status(CONTRIBUTIONS)));
+    for(let index=1;index<=100;index++)bridge.setItem(CONTRIBUTIONS,draft(`snapshot${index}`));
+    assert.equal(host.requests.length,1,'A100-snapshot burst sends only one native payload before its acknowledgment');
+    assert.equal(host.requests[0].payload.value,draft('snapshot1'));
+    assert.equal(bridge.getItem(CONTRIBUTIONS),draft('snapshot100'));assert.equal(local.getItem(CONTRIBUTIONS),draft('snapshot100'),'The browser mirror immediately holds the newest accepted state');
+    let settled=false;const flushing=bridge.flush().then(result=>{settled=true;return result;});
+    host.requests[0].resolve();await turn();
+    assert.equal(host.requests.length,2);assert.equal(host.requests[1].payload.value,draft('snapshot100'),'Intermediate snapshots are replaced by the newest value');
+    assert.equal(host.maximum,1);assert.equal(settled,false);assert.equal(host.flushes.length,0);assert.equal(bridge.status(CONTRIBUTIONS).pending,true);
+    assert(states.every(state=>state.pending),'An older acknowledgment cannot briefly claim that the latest snapshot is saved');
+    host.requests[1].resolve();await turn();assert.equal(host.flushes.length,1);assert.equal(settled,false);
+    bridge.removeItem(CONTRIBUTIONS);
+    assert.equal(bridge.getItem(CONTRIBUTIONS),null);assert.equal(local.getItem(CONTRIBUTIONS),null);assert.equal(host.requests[2].payload.value,null,'Removal participates in the same latest-value ordering');
+    host.flushes[0]({ok:true});await turn();assert.equal(settled,false,'An edit during native flush still needs its own durable acknowledgment');
+    host.requests[2].resolve();await turn();assert.equal(host.flushes.length,2);assert.equal(settled,false);
+    host.flushes[1]({ok:true});assert.equal((await flushing).ok,true);assert.equal(host.disk.get(CONTRIBUTIONS),null);
+    assert.deepEqual(bridge.status(CONTRIBUTIONS),{pending:false,failed:false,blocked:false});assert.equal(host.maximum,1);
+}
+{
+    const host=controlled(),local=memory(),warnings=[];
+    const bridge=await createCharacterStorage({repositoryMode:true,api:host.api,legacyStorage:local,onWarning:message=>warnings.push(message)});
+    bridge.setItem(CONTRIBUTIONS,draft('older'));bridge.setItem(CONTRIBUTIONS,draft('newer'));
+    const flushing=bridge.flush();host.requests[0].reject();await turn();
+    assert.equal(host.requests.length,2);assert.equal(host.requests[1].payload.value,draft('newer'),'A failed obsolete payload cannot discard the newer staged snapshot');
+    assert.deepEqual(bridge.status(CONTRIBUTIONS),{pending:true,failed:true,blocked:false});
+    host.requests[1].resolve();await turn();host.flushes[0]({ok:true});assert.equal((await flushing).ok,true,'A successful latest acknowledgment supersedes the earlier failure');
+    assert.equal(host.disk.get(CONTRIBUTIONS),draft('newer'));assert.equal(warnings.length,1);
+    bridge.setItem(CONTRIBUTIONS,draft('retry oldest'));bridge.setItem(CONTRIBUTIONS,draft('retry latest'));
+    const failedFlush=bridge.flush();host.requests[2].reject();await turn();host.requests[3].resolve({ok:false});assert.equal((await failedFlush).ok,false);
+    assert.equal(bridge.getItem(CONTRIBUTIONS),draft('retry latest'));assert.equal(local.getItem(CONTRIBUTIONS),draft('retry latest'));
+    assert.deepEqual(bridge.status(CONTRIBUTIONS),{pending:false,failed:true,blocked:false});await turn();assert.equal(host.requests.length,4,'A failed latest value does not spin on automatic retries');
+    const retry=bridge.flush();assert.equal(host.requests[4].payload.value,draft('retry latest'),'Explicit flush retries the retained latest value');
+    bridge.removeItem(CONTRIBUTIONS);bridge.setItem(CONTRIBUTIONS,draft('after removal'));
+    host.requests[4].reject();await turn();assert.equal(host.requests[5].payload.value,draft('after removal'),'The latest edit also wins after a failed retry and intervening removal');
+    host.requests[5].resolve();await turn();host.flushes[1]({ok:true});assert.equal((await retry).ok,true);
+    assert.equal(host.disk.get(CONTRIBUTIONS),draft('after removal'));assert.equal(bridge.status(CONTRIBUTIONS).failed,false);assert.equal(host.maximum,1);
+}
+{
+    const host=controlled(),bridge=await createCharacterStorage({api:host.api,legacyStorage:memory()});
+    bridge.setItem(CONTRIBUTIONS,draft('contribution1'));bridge.setItem(CONTRIBUTIONS,draft('contribution2'));
+    bridge.setItem(KEY,draft('character1'));bridge.setItem(KEY,draft('character2'));
+    assert.deepEqual(host.requests.map(request=>request.payload.key),[CONTRIBUTIONS,KEY,KEY],'Only contribution payloads are coalesced; ordinary keys keep their existing independent writes');
+    const flushing=bridge.flush();host.requests[1].resolve();host.requests[2].resolve();host.requests[0].resolve();await turn();
+    assert.equal(host.requests[3].payload.value,draft('contribution2'));host.requests[3].resolve();await turn();host.flushes[0]({ok:true});assert.equal((await flushing).ok,true);
+    assert.equal(host.disk.get(KEY),draft('character2'));assert.equal(host.disk.get(CONTRIBUTIONS),draft('contribution2'));
+}
+{
+    const host=controlled(),bridge=await createCharacterStorage({repositoryMode:true,api:host.api,legacyStorage:memory()});let retried=false,settled=false;
+    bridge.subscribe(()=>{const status=bridge.status(CONTRIBUTIONS);if(!retried&&status.failed&&!status.pending){retried=true;bridge.setItem(CONTRIBUTIONS,draft('listener retry'));}});
+    bridge.setItem(CONTRIBUTIONS,draft('listener original'));
+    const flushing=bridge.flush().then(result=>{settled=true;return result;});host.requests[0].reject();await turn();
+    assert.equal(host.requests[1].payload.value,draft('listener retry'));assert.equal(settled,false,'Flush follows a latest edit accepted during a failed task completion notification');
+    host.requests[1].resolve();await turn();host.flushes[0]({ok:true});assert.equal((await flushing).ok,true);assert.equal(host.disk.get(CONTRIBUTIONS),draft('listener retry'));
+}
 {
     const requests=[],states=[],deferred=await createCharacterStorage({api:{read:async()=>({values:{}}),write:()=>new Promise((resolve,reject)=>requests.push({resolve,reject})),flush:async()=>({ok:true})},legacyStorage:memory()});
     const idle={pending:false,failed:false,blocked:false};assert.deepEqual(deferred.status(CONTRIBUTIONS),idle);

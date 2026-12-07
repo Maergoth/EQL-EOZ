@@ -67,6 +67,7 @@ async function runtime(fetchImpl, options = {}) {
     await mkdir(path.dirname(api.productionPackPath()), { recursive:true });
     return {
         ...api, calls,
+        diagnostics:async()=>(await readFile(path.join(userData,'logs','eye-of-zomm.log'),'utf8')).trim().split('\n').map(line=>JSON.parse(line)),
         async cache(value, version, state = {}) {
             await writeFile(api.productionPackPath(), typeof value === 'string' ? value : JSON.stringify(value));
             await writeFile(api.packStatePath(), JSON.stringify({ version, ...state }));
@@ -113,6 +114,41 @@ async function runBootstrap(manifest, compressed) {
 
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
+
+test('refresh diagnostics distinguish network, inflation, parse and disk phases without dataset content',async()=>{
+    const clock=fakeClock(),compressed=compressedPack('diagnostic-private-version');
+    await withRuntime(url=>{
+        const manifest=url.endsWith('/manifest.json');clock.advance(manifest?17:23);
+        return manifest?jsonResponse(manifestFor('diagnostic-private-version',compressed)):new Response(compressed);
+    },async api=>{
+        assert.equal((await api.updateStaticDataPack()).status,'updated');
+        const entries=await api.diagnostics(),stages=entries.filter(entry=>entry.event==='dataset.refresh-stage');
+        assert.deepEqual(stages.filter(entry=>entry.status==='started').map(entry=>entry.stage),
+            ['pack-prepare','pack-manifest','pack-download','pack-checksum','pack-decompress','pack-parse','pack-write']);
+        assert.equal(stages.find(entry=>entry.stage==='pack-manifest'&&entry.status==='complete').durationMs,17);
+        assert.equal(stages.find(entry=>entry.stage==='pack-download'&&entry.status==='complete').durationMs,23);
+        assert.equal(entries.at(-1).status,'updated');assert.equal(entries.at(-1).durationMs,40);
+        assert(!JSON.stringify(entries).includes('diagnostic-private-version')&&!JSON.stringify(entries).includes('Synthetic Zone')&&!JSON.stringify(entries).includes('https:'));
+    },{clock});
+});
+
+test('refresh diagnostics show an in-progress transfer and the exact failed phase',async()=>{
+    let reportStarted,releaseManifest;
+    const started=new Promise(resolve=>{reportStarted=resolve;}),gate=new Promise(resolve=>{releaseManifest=resolve;});
+    const compressed=compressedPack('new');
+    await withRuntime(url=>url.endsWith('/manifest.json')?(reportStarted(),gate):new Response(compressed),async api=>{
+        const refreshing=api.updateStaticDataPack();await started;
+        let entries=await api.diagnostics();
+        assert.equal(entries.at(-1).stage,'pack-manifest');assert.equal(entries.at(-1).status,'started');
+        assert(!entries.some(entry=>entry.event==='dataset.refresh-finished'));
+        releaseManifest(jsonResponse({...manifestFor('new',compressed),sha256:'0'.repeat(64)}));
+        assert.equal((await refreshing).status,'unavailable');entries=await api.diagnostics();
+        assert(entries.some(entry=>entry.event==='dataset.refresh-stage'&&entry.stage==='pack-checksum'&&entry.status==='failed'&&entry.error.name==='Error'));
+        assert(!entries.some(entry=>entry.stage==='pack-decompress'));
+        assert.equal(entries.at(-1).event,'dataset.refresh-finished');assert.equal(entries.at(-1).status,'unavailable');
+        assert(!JSON.stringify(entries).includes('SHA-256 verification'));
+    });
+});
 
 test('startup, manual and hourly checks share one transfer and schedule from completion', async () => {
     const clock = fakeClock(), hour = 60 * 60 * 1000;

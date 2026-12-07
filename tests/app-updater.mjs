@@ -34,16 +34,17 @@ const test = (name, run) => tests.push({ name, run });
 
 async function withUpdater(testBody, options = {}) {
     const directory = await mkdtemp(path.join(tmpdir(), 'eoz-app-update-'));
-    const calls = [], launches = [];
+    const calls = [], launches = [], diagnostics = [];
     let quits = 0;
     const defaults = {
         version:'0.8.1', cacheDirectory:directory, isPackaged:true, platform:'win32', arch:'x64',
         fetchImpl:async (url, request) => { calls.push({ url, request }); return url === RELEASES_URL ? jsonResponse([release()]) : new Response(installer); },
         launchInstaller:async target => { launches.push(target); return ''; },
+        onDiagnostic:(event, details) => diagnostics.push({ event, ...details }),
         onInstallerLaunched:() => { quits += 1; }
     };
     const updater = new AppUpdater({ ...defaults, ...options });
-    try { await testBody({ updater, directory, calls, launches, quits:() => quits, defaults }); }
+    try { await testBody({ updater, directory, calls, launches, diagnostics, quits:() => quits, defaults }); }
     finally { updater.shutdown(); await rm(directory, { recursive:true, force:true }); }
 }
 
@@ -55,6 +56,45 @@ test('semantic versions sort numeric fields and prereleases without downgrades',
     assert.equal(compareVersions('1.0.0-2', '1.0.0-beta'), -1);
     assert.throws(() => compareVersions('1.0.0-02', '1.0.0'), /version/);
     assert.equal(selectRelease([release('0.8.0'), release('0.8.1')], '0.8.1'), null);
+});
+
+test('diagnostics expose a stalled phase and bounded completion timings without package data', async () => {
+    let now = Date.UTC(2026,11,7), releaseMetadata, metadataStarted;
+    const gate = new Promise(resolve => { releaseMetadata = resolve; });
+    const started = new Promise(resolve => { metadataStarted = resolve; });
+    await withUpdater(async ({ updater, diagnostics, directory }) => {
+        await updater.getStatus();
+        const checking = updater.check();
+        await started;
+        assert(diagnostics.some(entry => entry.event === 'app-update.stage' && entry.stage === 'update-metadata' && entry.status === 'started'));
+        assert(!diagnostics.some(entry => entry.event === 'app-update.finished' && entry.stage === 'update-check'));
+        now += 73; releaseMetadata(jsonResponse([release()]));
+        assert.equal((await checking).status,'available');
+        assert.deepEqual(diagnostics.find(entry => entry.event === 'app-update.finished' && entry.stage === 'update-check'),
+            {event:'app-update.finished',stage:'update-check',status:'available',durationMs:73,error:undefined});
+        await updater.download();
+        const originalHandoff = updater.onInstallerLaunched;
+        updater.onInstallerLaunched = () => {
+            assert(diagnostics.some(entry => entry.event === 'app-update.finished' && entry.stage === 'update-install' && entry.status === 'launched'),'Accepted handoff is recorded before the process quits');
+            originalHandoff();
+        };
+        await updater.install();
+        assert.deepEqual(diagnostics.filter(entry => entry.event === 'app-update.stage' && entry.status === 'complete').map(entry => entry.stage),
+            ['update-metadata','update-download','update-verify','update-stage','update-verify','update-handoff']);
+        assert(diagnostics.some(entry => entry.event === 'app-update.finished' && entry.stage === 'update-download' && entry.status === 'ready'));
+        const serialized = JSON.stringify(diagnostics);
+        assert(!serialized.includes(directory) && !serialized.includes('https:') && !serialized.includes('Setup-') && !serialized.includes(installer.toString()),'Only fixed phases, outcomes and timings enter diagnostics');
+    }, {now:()=>new Date(now),fetchImpl:async url=>url===RELEASES_URL?(metadataStarted(),gate):new Response(installer)});
+});
+
+test('diagnostic callback failures cannot break checking, download or explicit installation', async () => {
+    for (const onDiagnostic of [()=>{throw Error('private diagnostic failure');},()=>Promise.reject(Error('private diagnostic failure'))]) {
+        await withUpdater(async ({updater,quits})=>{
+            assert.equal((await updater.check()).status,'available');
+            assert.equal((await updater.download()).status,'ready');
+            await updater.install(); assert.equal(quits(),1);
+        },{onDiagnostic});
+    }
 });
 
 test('beta releases are discovered from the releases list and stable users stay stable', () => {
@@ -545,12 +585,14 @@ function stalledResponse(signal, started = () => {}) {
 }
 
 test('a download deadline remains active after response headers arrive', async () => {
-    await withUpdater(async ({ updater, directory }) => {
+    await withUpdater(async ({ updater, directory, diagnostics }) => {
         await updater.check();
         const result = await updater.download();
         assert.equal(result.status, 'available');
         assert.match(result.error, /timed out/);
         assert.deepEqual(await readdir(directory), []);
+        assert(diagnostics.some(entry=>entry.event==='app-update.finished'&&entry.stage==='update-download'&&entry.status==='timed-out'));
+        assert(!JSON.stringify(diagnostics).includes('synthetic private abort text'));
     }, { downloadTimeoutMs:20, fetchImpl:async (url, { signal }) => url === RELEASES_URL ? jsonResponse([release()]) : stalledResponse(signal) });
 });
 
@@ -558,7 +600,7 @@ test('cancelling a streamed download removes staging and permits a later retry',
     let started;
     const bodyStarted = new Promise(resolve => { started = resolve; });
     let stall = true;
-    await withUpdater(async ({ updater, directory }) => {
+    await withUpdater(async ({ updater, directory, diagnostics }) => {
         await updater.check();
         const downloading = updater.download();
         await bodyStarted;
@@ -568,6 +610,7 @@ test('cancelling a streamed download removes staging and permits a later retry',
         assert.equal(result.status, 'available');
         assert.equal(result.error, '');
         assert.deepEqual(await readdir(directory), []);
+        assert(diagnostics.some(entry=>entry.event==='app-update.finished'&&entry.stage==='update-download'&&entry.status==='cancelled'));
         stall = false;
         assert.equal((await updater.download()).status, 'ready');
     }, { fetchImpl:async (url, { signal }) => url === RELEASES_URL ? jsonResponse([release()]) : stall ? stalledResponse(signal, started) : new Response(installer) });
@@ -616,7 +659,7 @@ test('preload exposes only the fixed updater actions and main rejects iframe or 
     const mainPath = new URL('../desktop/main.cjs', import.meta.url);
     const nativeRequire = createRequire(mainPath);
     const handlers = {};
-    const updaterOptions=[],silentLaunches=[];let nativeQuits=0;
+    const updaterOptions=[],silentLaunches=[],nativeDiagnostics=[];let nativeQuits=0;
     const mainFrame = { url:'http://127.0.0.1:53147/' };
     const contents = { mainFrame };
     const testWindow = { isDestroyed:() => false, webContents:contents };
@@ -625,7 +668,7 @@ test('preload exposes only the fixed updater actions and main rejects iframe or 
             ipcMain:{ handle:(name, handler) => { handlers[name] = handler; } } } : name === './app-updater.cjs' ? {
                 AppUpdater:class { constructor(options){updaterOptions.push(options);} getStatus() { return { status:'mocked' }; } install(){return {status:'installing'};} }, isReleaseNotesUrl,
                 launchSilentNsisInstaller:async(target,options)=>{silentLaunches.push({target,...options});return '';}
-            } : nativeRequire(name),
+            } : name === './app-log.cjs' ? {createAppLog:()=>({record:(event,details)=>{nativeDiagnostics.push({event,...details});return true;}})} : nativeRequire(name),
         __dirname:path.dirname(mainPath.pathname.replace(/^\/(\w:)/, '$1')), process:{...process,platform:'win32'}, console, Buffer, URL, testWindow
     });
     vm.runInContext(await readFile(mainPath, 'utf8'), context);
@@ -633,6 +676,16 @@ test('preload exposes only the fixed updater actions and main rejects iframe or 
     const handler = handlers['eye-of-zomm:app-update'];
     const trusted = { sender:contents, senderFrame:mainFrame };
     assert.equal((await handler(trusted, 'get-status')).status, 'mocked');
+    updaterOptions[0].onDiagnostic('app-update.finished',{stage:'update-check',status:'current',durationMs:25});
+    assert.equal(nativeDiagnostics.at(-1).event,'app-update.finished','Updater diagnostics reach the native local logger');
+    const logging=handlers['eye-of-zomm:app-log:record'];
+    assert.equal(logging(trusted,'contribution.replay-finished',{stage:'contribution-replay',status:'deferred',durationMs:42,records:123,pages:3}),true);
+    assert.deepEqual(JSON.parse(JSON.stringify(nativeDiagnostics.at(-1))),{event:'contribution.replay-finished',stage:'contribution-replay',status:'deferred',durationMs:42,records:123,pages:3});
+    const diagnosticCount=nativeDiagnostics.length;
+    assert.equal(logging({sender:{},senderFrame:mainFrame},'contribution.replay-finished',{records:999,pages:1}),false);
+    assert.equal(logging({sender:contents,senderFrame:{url:mainFrame.url}},'contribution.replay-failed',{error:{name:'Error'}}),false);
+    assert.equal(logging(trusted,'app-update.finished',{stage:'update-check'}),false,'The renderer cannot impersonate native updater diagnostics');
+    assert.equal(nativeDiagnostics.length,diagnosticCount);
     assert.equal('confirmInstall' in updaterOptions[0],false,'The explicit trusted restart click is not followed by another native confirmation');
     assert.equal((await handler(trusted,'install')).status,'installing');
     await updaterOptions[0].launchInstaller('verified-local-installer.exe');

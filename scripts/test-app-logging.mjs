@@ -104,6 +104,12 @@ async function run({root,profile,scenario,screenshot}){
         const memory=memoryLog.records.find(record=>record.event==='renderer.memory');
         assert(Object.keys(memory).some(key=>['workingSetKiB','peakWorkingSetKiB','privateKiB'].includes(key)));
         assert(!Object.hasOwn(memory,'pid'),'Renderer measurements exclude process IDs');
+        const replayLog=await until(()=>hasEvent('contribution.replay-finished'),'native journal replay milestone');
+        const replay=replayLog.records.find(record=>record.event==='contribution.replay-finished');
+        assert.equal(replay.stage,'contribution-replay');
+        assert.equal(replay.status,'complete');assert.equal(replay.records,0);assert.equal(replay.pages,1);
+        assert(Number.isFinite(replay.durationMs),'Replay logs a bounded duration through the trusted preload');
+        assert(replayLog.records.some(record=>record.event==='dataset.refresh-start'&&record.stage==='pack-refresh'),'Dataset checks log a separate native stage');
         const cache=await execute(owner,async()=>{
             const info=await fetch('/api/info').then(result=>result.json());
             const response=await fetch('/data/eye-of-zomm-pack.json');

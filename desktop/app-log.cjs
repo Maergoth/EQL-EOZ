@@ -9,16 +9,22 @@ const APP_LOG_EVENTS=Object.freeze([
     'window.load','window.ready','window.load-failed','window.preload-failed','window.unresponsive','window.responsive',
     'renderer.gone','renderer.error','renderer.rejection','renderer.ready','renderer.startup-stalled','renderer.memory','child.gone',
     'log.choose','log.choose-failed','log.info-failed','log.read-failed','log.lookup-slow','log.line-too-long','log.missing','log.ready',
-    'dataset.refresh-failed','map.zone-load-start','map.zone-load-finished','map.viewer-failed','storage.warning'
+    'dataset.refresh-failed','dataset.refresh-start','dataset.refresh-stage','dataset.refresh-finished',
+    'app-update.start','app-update.stage','app-update.finished',
+    'contribution.replay-start','contribution.replay-finished','contribution.replay-failed',
+    'map.zone-load-start','map.zone-load-finished','map.viewer-failed','storage.warning'
 ]);
 const APP_LOG_STAGES=Object.freeze([
     'profile','loopback','game-folder','pack-refresh','overlay','frontend-cache','contribution-storage','character-storage',
-    'observations','create-window','renderer','game-log','log-picker','log-discovery','log-read','map-viewer','main-process','shutdown'
+    'observations','create-window','renderer','game-log','log-picker','log-discovery','log-read','map-viewer','main-process','shutdown',
+    'contribution-replay','update-initialize','update-check','update-metadata','update-download','update-verify','update-stage','update-install','update-handoff',
+    'pack-prepare','pack-manifest','pack-cache','pack-download','pack-checksum','pack-decompress','pack-parse','pack-write'
 ]);
 const EVENTS=new Set(APP_LOG_EVENTS),STAGES=new Set(APP_LOG_STAGES);
 const REASONS=new Set(['clean-exit','abnormal-exit','killed','crashed','oom','launch-failed','integrity-failure','memory-eviction',
     'selected','cancelled','automatic','manual','missing','unreadable','timed-out','recovered']);
 const PROCESS_TYPES=new Set(['GPU','Utility','Tab','Zygote','Sandbox helper','Unknown']);
+const STATUSES=new Set(['started','complete','failed','cancelled','deferred','partial','timed-out','current','bundled-current','updated','unavailable','available','ready','opened','launched']);
 const ERROR_NAMES=new Set(['Error','TypeError','RangeError','SyntaxError','ReferenceError','URIError','EvalError','AggregateError','DOMException']);
 const ERROR_CODES=new Set([
     'ENOENT','EACCES','EPERM','EBUSY','ENOSPC','EMFILE','ENFILE','ENOMEM','EIO','EROFS','ENOTDIR','EISDIR','EEXIST',
@@ -31,7 +37,9 @@ const ERROR_CODES=new Set([
 const DEFAULT_BYTES=256*1024,REPEAT_MS=30000,MAX_REPEAT_KEYS=128,BURST_MS=10000,MAX_BURST_RECORDS=24;
 const BURST_EXEMPT=new Set(['app.start','app.ready','app.startup.stage','app.startup.failed','app.fatal','app.promise-rejection','app.shutdown',
     'window.load','window.ready','window.load-failed','window.preload-failed','window.unresponsive','window.responsive',
-    'renderer.gone','renderer.ready','renderer.startup-stalled','child.gone','log.choose','log.choose-failed']);
+    'renderer.gone','renderer.ready','renderer.startup-stalled','child.gone','log.choose','log.choose-failed',
+    'dataset.refresh-start','dataset.refresh-stage','dataset.refresh-finished','app-update.start','app-update.stage','app-update.finished',
+    'contribution.replay-start','contribution.replay-finished','contribution.replay-failed']);
 const get=(object,key)=>{try{return object?.[key];}catch{return undefined;}};
 const integer=(value,min,max)=>Number.isSafeInteger(value)&&value>=min&&value<=max;
 const inside=(root,target)=>{const relative=path.relative(root,target);return relative!==''&&!relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative);};
@@ -89,8 +97,12 @@ function createAppLog(options={}){
         try{
             if(!EVENTS.has(event))return false;
             const time=timestamp(),entry={at:new Date(time).toISOString(),version,event};
-            const stage=get(details,'stage'),reason=get(details,'reason'),processType=get(details,'processType');
+            const stage=get(details,'stage'),reason=get(details,'reason'),processType=get(details,'processType'),status=get(details,'status');
             if(STAGES.has(stage))entry.stage=stage;if(REASONS.has(reason))entry.reason=reason;if(PROCESS_TYPES.has(processType))entry.processType=processType;
+            if(STATUSES.has(status))entry.status=status;
+            if(event==='contribution.replay-finished')for(const field of ['records','pages']){
+                const value=get(details,field);if(integer(value,0,10000000))entry[field]=value;
+            }
             const error=errorValue(get(details,'error'));if(error)entry.error=error;
             const relative=source(get(details,'source'));if(relative)entry.source=relative;
             for(const field of ['line','column']){const value=get(details,field);if(relative&&integer(value,0,10000000))entry[field]=value;}
