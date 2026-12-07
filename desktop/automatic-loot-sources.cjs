@@ -50,12 +50,12 @@ class AutomaticLootSources{
     }
     async process(record,epoch){
         const [{contributionTitle},{normalizeWikiIdentity,itemExaltationBaseIdentity,createWikiResolver},{classifyNpcEvidence,isOwnedPetName},{skipAutomaticSourceBackfill,skipBroadAutomaticSourceBackfill},{cachedContributionCoverage,liveContributionCoverage,validateAutomaticSourcePlan,contributionRelationKey}]=await modules();
-        const input=record.input,at=Date.parse(record.capturedAt),zone=String(input.zone||'').trim(),instance=input.instance;
+        const input=record.input,at=Date.parse(record.capturedAt),zone=String(input.zone||'').trim(),observedInstance=input.instance;
         const current=()=>{if(this.disposed||epoch!==this.epoch)throw Error('Automatic source updating was cancelled.');if(this.now()-at>QUEUE_MS)throw Error('This source observation is no longer fresh. Review it in Contribute.');};
         current();for(const [key,value]of this.kills)if(this.now()-value.at>KILL_MS)this.kills.delete(key);
         if(input.event==='zone'){for(const [key,value]of this.kills)if(value.source===input.logId)this.kills.delete(key);return{accepted:true};}
-        if(!zone||/^(?:unknown|none|\?|loading)$/i.test(zone)||!['normal','raid'].includes(instance))return{accepted:false};
-        const keyFor=name=>[input.logId,normalizeWikiIdentity(zone),instance,normalizeWikiIdentity(name)].join('|');
+        if(!zone||/^(?:unknown|none|\?|loading)$/i.test(zone)||!['unknown','normal','raid'].includes(observedInstance))return{accepted:false};
+        const keyFor=name=>[input.logId,normalizeWikiIdentity(zone),observedInstance,normalizeWikiIdentity(name)].join('|');
         if(input.event==='kill'){
             if(record.subject?.kind!=='monster'||!record.subject.name||/^(?:you|yourself)$/i.test(record.subject.name)||record.input.isPlayer||record.input.isPet||isOwnedPetName(record.subject.name))return{accepted:false};
             if(await this.isIgnored({kind:'npc',name:record.subject.name}))return{accepted:false,ignored:true};
@@ -68,7 +68,10 @@ class AutomaticLootSources{
         if(catalog){
             if(this.policyCatalog!==catalog){this.policyCatalog=catalog;this.policyResolver=createWikiResolver(catalog);}
         }
-        const relations=(Array.isArray(record.relations)?record.relations:[]).filter(relation=>relation.type==='drop-source'&&relation.name&&normalizeWikiIdentity(relation.zone)===normalizeWikiIdentity(zone)&&relation.instance===instance&&(!relation.item||normalizeWikiIdentity(itemExaltationBaseIdentity(relation.item))===normalizeWikiIdentity(itemName))&&['explicit-corpse','recent-kill'].includes(relation.evidence)).slice(0,4);
+        const relations=(Array.isArray(record.relations)?record.relations:[]).filter(relation=>relation.type==='drop-source'&&relation.name&&normalizeWikiIdentity(relation.zone)===normalizeWikiIdentity(zone)&&relation.instance===observedInstance&&(!relation.item||normalizeWikiIdentity(itemExaltationBaseIdentity(relation.item))===normalizeWikiIdentity(itemName))&&['explicit-corpse','recent-kill'].includes(relation.evidence)).slice(0,4);
+        // The ordinary wiki layout uses the internal "normal" destination.
+        // That is a write target, not a fact established by the log.
+        const instance=observedInstance==='raid'?'raid':'normal';
         const results=[];
         for(const relation of relations){
             if(isOwnedPetName(relation.name)||/^(?:you|yourself|unknown|\?)$/i.test(relation.name))continue;
@@ -80,6 +83,7 @@ class AutomaticLootSources{
             const quiet=(decision,reason,proofs=[])=>{const value={...context,schemaVersion:1,status:'quiet',decision,reason,relationKey:factKey,datasetVersion:String(catalog?.meta?.version||catalog?.meta?.manifestVersion||'').slice(0,120),proofs:proofs.slice(0,8).map(proof=>({wikiTitle:String(proof.wikiTitle||'').slice(0,240),revisionId:Number.isSafeInteger(proof.revisionId)?proof.revisionId:null,field:String(proof.field||'').slice(0,80),...(proof.setTitle?{setTitle:String(proof.setTitle).slice(0,240)}:{})}))};remember(value);return this.notify(this.onDecision,value);};
             try{
                 current();const priorDecision=this.decisions.get(memoKey);if(priorDecision&&priorDecision.until>this.now()){results.push({...priorDecision.value,observationId:record.id,memoized:true});continue;}this.decisions.delete(memoKey);
+                if(observedInstance==='raid')throw Error('Raid loot edits need manual review in Contribute.');
                 if(catalog){
                     const coverage=cachedContributionCoverage(catalog,context,{resolver:this.policyResolver});
                     if(coverage.state==='covered'){context={...context,...coverage.relation};results.push(quiet('covered',coverage.reason,coverage.proofs));continue;}
@@ -91,10 +95,14 @@ class AutomaticLootSources{
                 const [item,npc,zonePage]=await Promise.all([this.resolve(itemName,'item'),this.resolve(relation.name,'npc',{missing:true}),this.resolve(zone,'zone')]);current();
                 if(!classifyNpcEvidence(npc.title,{membership:npc.missing?'missing':'present'}).eligible)throw Error('Player pets cannot be recorded as drop sources.');
                 const relationKey=hash(JSON.stringify([account.user,item.title,npc.title,zonePage.title,instance]));context={...context,item:item.title,npc:npc.title,zone:zonePage.title,relationKey};
-                const coverage=liveContributionCoverage(catalog||{},context,{resolver:this.policyResolver||createWikiResolver({}),itemPage:item,npcPage:npc});
+                const coverage=liveContributionCoverage(catalog||{},context,{resolver:this.policyResolver||createWikiResolver({}),itemPage:item,npcPage:npc,automatic:true});
                 if(coverage.state==='covered'){results.push(quiet('covered',coverage.reason,coverage.proofs));continue;}
                 if(npc.missing){results.push({...context,status:'discovery',reason:'unknown-monster'});continue;}
                 if(skipBroadAutomaticSourceBackfill(catalog,itemName,{coverage,itemPage:item,resolver:this.policyResolver})){results.push(quiet('routine','known-common-basic-broad-source'));continue;}
+                if(coverage.reason==='review-instance-loot'){
+                    const error=Error('The wiki distinguishes normal and raid loot here. Review where this item belongs in Contribute.');
+                    error.code=coverage.reason;throw error;
+                }
                 if(coverage.state!=='uncovered')throw Error('The monster’s authored loot field needs review before adding this source.');
                 if(this.completed.has(relationKey)){results.push(quiet('covered','previous-source-publication'));continue;}
                 await this.client.load();
@@ -111,7 +119,12 @@ class AutomaticLootSources{
                 if(result.automaticOptOut){if(['covered','routine'].includes(result.automaticOptOut.decision)&&!result.pages.some(page=>['applied','unknown','failed'].includes(page.status))){results.push(quiet(result.automaticOptOut.decision,result.automaticOptOut.reason));continue;}throw Object.assign(Error(result.automaticOptOut.reason||'This saved source update needs review.'),result.pages.some(page=>['applied','unknown','failed'].includes(page.status))?{plan:result}:{});}
                 if(result.status!=='submitted')throw Object.assign(Error('The wiki did not confirm every source link. Review the saved result in Contribute.'),{plan:result});
                 this.bounded(this.completed,relationKey);remember({...context,status:'quiet',decision:'covered',reason:'confirmed-source-publication'});results.push(this.notify(this.onResult,{...context,status:'submitted',plan:result,pageUrl:this.client.origin+'/'+encodeURIComponent(npc.title.replace(/ /g,'_'))}));
-            }catch(error){if(epoch!==this.epoch)continue;const value={...context,status:'deferred',reason:errorText(error),...(error.plan?{plan:error.plan}:{})};remember(value);results.push(this.notify(this.onDeferred,value));}
+            }catch(error){
+                if(epoch!==this.epoch)continue;
+                const value={...context,status:'deferred',reason:errorText(error),...(error.plan?{plan:error.plan}:{})};
+                if(error.code==='review-instance-loot')Object.assign(value,{reasonCode:error.code,observedInstance,sourceEvidence:relation.evidence});
+                remember(value);results.push(this.notify(this.onDeferred,value));
+            }
         }
         return{accepted:Boolean(results.length),results};
     }

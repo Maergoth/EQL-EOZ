@@ -56,9 +56,11 @@ raw page text symmetrical.
 | Unsupported or qualified scope | Variants, duplicate arguments, conditions, uncertain sources, unknown collections or unparsed relationship structure | No procedural mutation; retain evidence and surface a useful concrete review task when appropriate |
 | Genuinely new supported edge | Fresh authorized source evidence, known canonical identities, no positive coverage and a supported authored destination | Append the fact once under account/revision guards |
 
-Normal and raid coverage remain separate. An uncertain instance is not proof of
-the opposite explicit instance. Public redirects can establish identity; similar
-names, grammatical articles, creature families and item prefixes cannot.
+Explicitly authored normal and raid relationships retain separate editorial
+coverage. Fresh logs can support an ordinary loot edit when the destination is
+unambiguous. A raid-designated relation or ambiguous instance placement requires
+manual review. Public redirects can establish identity; similar names,
+grammatical articles, creature families and item prefixes cannot.
 
 Unparsed acquisition text is a reason to withhold an automatic refinement, not
 evidence that the wiki has no source. Keep safe positive rows even when the rest

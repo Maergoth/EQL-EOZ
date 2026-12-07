@@ -587,6 +587,13 @@ Native `discovery-host.cjs`/`discovery-notice-window.cjs` own popups;
 public proof. `automatic-log-reader.cjs` and `automatic-loot-sources.cjs` own
 the restricted fresh-log automatic source path.
 
+Zone entry and `/who` identify a zone and may carry difficulty or visit numbers.
+The native witness leaves raid status unclassified. Automatic publication can
+append to a single, unambiguous ordinary loot list. A raid-designated relation
+or a destination with conflicting or partitioned instance sections goes to
+manual review. Reconcile confirmed prior writes before blocking any pending
+automatic raid edit.
+
 The dataset is the first coverage gate. A cached apparent gap is not a missing
 page/fact until supported current-public proof confirms it. Failed, stale,
 unsupported or ambiguous checks stay unknown. Keep raw evidence immutable;
@@ -648,6 +655,8 @@ events and retain account-bound batches. `drop-observation-sqlite.cjs` delegates
 the durable outbox and indexed newest-first selection to
 `drop-observation-worker.cjs`; `drop-observation-storage.cjs` retains the legacy
 schema validators and migration contract. This is a separate data API, not article edits.
+New reports use the canonical base zone where known and `instance: 'unknown'`.
+Previously prepared batches retain their original payloads for exact retry.
 Collection/upload consent, persisted backoff, batch identity and acknowledgments
 must remain intact. Opting out stops new collection/send work and retains pending
 records. Public `characterName` is optional and requires separate default-off

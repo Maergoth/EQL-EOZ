@@ -1,5 +1,6 @@
 import {createWikiResolver,normalizeWikiIdentity,itemBaseIdentity} from './wiki-identity.js';
 import {classifyNpcEvidence} from './generated-pets.js';
+import {viewerZoneName} from './zone-identity.js';
 
 // Correlation only: no raw source path, player name, chat or screen data leaves
 // this collector. Known/ignored/submitted wiki entities are intentionally kept.
@@ -21,7 +22,9 @@ export function collectDropObservation(event,context={}, {now=Date.now(),freshne
     const at=Number.isFinite(context.at)?context.at:event.at;
     if(!Number.isFinite(at)||at<0||now-at>freshnessMs||at-now>2000)return null;
     const players=new Set((context.playerNames||[]).map(normalizeWikiIdentity));players.add('you');players.add('yourself');
-    const resolver=context.resolver||createWikiResolver(context.pack||{}),zone=clean(context.zone||event.zone),npcRaw=clean(event.type==='kill'?event.victim:event.source),item=event.type==='loot'?clean(event.item):'';
+    const resolver=context.resolver||createWikiResolver(context.pack||{});
+    const zone=viewerZoneName(clean(context.zone||event.zone));
+    const npcRaw=clean(event.type==='kill'?event.victim:event.source),item=event.type==='loot'?clean(event.item):'';
     if(event.isPlayer===true||event.victimIsPlayer===true||event.targetType==='player'||event.isPet===true)return null;
     const known=resolver.resolve('npc',npcRaw),npcEligible=npcRaw&&!players.has(normalizeWikiIdentity(npcRaw))&&classifyNpcEvidence(npcRaw,known).eligible;
     if(event.type==='kill'&&!npcEligible)return null;
@@ -34,7 +37,8 @@ export function collectDropObservation(event,context={}, {now=Date.now(),freshne
     // same-name kills in the same second. A live caller should always supply it.
     if(sequence===null)return null;
     const sourceToken=dropObservationToken(context.logId||'current-log'),sessionToken=dropObservationToken(context.sessionId||'current-session'),observedAt=new Date(at).toISOString();
-    const result={id:'obs-'+dropObservationToken(JSON.stringify([sourceToken,sessionToken,at,sequence,event.type,npcRaw,item,quantity])),kind:event.type,observedAt,zone,npc,item,quantity,instance:['normal','raid'].includes(context.instance)?context.instance:'unknown',sourceKind,sourceToken,sessionToken,sequence};
+    // Zone names and difficulty/visit numbers do not establish a raid source.
+    const result={id:'obs-'+dropObservationToken(JSON.stringify([sourceToken,sessionToken,at,sequence,event.type,npcRaw,item,quantity])),kind:event.type,observedAt,zone,npc,item,quantity,instance:'unknown',sourceKind,sourceToken,sessionToken,sequence};
     const server=clean(context.server,80);if(server)result.server=server;
     for(const [kind,name,key]of [['zone',zone,'zoneTitle'],['npc',npc,'npcTitle'],['item',item,'itemTitle']]){const resolved=resolver.resolve(kind,name);if(resolved.membership==='present'&&resolved.canonicalTitle)result[key]=clean(resolved.canonicalTitle);}
     const tier=event.type==='loot'?itemBaseIdentity(item).tier:null;if(tier!==null)result.tier=tier;

@@ -282,7 +282,9 @@ Use structured stats, class/slot choices, source rows and optional screenshots.
 Unknown values stay blank. The local **Icon Finder** can match an icon crop
 without uploading it. **Preview** shows the page plan; confirm review before
 **Publish**. Signed-in automatic paths can also create an eligible freshly read
-item or append verified live loot sources; ambiguous work remains for review.
+item or append verified live loot sources to an unambiguous ordinary loot list.
+Use manual review for raid loot and for pages with ambiguous loot sections.
+**Review drop source** opens the captured draft when an instance choice is needed.
 Reopening historical logs does not publish their old observations.
 
 ![Structured item fields with synthetic readings, EoZ 1.0.0](app/assets/whats-new/1.0.0/item-fields.png)
@@ -367,6 +369,10 @@ and automatically uploads the saved backlog in the background after startup or
 login. Use **Settings → Updates and wiki → Drop observations → Log in to wiki**
 inside EoZ; logging into a separate browser does not sign the app in. Startup
 does not open a login popup. Network failures retain records and retry later.
+
+New reports use the base zone name and leave the instance type unclassified.
+The wiki lists these observations in one loot pool per NPC across difficulty
+and instance labels.
 
 Pending observations have no lifetime count limit. Newest observations upload
 first in small paced batches; an already prepared retry batch keeps its original
