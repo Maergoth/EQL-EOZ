@@ -24,7 +24,9 @@ const BARE_HEAL_RE = /^(.+?) healed (.+?) for ([\d,]+) hit points?\.$/i;
 const BARE_HEAL_LAST_RE = new RegExp(BARE_HEAL_RE.source.replace('^(.+?)','^(.+)'),'i');
 const combatName = value => {
     const name = normalizeName(value);
-    return name.length <= 180 && /^[\p{L}\p{N}][\p{L}\p{N}\s'’`_.-]*$/u.test(name) ? name : '';
+    // Logged NPC epithets may use one ", the " separator. Retain the exact
+    // identity while continuing to reject other commas and chat punctuation.
+    return name.length <= 180 && /^[\p{L}\p{N}][\p{L}\p{N}\s'’`_.-]*$/u.test(name.replace(/, the /i,' the ')) ? name : '';
 };
 
 function parseNumber(text) {
@@ -76,9 +78,12 @@ function parseLootItem(text) {
     return { item: normalizeName(item), quantity };
 }
 
-function isCurrencyLoot(item) {
-    return /^(?:\d+\s+)?(?:platinum|gold|silver|copper)\b/i.test(item) &&
-        !/\b(?:robe|ring|belt|sword|staff|shield|boots|gloves|key|rune)\b/i.test(item);
+function isCurrencyLoot(itemName) {
+    // Keep the original amount/article: a bare metal name can itself be an
+    // item. Only a complete quantified coin expression establishes currency.
+    const item=trimSentence(itemName);
+    return /^(?:\d{1,3}(?:,\d{3})+|\d+)\s+(?:platinum|gold|silver|copper)(?:\s+pieces?)?(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+)(?:\d{1,3}(?:,\d{3})+|\d+)\s+(?:platinum|gold|silver|copper)(?:\s+pieces?)?)*$/i.test(item) ||
+        /^(?:a|an)\s+(?:platinum|gold|silver|copper)\s+piece$/i.test(item);
 }
 
 export class EQLogParser {
@@ -86,8 +91,8 @@ export class EQLogParser {
         this.logContext=new LogContext(options);
         this.character = '';
         this.sourceIdentity='';
-        // Only /who identity rows establish other player names. A nearby spell
-        // cast alone cannot identify an actor as either a player or a monster.
+        // /who rows, group-join notices and dedicated player-channel chat
+        // establish player names. Nearby casting cannot identify players/NPCs.
         this.knownPlayerNames = new Set();
         this.level = 0;
         this.classes = [];
@@ -337,7 +342,7 @@ export class EQLogParser {
                 sourceEvidence = { kind:'encounter-target', timeGapMs:at-encounter.lastAt, sourceAt:encounter.lastAt };
             }
         }
-        if (!item || isCurrencyLoot(item)) return null;
+        if (!item || isCurrencyLoot(itemName)) return null;
         if(this.recordDrops===false)return {type:'loot',item,quantity:parsedItem.quantity,source:source||'Unknown',sourceEvidence,zone:this.zone,...(isOwnedPetName(source)?{sourceIsPet:true}:{})};
         this.totalLoot += parsedItem.quantity;
 
@@ -363,7 +368,7 @@ export class EQLogParser {
 
     rememberNpc(name, fields = {}) {
         name = normalizeName(name);
-        if (!name || isOwnedPetName(name)) return;
+        if (!name || isOwnedPetName(name) || this.isPlayerTarget(name) || this.knownPlayerNames.has(name.toLowerCase())) return;
         const key = `${this.zone.toLowerCase()}|${name.toLowerCase()}`;
         const previous = this.observed.get(key) || {
             name,
@@ -475,6 +480,15 @@ export class EQLogParser {
 
         let x;
 
+        // A group-join notice or dedicated guild/group/raid chat identifies a
+        // player. NPC speech, private tells and public channels do not.
+        x=text.match(/^([\p{L}][\p{L}'’-]{0,63}) tells the (?:guild|group|raid),[ \t]*'[^\r\n]*'$/iu) ||
+            text.match(/^([\p{L}][\p{L}'’-]{0,63}) has joined the group\.$/iu);
+        if(x){
+            this.knownPlayerNames.add(normalizeName(x[1]).toLowerCase());
+            if(this.knownPlayerNames.size>200)this.knownPlayerNames.delete(this.knownPlayerNames.values().next().value);
+        }
+
         x = text.match(/^You have entered (.+?)\.?$/i);
         if (x) {
             const zone = normalizeName(x[1]);
@@ -522,8 +536,9 @@ export class EQLogParser {
             return this.rememberEvent({ type: 'profile', level: this.level, classes: this.classes.slice(), character: this.character });
         }
 
-        // Common level-up wording. Kept permissive because Legends wording can vary.
-        x = text.match(/(?:welcome to|you (?:have )?reached)\s+level\s+(\d+)/i);
+        // Only a complete system message establishes the player's level;
+        // quoted chat and NPC dialogue cannot update character state.
+        x = text.match(/^(?:You have gained a level!\s*)?(?:welcome to|you (?:have )?reached)\s+level\s+(\d+)[.!]*$/i);
         if (x) {
             this.level = Number(x[1]);
             return this.rememberEvent({ type: 'profile', level: this.level, classes: this.classes.slice(), character: this.character });
@@ -552,7 +567,7 @@ export class EQLogParser {
 
         // Consider lines from Legends. Named variants may insert a descriptor:
         // "Soldier of V Zher - a rare creature - scowls at you ... (Lvl: 26)"
-        x = text.match(/^(.+?)(?:\s+-\s+[^-]+?\s+-)?\s+(?:regards you|judges you|glares at you|scowls at you)\b.*?\(Lvl:\s*(\d+)\)\s*$/i);
+        x = text.match(/^(.+?)(?:\s+-\s+[^-]+?\s+-)?\s+(?:regards you|judges you|glares at you|scowls at you|glowers at you)\b.*?\(Lvl:\s*(\d+)\)\s*$/i);
         if (x) {
             const name = normalizeName(x[1]);
             const level = Number(x[2]);
@@ -624,6 +639,8 @@ export class EQLogParser {
             return this.rememberEvent({ type:'cast-interrupt' });
         }
 
+        x=text.match(/^Your (.+?) spell is interrupted\.$/i);
+        if(x){this.dotCasts.fail(this.character||'You',trimSentence(x[1]),this.dotContext());return this.rememberEvent({type:'cast-interrupt'});}
         x=text.match(/^(.+?) spell is interrupted\.$/i)||text.match(/^(.+?) can't cast spells while stunned!$/i);
         if(x&&combatName(x[1])){const actor=this.isPlayerTarget(x[1])?this.character||'You':combatName(x[1]);this.dotCasts.fail(actor,'',this.dotContext());return this.rememberEvent({type:this.isPlayerTarget(actor)?'cast-interrupt':'combatant-cast-failed',actor});}
         x=text.match(/^(.+?) tries to cast a spell on (.+?), but (.+?) are protected\.$/i);
@@ -643,12 +660,17 @@ export class EQLogParser {
         if (x) return this.noteOtherCombat(x[4],x[1],x[2],x[3],'dot');
         // Caster-omitting DoTs may use the user-selected cast-order assumption.
         // Without an unambiguous bounded pairing, Unknown cannot join fights.
-        x = text.match(/^You have taken ([\d,]+) damage from (.+?)\.$/i);
+        x = text.match(/^You have taken ([\d,]+) damage from (.+?)\.(?:\s*\(Critical\))?$/i);
         if (x) return this.noteUnnamedDot('You',x[1],x[2]);
-        x = text.match(/^(.+?) has taken ([\d,]+) damage by (.+?)\.$/i);
+        x = text.match(/^(.+?) has taken ([\d,]+) damage by (.+?)\.(?:\s*\(Critical\))?$/i);
         if (x) return this.noteUnnamedDot(x[1],x[2],x[3]);
         // The possessive names the shield wearer. It does not name the
         // original buff caster or authorize merging a pet with its owner.
+        x = text.match(/^(.+?) (?:is|are) (burned|pierced|tormented) by YOUR (flames|thorns|frost) for ([\d,]+) points? of non-melee damage[.!]$/i);
+        if (x && ({burned:'flames',pierced:'thorns',tormented:'frost'})[x[2].toLowerCase()] === x[3].toLowerCase() &&
+            combatName(x[1])) {
+            return this.noteDamage(x[1],x[4],`Damage shield: ${x[3].toLowerCase()}`,'damage-shield');
+        }
         x = text.match(/^(.+?) (?:is|are) (burned|pierced|tormented) by (.+)['’]s (flames|thorns|frost) for ([\d,]+) points? of non-melee damage[.!]$/i);
         if (x && ({burned:'flames',pierced:'thorns',tormented:'frost'})[x[2].toLowerCase()] === x[4].toLowerCase()) return this.noteOtherCombat(x[3],x[1],x[5],`Damage shield: ${x[4].toLowerCase()}`,'damage-shield');
         x = this.namedCombatMatch(text.match(NEARBY_MELEE_RE),text.match(NEARBY_MELEE_LAST_RE),3);
@@ -666,10 +688,10 @@ export class EQLogParser {
         }
 
         }
-        x = text.match(/^You have slain (.+?)!/i);
+        x = text.match(/^You have slain (.+?)!$/i);
         if (x) return this.noteKill(x[1],{addToEncounter:recordCombat});
 
-        x = text.match(/^(.+?) has been slain by (.+?)!/i);
+        x = text.match(/^(.+?) has been slain by (.+?)!$/i);
         if (x) {
             const killedByPlayer = this.character && x[2].toLowerCase() === this.character.toLowerCase();
             // Count nearby group/raid kills for observed drop-rate denominators,

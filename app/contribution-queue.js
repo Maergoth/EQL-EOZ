@@ -6,6 +6,7 @@ import { classifyNpcEvidence } from './generated-pets.js';
 import { collectTierZeroEvidence, tierZeroVerificationPreview, confirmTierZeroVerification } from './contribution-tier-zero.js';
 import { automaticSourceReceiptKey, automaticSourceDraftComplete } from './automatic-source-results.js';
 import { canonicalChatItemMatch, coveredTradeChatCaption, rankedChatItemMentions } from './chat-item-mentions.js';
+import { contributionEraForCandidate } from './contribution-era.js';
 
 const KEY=CONTRIBUTION_QUEUE_KEY;
 const clean=(value,max=240)=>String(value??'').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,' ').trim().slice(0,max);
@@ -222,7 +223,10 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
         if(present==='present'&&!classified.reasons.length&&!force&&!candidate)return null;
         const previous=candidate;
         if(!candidate){
-            candidate={id:`contribution-${sequence+1}`,key,aliasKeys:[],kind,name:resolved.canonicalTitle||name,title:resolved.canonicalTitle||name,zone:clean(zone),instance:['normal','raid'].includes(instance)?instance:'unknown',era:'',playerText:'',fields:{},sources:[],relations:[],evidence:[],status:'needs-review',membership:present};
+            const originAt=[input.createdAt,evidence?.capturedAt,input.capturedAt].map(value=>typeof value==='number'?new Date(value).getTime():Date.parse(value||'')).find(Number.isFinite);
+            const createdAt=Number.isFinite(originAt)?new Date(originAt).toISOString():replaying?null:new Date(now()).toISOString();
+            const era=contributionEraForCandidate({...input,era:input.era||evidence?.era},{createdAt,now:now(),legacy:replaying});
+            candidate={id:`contribution-${sequence+1}`,key,aliasKeys:[],kind,name:resolved.canonicalTitle||name,title:resolved.canonicalTitle||name,zone:clean(zone),instance:['normal','raid'].includes(instance)?instance:'unknown',era,...(createdAt?{createdAt}:{}),playerText:'',fields:{},sources:[],relations:[],evidence:[],status:'needs-review',membership:present};
         }else candidate=structuredClone(candidate);
         if(force)candidate.manual=true;
         if(['ocr','manual','screen-read'].includes(evidence?.kind))candidate.userEvidence=true;

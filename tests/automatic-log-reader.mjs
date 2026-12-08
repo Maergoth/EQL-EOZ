@@ -21,6 +21,23 @@ await feed(stamp()+'You have entered Synthetic Vale 4 (Refined).\n'+stamp()+'You
 assert.equal(records.at(-1).subject.name,'Fresh Blade');assert.equal(records.at(-1).input.zone,'Synthetic Vale');assert.equal(records.at(-1).input.instance,'unknown','Numbered difficulty is neither a distinct source zone nor a raid signal');
 await feed(stamp()+'You have entered Synthetic Vale.\n',{reset:true,start:0,logPath:'C:/Other/eqlog_Other_server.txt'});assert.equal(resets.length,3,'Source changes reset inference context');
 await reader.ingest({logExists:false});assert.equal(resets.length,4,'A missing/disabled source cancels pending source updates immediately');assert.equal(reader.parser,null);
+for(const boundary of ['oversized-line','initial-tail-fragment']){
+    const observed=[],bounded=new AutomaticLogReader({now:()=>now,onObservation:value=>observed.push(value)});let cursor=0;
+    const window=async(text,{reset=false,start=cursor,logContext}={})=>{const end=start+Buffer.byteLength(text);await bounded.ingest({logExists:true,logPath:'C:/Private/eqlog_Example_server.txt',text,startOffset:start,newOffset:end,reset,logContext});cursor=end;};
+    if(boundary==='oversized-line'){
+        await window(stamp()+'You have entered Synthetic Vale.\n',{reset:true});
+        await window('x'.repeat(65537));
+    }else{
+        const logContext={schemaVersion:1,zone:'Synthetic Vale',shortName:'',instance:'unknown',instanceId:'',visit:1,anchorAt:now-1000,latestAnchorAt:now-1000,readings:[]};
+        await window('An initial mid-line fragment without a newline',{reset:true,start:100,logContext});
+    }
+    await window(stamp()+'You have looted a False Blade from the corpse of a false rat!\n'+stamp()+'You have looted a Real Blade from the corpse of a real rat!\n');
+    assert.deepEqual(observed.map(value=>value.subject.name),['Real Blade'],`${boundary}: a later suffix is discarded through its newline before native publication authority resumes`);
+    await window('x'.repeat(65537));
+    await window(stamp()+'You have entered Synthetic Vale.\n',{reset:true,start:0});
+    await window(stamp()+'You have looted a Reset Blade from the corpse of a reset rat!\n');
+    assert.equal(observed.at(-1).subject.name,'Reset Blade',`${boundary}: a source reset clears the retired discard state`);bounded.dispose();
+}
 let releasePack;const racingRecords=[],racing=new AutomaticLogReader({now:()=>now,getPack:()=>new Promise(done=>{releasePack=done;}),onObservation:record=>racingRecords.push(record)});
 const pending=racing.ingest({logExists:true,logPath:'C:/Private/eqlog_Example_server.txt',startOffset:0,newOffset:100,reset:true,text:stamp()+'You have entered Synthetic Vale.\n'});while(!releasePack)await new Promise(done=>setTimeout(done,0));racing.reset();releasePack({});await pending;assert.equal(racing.parser,null);assert.equal(racingRecords.length,0,'A source reset while catalog lookup waits cannot restore the retired parser');racing.dispose();
 reader.dispose();const count=records.length;await feed(stamp()+'You have looted a Closed Blade from the corpse of a closed rat!\n');assert.equal(records.length,count);

@@ -1,5 +1,17 @@
 # Eye of Zomm — Product and UX Vision
 
+In `v1.0.21`, ordinary log following records more complete loot and combat while
+keeping wiki evidence reviewable. Real item names must not disappear as money;
+player deaths and generated pet names must not create automatic monster facts.
+Unknown identities and old suspect batches remain visible for review without
+changing their original evidence. The existing explicit raid-placement flow
+remains in place. See [the log audit](LOG_PARSING_AUDIT.md).
+
+New pages use Kunark Era and show that choice before Preview. Contributors
+correct known older content on the wiki after publication. Private historical
+evidence, existing article eras and saved browsing filters retain their meaning;
+see [contribution eras](CONTRIBUTION_ERAS.md).
+
 In `v1.0.20`, Contribute opens a captured drop for manual review when the wiki
 page separates loot by instance. The source label stays unconfirmed until the
 contributor chooses a placement.

@@ -67,6 +67,10 @@ jobs:
         run: npm run test:native-overlays
       - name: Test logged combatant overview and AA gains
         run: npm run test:combatant-overview
+      - name: Test corrected log events through the native Parse window
+        run: npm run test:log-release
+      - name: Test current Kunark contribution previews and preserved Classic updates
+        run: npm run test:contribution-era-workspace
       - name: Test all-panel native resize and touching overlay docks
         if: inputs.extended_ui_checks
         run: npm run test:overlay-resize

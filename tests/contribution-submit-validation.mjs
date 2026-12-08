@@ -21,7 +21,9 @@ function page(title,beforeText,afterText,{status='pending',currentText=beforeTex
 }
 function fixture(pages,{pack=catalog(),automaticItem=false,itemBaseReview=null,notableChoices=null}={}){
     const writes=[],reads=[],states=new Map(pages.map(value=>[value.title,{title:value.title,content:value.currentText,missing:!value.currentText,revision:value.currentText?value.currentText===value.afterText?10:value.baseRevision:null,pageId:1,startTimestamp:value.startTimestamp}]));
-    const client=new WikiClient({getItemCatalog:async()=>pack,fetchImpl:async()=>{throw Error('No live classification requests permitted');}});
+    // This fixture reviews historical October plans and their independent
+    // loot/base-stat policies; current-era publication is covered separately.
+    const client=new WikiClient({now:()=>Date.parse('2026-10-25T12:00:00Z'),getItemCatalog:async()=>pack,fetchImpl:async()=>{throw Error('No live classification requests permitted');}});
     client.status=async()=>({authenticated:true,user,canEdit:true,canCreate:true,canUpload:true});client.blueprints=async()=>({revision:1});
     client.page=async title=>{reads.push(title);return {...states.get(title)};};
     client.request=async params=>{

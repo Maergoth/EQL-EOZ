@@ -1,4 +1,5 @@
 import { EQLogParser } from './parser.js';
+import { defaultBrowseEra } from './contribution-era.js';
 import {frameLogLines} from './log-line-buffer.js';
 import {FEATURE_IDS,normalizeFeatures,validateFeaturePatch,featureEnabled as registryEnabled,featureForView,featureForPanel} from './feature-registry.js';
 import {mountFeatureControls} from './feature-controls.js';
@@ -490,7 +491,7 @@ async function loadPackSnapshot() {
 
     rebuildPackIndexes();
     parser.zone = loggedZoneName(pack.zones,parser.zone,parser.zoneShortName);
-    if (!settings.era) settings.era = pack.meta.currentEra || 'Classic';
+    if (!settings.era) settings.era = defaultBrowseEra(pack.meta.currentEra);
     $('#pack-version').textContent = pack.meta.version || 'unknown';
     $('#pack-mode').textContent = pack.meta.sample ? 'Sample' : 'Production';
     buildEraSelect();

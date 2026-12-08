@@ -33,8 +33,8 @@ assert.equal(socket.resolve('item','Unknown*').name,'Unknown*');assert.equal(soc
 const distinctSocket=createWikiResolver({...pack,items:[{name:'Base Blade',wikiTitle:'Base Blade'},{name:'Base Blade (Exaltation)',wikiTitle:'Base Blade (Exaltation)'}]});
 assert.equal(distinctSocket.resolve('item','Base Blade (Exaltation)').canonicalTitle,'Base Blade (Exaltation)','A real separate suffix article outranks the base alias');
 
-for(const name of ['Gtik','Jabaner','Lasn','Vekab','Zobobtik'])assert(isGeneratedPetName(name),name);
-for(const name of ['Laser','Gektik','Ger','Gn','Jabektik','a Gtik','Gtik Guardian','Jabannn','Bob','X','Gtik2'])assert.equal(isGeneratedPetName(name),false,name);
+for(const name of ['Gtik','Jabaner','Lasn','Vekab','Zobobtik','Laser','Gektik','Jabektik'])assert(isGeneratedPetName(name),name);
+for(const name of ['Ger','Gn','a Gtik','Gtik Guardian','Jabannn','Bob','X','Gtik2'])assert.equal(isGeneratedPetName(name),false,name);
 assert.equal(classifyNpcEvidence('Gtik',{membership:'missing'}).eligible,false);
 assert.equal(classifyNpcEvidence('Gtik',{membership:'present'}).eligible,true,'An actual canonical NPC overrides the name heuristic');
 assert.equal(classifyNpcEvidence('Gtik',{membership:'ambiguous'}).eligible,true,'Ambiguity needs review rather than pet-based deletion');

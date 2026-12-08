@@ -5,6 +5,16 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.0.21 - More complete logs and cleaner wiki evidence
+
+- Default new profiles to Kunark. New page submissions use Kunark Era; correct older content on the wiki after publishing. Preserve existing article eras and saved browsing filters.
+- Keep item drops whose names begin with Silver, Gold, Copper or Platinum. Only complete coin expressions are excluded as currency.
+- Count your logged damage-shield hits and critical casterless DoT ticks. Recognize spell-specific interruptions, titled NPC casters and dubious consider messages without crediting quoted chat as combat or character progress.
+- Identify other players from group-join notices and dedicated guild/group/raid chat so their deaths and corpses do not become monster facts.
+- Exclude the exact 1,190-name union of historical and current EQEmu pet generators from unconfirmed wiki discoveries and automatic NPC observations. Preserve verified real NPCs with matching names and deliberate reviewed manual monster work.
+- Hold old pending observation batches with unverified pet facts unchanged for review. Preserve original IDs, account binding and retry behavior instead of silently rewriting or discarding observations.
+- Preserve UTF-8 names across bounded reads and discard oversized or initial partial records through their newline before accepting another event. Keep 1.0.20's base-zone matching and manual raid-placement review.
+
 ## 1.0.20 - Manual review for raid loot
 
 - Use the base zone for recognized aliases, including a leading “The”, and numbered difficulty labels in new drop reports. Exact zone matches take precedence, and ambiguous names stay as reported.

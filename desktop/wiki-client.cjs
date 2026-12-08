@@ -154,6 +154,8 @@ class WikiClient {
         const named=batch.events.some(event=>Object.hasOwn(event,'characterName'));
         if(named)try{for(const event of batch.events)if(Object.hasOwn(event,'characterName')&&normalizeCharacterName(event.characterName)!==event.characterName)throw Error('name');}catch{throw new WikiError('observations','Invalid public observation character name.');}
         const json=JSON.stringify(batch);if(Buffer.byteLength(json)>262144)throw new WikiError('observations','The observation batch exceeds 256 KiB.');
+        const catalog=await this.getItemCatalog?.()||{};
+        for(const event of batch.events)for(const name of new Set([event.npc,event.npcTitle].filter(Boolean)))await this.assertNpcEvidenceAllowed(name,{catalog,code:'observation-pet-review'});
         const status=await this.expectedUser(expectedUser,{requireEdit:false});
         if(named&&(!this.observationCapability?.characterNameSupported||this.observationCapability.account.id!==status.user.id||this.observationCapability.account.name!==status.user.name))throw new WikiError('observation-capability','The wiki does not currently support public character names. Keep this batch unchanged.');
         const token=await this.csrf(status.user);
@@ -217,6 +219,33 @@ class WikiClient {
     }
     async assertContributionAllowed(kind,name,catalog){
         if(typeof this.isContributionIgnored==='function'&&await this.isContributionIgnored({kind,name},catalog))throw new WikiError('contribution-ignored',name+' is permanently ignored on this device. Restore it in Contribution History before contributing it.');
+    }
+    async assertNewPageEra(source){
+        const {publicationEraAtTime}=await import('../app/contribution-era.js'),{contributionTemplates}=await models(),requiredEra=publicationEraAtTime(this.now());
+        if(requiredEra!=='Kunark Era')return;
+        const first=source.replace(/^\uFEFF/,'').replace(/^(?:\s|<!--[\s\S]*?-->)+/,'');
+        const eras=[...source.matchAll(/\{\{\s*(?:Template\s*:\s*)?([A-Za-z][A-Za-z0-9_ ]*Era)\s*(?=[|}])/g)].filter(match=>contributionTemplates(source,match[1].trim()).some(template=>template.start===match.index)).map(match=>match[1].trim().replace(/_/g,' ').toLowerCase());
+        if(!/^\{\{\s*(?:Template\s*:\s*)?Kunark[ _]+Era\s*\}\}/i.test(first)||eras.length!==1||eras[0]!==requiredEra.toLowerCase())throw new WikiError('era-review','New EoZ pages must use Kunark Era. Prepare a fresh Preview; the saved review has been retained unchanged. Era corrections can be made on the wiki after publication.');
+    }
+    async assertNpcEvidenceAllowed(name,{catalog=null,livePage=null,manualReview=false,allowLive=false,code='pet-review'}={}){
+        const [{isOwnedPetName,isGeneratedPetName},{createWikiResolver},{contributionTemplates}]=await Promise.all([import('../app/generated-pets.js'),import('../app/wiki-identity.js'),models()]);
+        catalog??=await this.getItemCatalog?.()||{};
+        // Generic article presence can describe an item with the same name.
+        // Only the typed NPC inventory can override the name heuristic.
+        if(this.npcEvidenceCatalog!==catalog){this.npcEvidenceCatalog=catalog;this.npcEvidenceResolver=createWikiResolver({...catalog,wikiEntities:{...catalog.wikiEntities,titles:[]}});}
+        const found=this.npcEvidenceResolver.resolve('npc',name),spellings=[name,found.canonicalTitle,...(found.candidates||[]),livePage?.title].filter(Boolean);
+        if(spellings.some(isOwnedPetName))throw new WikiError(code,'Player and monster pets cannot be contributed as monsters or drop sources. Pending observations are retained unchanged.');
+        if(!spellings.some(isGeneratedPetName)||manualReview)return;
+        if(found.membership==='ambiguous')throw new WikiError(code,'This generated pet-name match has competing NPC identities. Review the real monster explicitly; pending observations are retained unchanged.');
+        if(livePage){
+            if(livePage.missing===false&&(livePage.namespace===undefined||livePage.namespace===0)&&contributionTemplates(livePage.content||'','Namedmobpage').length)return;
+            throw new WikiError(code,'The current wiki page no longer verifies this generated name as a real NPC. Prepare an explicit manual monster review; pending observations are retained unchanged.');
+        }
+        if(found.membership==='present')return;
+        if(!livePage&&allowLive)livePage=await this.contributionPage(name,'npc');
+        if(isOwnedPetName(livePage?.title))throw new WikiError(code,'Player and monster pets cannot be contributed as monsters or drop sources. Pending observations are retained unchanged.');
+        if(livePage?.missing===false&&(livePage.namespace===undefined||livePage.namespace===0)&&contributionTemplates(livePage.content||'','Namedmobpage').length)return;
+        throw new WikiError(code,'This name matches the supported pet-name generator without a verified real NPC. Prepare an explicit manual monster review; pending observations are retained unchanged.');
     }
     async invalidateLivePage(title){try{await this.onWikiPageChanged?.(title);}catch{/* A public cache failure cannot undo a real wiki save. */}}
     async assertPendingPlanIgnores(plan,page,catalog){
@@ -314,7 +343,7 @@ class WikiClient {
         result.url=`${this.origin}/index.php?title=Help%3AContents&oldid=${page.revision}`;
         this.blueprintCache={checkedAt:this.now(),value:result};return copy(result);
     }
-    digest(plan) {return hash(JSON.stringify({id:plan.id,wikiOrigin:plan.wikiOrigin,expectedUser:plan.expectedUser,blueprintRevision:plan.blueprintRevision,pages:plan.pages.map(page=>({title:page.title,beforeHash:page.beforeHash,afterHash:page.afterHash,baseRevision:page.baseRevision})),...(plan.recoveredLoot?.length?{recoveredLoot:plan.recoveredLoot}:{}),...(plan.lootClassifications?{lootClassifications:plan.lootClassifications}:{}),...(plan.itemBaseReview?{itemBaseReview:plan.itemBaseReview}:{}),...(plan.zoneCreation?{zoneCreation:plan.zoneCreation}:{}),...(plan.notableChoices?.length?{notableChoices:plan.notableChoices}:{}),...(plan.attachment?{attachment:{id:plan.attachment.id,filename:plan.attachment.filename,sha256:plan.attachment.sha256,caption:plan.attachment.caption,license:plan.attachment.license}}:{}),...(plan.automaticItem?{automaticItem:plan.automaticItem}:{}),...(plan.automaticSource?{automaticSource:plan.automaticSource}:{}),blockers:plan.blockers,matchesReviewed:plan.matchesReviewed}));}
+    digest(plan) {return hash(JSON.stringify({id:plan.id,wikiOrigin:plan.wikiOrigin,expectedUser:plan.expectedUser,blueprintRevision:plan.blueprintRevision,pages:plan.pages.map(page=>({title:page.title,beforeHash:page.beforeHash,afterHash:page.afterHash,baseRevision:page.baseRevision})),...(plan.recoveredLoot?.length?{recoveredLoot:plan.recoveredLoot}:{}),...(plan.lootClassifications?{lootClassifications:plan.lootClassifications}:{}),...(plan.itemBaseReview?{itemBaseReview:plan.itemBaseReview}:{}),...(plan.npcNameReview?{npcNameReview:plan.npcNameReview}:{}),...(plan.zoneCreation?{zoneCreation:plan.zoneCreation}:{}),...(plan.notableChoices?.length?{notableChoices:plan.notableChoices}:{}),...(plan.attachment?{attachment:{id:plan.attachment.id,filename:plan.attachment.filename,sha256:plan.attachment.sha256,caption:plan.attachment.caption,license:plan.attachment.license}}:{}),...(plan.automaticItem?{automaticItem:plan.automaticItem}:{}),...(plan.automaticSource?{automaticSource:plan.automaticSource}:{}),blockers:plan.blockers,matchesReviewed:plan.matchesReviewed}));}
     // Native-only observed relation planner. No renderer IPC exposes this
     // method. The source is authored once on its existing monster page;
     // reciprocal item displays are the wiki renderer/exporter's responsibility.
@@ -324,6 +353,7 @@ class WikiClient {
         const resolver=createWikiResolver(catalog||{}),fact=contributionRelation(relation,{resolver});
         if(fact?.instance==='raid')throw new WikiError('source-review','Raid loot edits need manual review in Contribute.');
         if(!fact||!namedUser(account)||!['explicit-corpse','recent-kill'].includes(evidence)||typeof observationId!=='string'||observationId.length>240||!/^[a-f0-9]{64}$/.test(relationKey||'')||npcPage?.missing||npcPage?.title!==fact.npc||itemPage?.missing||itemPage?.title!==fact.item)throw new WikiError('source-review','The observed source requires manual review.');
+        await this.assertNpcEvidenceAllowed(fact.npc,{catalog:catalog||{},livePage:npcPage});
         const coverage=liveContributionCoverage(catalog,fact,{resolver,itemPage,npcPage,automatic:true});
         if(coverage.state!=='uncovered')throw new WikiError('source-review','This source is covered or its authored loot field needs review.');
         const classification=classifyCachedLoot(catalog,fact.item,[fact.npc],{resolver});
@@ -339,12 +369,16 @@ class WikiClient {
     }
     async preparePlan({ candidate, relatedPages=[], matchesReviewed=false, editedText=null,sourceItemHints=[] }={}) {
         await this.load();
+        const {publicationEraAtTime}=await import('../app/contribution-era.js');
+        candidate={...candidate,era:publicationEraAtTime(this.now())};
         const {buildContributionDraft,contributionTitle,contributionNameKey,patchContributionRelationship,patchContributionPrimary,contributionItemEffects,normalizeContributionCandidate,contributionTemplates,contributionNpcLootKind,contributionNpcLootEntries,contributionZoneLootEntries,contributionNpcLootSetCoverage,contributionZoneLootSetCoverage,contributionZoneUsesDynamicList,contributionItemHasStats,contributionZoneHasLootRow,contributionNpcReferences,assertZoneCreationLayout,safeZoneMapFilename}=await models();
-        const {isOwnedPetName}=await import('../app/generated-pets.js');
+        const {isOwnedPetName,isGeneratedPetName}=await import('../app/generated-pets.js');
         const list=value=>Array.isArray(value)?value:[];
         if(!Array.isArray(relatedPages))throw new WikiError('sources','Provide related page changes as a list.');
         const petNpc=candidate?.kind==='npc'&&[candidate.name,candidate.title].some(isOwnedPetName),petSource=list(candidate?.sources).some(source=>source.confirmed&&isOwnedPetName(source.npc)),petPopulation=['knownNPCs','notableNPCs','raidNotableNPCs'].some(key=>list(candidate?.fields?.[key]?.value).some(isOwnedPetName)),petRelation=list(candidate?.relations).some(relation=>relation.type==='drop-source'&&isOwnedPetName(relation.name)),petRelated=relatedPages.some(related=>isOwnedPetName(related.npcTitle)||related.role==='npc-loot'&&isOwnedPetName(related.title));
         if(petNpc||petSource||petPopulation||petRelation||petRelated)throw new WikiError('pet','Player and monster pets cannot be contributed as monsters or drop sources.');
+        const observedGeneratedNames=[...new Set([...(candidate?.kind==='npc'?[candidate.name,candidate.title]:[]),...list(candidate?.sources).filter(source=>source.confirmed).map(source=>source.npc),...['knownNPCs','notableNPCs','raidNotableNPCs'].flatMap(key=>list(candidate?.fields?.[key]?.value)),...list(candidate?.relations).filter(relation=>relation.type==='drop-source').map(relation=>relation.name),...relatedPages.filter(related=>related.confirmed===true).map(related=>related.npcTitle||(related.role==='npc-loot'?related.title:null))].filter(name=>typeof name==='string'&&isGeneratedPetName(name)))].slice(0,500);
+        const manualNpcReview=candidate?.manual===true&&matchesReviewed===true;
         // Device ignores apply before account or live wiki lookups, including
         // explicit related writes. The same targets are rechecked before save.
         if(['npc','item'].includes(candidate?.kind))await this.assertContributionAllowed(candidate.kind,candidate.title||candidate.name);
@@ -387,7 +421,7 @@ class WikiClient {
             }
             candidate={...candidate,relations};
         }
-        let draft=buildContributionDraft(candidate,blueprint);
+        let draft=buildContributionDraft(candidate,blueprint,{now:this.now()});
         const matches=await this.findMatches({name:draft.title,kind:draft.kind});let primary=await this.page(draft.title);
         const exactMatches=matches.matches.filter(match=>match.exact&&match.pageId);
         // The search response provides the actual case-sensitive title. A
@@ -424,7 +458,7 @@ class WikiClient {
         }
         // MediaWiki normalizes the first title letter. Itempage decides whether
         // to render the article or only a tooltip by exact FULLPAGENAME equality.
-        draft=buildContributionDraft({...candidate,title:primary.title},blueprint);
+        draft=buildContributionDraft({...candidate,title:primary.title},blueprint,{now:this.now()});
         const itemStatsProof={},verifyItemStats=async title=>{
             if(contributionItemHasStats(classificationCatalog,title))return true;
             const state=await itemState(title),planned=normalizedCandidate.kind==='item'&&contributionNameKey(state.title)===contributionNameKey(primary.title)&&state.missing?draft.text:state.content;
@@ -434,6 +468,7 @@ class WikiClient {
         const updating=!primary.missing&&normalizedCandidate.intent==='update';
         let patch=null;if(updating)try{patch=patchContributionPrimary(primary.content,{...candidate,title:primary.title},{pack:classificationCatalog,itemStats:itemStatsProof});for(const item of lootRecovery?.items||[]){const recovered=patchContributionRelationship(patch.text,{role:'npc-loot',itemTitle:item.title,zoneTitle:normalizedCandidate.zone,instance:normalizedCandidate.instance,lootKind:normalizedCandidate.field('lootKinds')?.[item.title],preserveExisting:true},{pack:classificationCatalog});patch.text=recovered.text;patch.warnings.push(...recovered.warnings||[]);}}catch(error){patch={text:primary.content,warnings:[],blockers:[safeMessage(error.message)]};}
         const plan={schemaVersion:1,id:this.id(),wikiOrigin:this.origin,expectedUser:account.user,blueprintRevision:blueprint.revision,createdAt:new Date(this.now()).toISOString(),pages:[],warnings:[...(updating?patch.warnings:draft.warnings),...(lootRecovery?.warnings||[])],blockers:[...(updating?patch.blockers||[]:draft.blockers),...(lootRecovery?.blockers||[])],matches,matchesReviewed:matchesReviewed===true,recoveredLoot:lootRecovery?.items||[],...(lootRecovery?{lootRecovery:{complete:lootRecovery.complete,checkedSources:lootRecovery.checkedSources,npcTitle:primary.title,zoneTitle:normalizedCandidate.zone,instance:normalizedCandidate.instance}}:{}),...(attachment?{attachment}:{})};
+        if(manualNpcReview||observedGeneratedNames.length)plan.npcNameReview={schemaVersion:1,manual:manualNpcReview,observedNames:observedGeneratedNames};
         plan.notableChoices=normalizedCandidate.kind==='npc'&&typeof normalizedCandidate.field('notable')==='boolean'?[{npcTitle:primary.title,zoneTitle:normalizedCandidate.zone,value:normalizedCandidate.field('notable')}]:normalizedCandidate.kind==='zone'&&normalizedCandidate.field('notable')===true?(normalizedCandidate.field('knownNPCs')||[]).map(npcTitle=>({npcTitle,zoneTitle:primary.title,value:true})):[];
         if(normalizedCandidate.kind==='zone'&&!updating){
             for(const [field,instance]of [['notableNPCs','normal'],...(normalizedCandidate.field('raidAvailability')==='yes'?[['raidNotableNPCs','raid']]:[])])for(const npcTitle of list(normalizedCandidate.field(field)))plan.notableChoices.push({npcTitle,zoneTitle:primary.title,instance,value:true});
@@ -476,6 +511,7 @@ class WikiClient {
             afterText=editedText;plan.warnings.push('The primary wikicode was manually edited; review the complete text.');
         }
         if(plan.zoneCreation)try{assertZoneCreationLayout(afterText,plan.zoneCreation);}catch(error){plan.blockers.push(safeMessage(error.message));}
+        if(primary.missing)try{await this.assertNewPageEra(afterText);}catch(error){plan.blockers.push(safeMessage(error.message));}
         const {ensureEoZPageCategory}=await pageCategories();
         const addPage=(state,after,role)=>{const afterText=normalizeWikiSubmissionText(ensureEoZPageCategory(after));const page={id:this.id(),title:state.title,pageId:state.pageId,operation:state.missing?'create':'replace-reviewed',beforeText:state.content,afterText,baseRevision:state.revision,baseTimestamp:state.timestamp,startTimestamp:state.startTimestamp,beforeHash:hash(state.content),afterHash:hash(afterText),role,status:'pending',result:null};plan.pages.push(page);};
         addPage(primary,afterText,'primary');
@@ -483,7 +519,7 @@ class WikiClient {
             const title=contributionTitle(effect.name);if(plan.pages.some(page=>page.title===title))continue;
             const state=await this.contributionPage(title,'spell');if(!state.missing)continue;
             const effectCandidate={kind:'spell',name:state.title,era:normalizedCandidate.era,playerText:'?',fields:{itemsWithEffect:{value:[primary.title],confirmed:true},castTime:{value:effect.castTime||'?',confirmed:true}}};
-            const effectDraft=buildContributionDraft(effectCandidate,blueprint);
+            const effectDraft=buildContributionDraft(effectCandidate,blueprint,{now:this.now()});
             if(effectDraft.blockers.length){plan.warnings.push(`${title}: the effect page requires manual review (${effectDraft.blockers.join(' ')}).`);continue;}
             if(plan.pages.length>=11){plan.warnings.push(`${title}: too many related pages; create this effect separately.`);continue;}
             addPage(state,effectDraft.text,'spell-effect');
@@ -672,6 +708,7 @@ class WikiClient {
         const {validateItemBaseReview}=await import('../app/item-base-review.js'),{tierZeroRecoveryNoteMatches}=await import('../app/contribution-tier-zero.js');
         const itemStats=source=>contributionTemplates(source,'Itempage').flatMap(template=>template.fields.filter(field=>field.name.toLowerCase()==='statsblock').map(field=>field.value.replace(/\r\n?/g,'\n').trim()));
         const catalog=await this.getItemCatalog?.()||{},resolver=createWikiResolver(catalog),states=new Map(),pending=new Map();
+        const manualReview=plan.npcNameReview?.schemaVersion===1&&plan.npcNameReview.manual===true&&plan.matchesReviewed===true&&!plan.automaticSource&&!plan.automaticItem;
         const identity=(kind,title)=>wikiPageTitleKey(resolver.resolve(kind,title).canonicalTitle||title),entryKey=entry=>entry.card+'|'+(entry.instance||'normal')+'|'+entry.kind+'|'+identity('item',entry.itemTitle),referenceKey=entry=>entry.kind+'|'+(entry.card||'')+'|'+(entry.instance||'normal')+'|'+identity('item',entry.itemTitle||'')+'|'+identity('npc',entry.npcTitle);
         const allLootEntries=source=>[...contributionNpcLootEntries(source),...contributionZoneLootEntries(source)];
         const itemStatsChecks=new Map(),verifyZoneItemStats=async title=>{
@@ -697,6 +734,8 @@ class WikiClient {
             // A lost response can already have applied the exact reviewed edit.
             // Reconcile it before applying today's rules to remaining writes.
             if(!state.missing&&hash(state.content)===hash(afterText)){page.status='applied';page.result={revision:state.revision,reconciled:true};await this.invalidateLivePage(page.title);await this.persist();continue;}
+            if(page.operation==='create'&&state.missing)await this.assertNewPageEra(afterText);
+            for(const name of (Array.isArray(plan.npcNameReview?.observedNames)?plan.npcNameReview.observedNames:[]).slice(0,500))await this.assertNpcEvidenceAllowed(name,{catalog,manualReview,allowLive:true});
             await this.assertPendingPlanIgnores(plan,page,catalog);
             const itemPage=contributionTemplates(afterText,'Itempage').length>0,npcPage=contributionTemplates(afterText,'Namedmobpage').length>0;
             if(itemPage||npcPage)await this.assertContributionAllowed(itemPage?'item':'npc',page.title,catalog);
@@ -710,8 +749,9 @@ class WikiClient {
                 if(!review?.ok)throw new WikiError('needs-review','The saved ranked item base-stat recovery needs review under the current scaling rules. '+(review?.reason||'This legacy plan has no saved recovery proof.')+' Prepare a fresh Preview before publishing.');
             }
             if(contributionTemplates(afterText,'Namedmobpage').length&&isOwnedPetName(resolver.resolve('npc',page.title).canonicalTitle||page.title))throw new WikiError('pet-review','This saved plan targets a pet. Prepare a fresh Preview without pet contributions.');
+            if(npcPage)await this.assertNpcEvidenceAllowed(page.title,{catalog,livePage:state,manualReview});
             const beforeReferences=new Set(contributionNpcReferences(page.beforeText).map(referenceKey));
-            for(const entry of contributionNpcReferences(afterText))if(entry.kind==='npc-card'||!beforeReferences.has(referenceKey(entry))){await this.assertContributionAllowed('npc',entry.npcTitle,catalog);const npc=resolver.resolve('npc',entry.npcTitle).canonicalTitle||entry.npcTitle;if(isOwnedPetName(npc))throw new WikiError('pet-review','This saved plan includes a pet monster or drop source. Prepare a fresh Preview without pets.');}
+            for(const entry of contributionNpcReferences(afterText))if(entry.kind==='npc-card'||!beforeReferences.has(referenceKey(entry))){await this.assertContributionAllowed('npc',entry.npcTitle,catalog);const npc=resolver.resolve('npc',entry.npcTitle).canonicalTitle||entry.npcTitle;if(isOwnedPetName(npc))throw new WikiError('pet-review','This saved plan includes a pet monster or drop source. Prepare a fresh Preview without pets.');await this.assertNpcEvidenceAllowed(entry.npcTitle,{catalog,livePage:npcPage&&entry.npcTitle===page.title?state:null,manualReview,allowLive:true});}
             for(const entry of contributionNpcReferences(afterText))if(entry.kind==='zone-population'&&!beforeReferences.has(referenceKey(entry))&&!(Array.isArray(plan.notableChoices)?plan.notableChoices:[]).slice(0,100).some(choice=>choice.value===true&&identity('npc',choice.npcTitle)===identity('npc',entry.npcTitle)&&identity('zone',choice.zoneTitle)===identity('zone',page.title)&&(!choice.instance||choice.instance===(entry.instance||'normal'))))throw new WikiError('notable-review',entry.npcTitle+' has no saved Notable choice for this zone summary. Prepare a fresh Preview and answer whether the monster is Notable.');
             const beforeEntries=allLootEntries(page.beforeText),before=new Set(beforeEntries.map(entryKey));
             for(const entry of allLootEntries(afterText))if(!before.has(entryKey(entry))){
@@ -767,6 +807,7 @@ class WikiClient {
                     const params={action:'edit',title:page.title,text:afterText,summary:plan.automaticItem?'Eye of Zomm captured item contribution':plan.automaticSource?'Eye of Zomm loot source observation':'Player-reviewed Eye of Zomm contribution',assert:'user',assertuser:plan.expectedUser.name,token,starttimestamp:page.startTimestamp,watchlist:'preferences',...(page.operation==='create'?{createonly:'1'}:{nocreate:'1',baserevid:String(page.baseRevision)})};
                     if(beforeWrite)await beforeWrite('edit',plan);
                     await this.assertPendingPlanIgnores(plan,page);
+                    if(page.operation==='create')await this.assertNewPageEra(afterText);
                     const result=await this.request(params,{post:true});
                     if(result.edit?.result!=='Success')throw new WikiError(result.edit?.code||'edit-result',result.edit?.info||'The wiki did not confirm this edit. Open the wiki editor to resolve any challenge.');
                     page.status='applied';page.result={revision:result.edit.newrevid||result.edit.oldrevid,pageId:result.edit.pageid,nochange:Boolean(result.edit.nochange)};await this.invalidateLivePage(page.title);await this.persist();

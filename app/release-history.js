@@ -2,6 +2,50 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.0.21",
+  "title": "More complete logs and cleaner wiki evidence",
+  "changes": [
+    "Default new profiles to Kunark and use Kunark Era for new submitted pages. Correct older content on the wiki after publishing; existing article eras and saved browsing selections stay unchanged.",
+    "Keep metal-named item drops while excluding complete coin messages.",
+    "Count your damage shields and critical casterless damage ticks, recognize interrupted casts and titled NPCs, and keep quoted chat out of combat facts.",
+    "Exclude positively identified players and the historical/current EQEmu pet-name set from unconfirmed monster observations; preserve verified real NPC name collisions.",
+    "Keep suspect older observation batches unchanged for review, preserve UTF-8 names across log reads and discard incomplete oversized records safely.",
+    "Retain base-zone matching and manual review for raid-specific loot placement."
+  ],
+  "steps": [
+    {
+      "title": "Count your logged damage shields",
+      "image": "1.0.21/logged-shield-damage",
+      "view": "combat",
+      "action": "Open Combat",
+      "copy": "Open the Parse overlay, select Damage and expand your character. Logged YOUR thorns and frost messages now contribute to your damage. A spell interrupted before its unknown-caster tick does not give that tick credit to your character.",
+      "alt": "Actual native Parse Damage tab shows a synthetic character with 162 damage: 120 slash, 24 frost damage shield and 18 thorns damage shield.",
+      "caption": "Production parser, compact session snapshot and native Parse renderer with synthetic records in an isolated sandboxed Electron profile. External requests are blocked. No player log, installed profile or physical-game pixels were used.",
+      "imageSha256": "d946f5f2e9cdcb1ec9c1e4c2294292ed8cf835bb4871b5fbf738ab81c3bd2bc1"
+    },
+    {
+      "title": "Retain unknown damage attribution",
+      "image": "1.0.21/critical-dot-taken",
+      "view": "combat",
+      "action": "Open Combat",
+      "copy": "Use Taken to review incoming damage. Critical casterless ticks now count without inventing an attacker. This synthetic example separates nine damage from a named shield wearer and seven damage from an unknown source. Healing and granted rune capacity remain separate measures.",
+      "alt": "Actual native Parse Taken tab shows a synthetic character with 16 damage taken: nine from a synthetic sentinel and seven from an unknown attacker. A comma-titled NPC retains its full name.",
+      "caption": "The same parser-driven synthetic session also verifies a titled caster and interrupted-cast noncredit, plus separate healing and rune totals. Native layout is checked at normal and narrow sizes; this is fixture evidence, not installed-game acceptance.",
+      "imageSha256": "73d882ffdb695c4ceac985bca7bd648bbc7a77d7851a5fa35ee919d1f463b1db"
+    },
+    {
+      "title": "Publish new pages in Kunark",
+      "image": "1.0.21/kunark-submissions",
+      "view": "contribute",
+      "action": "Open Contribute",
+      "copy": "New EoZ pages use Kunark Era, including older captures and drafts reviewed now. The era field is read-only in Contribute. If the item or monster belongs to another era, correct the era on the wiki after publication. Updates to existing Classic pages keep their existing era.",
+      "alt": "Actual Contribute editor for a synthetic monster shows a read-only Kunark Era field and guidance to correct the era on the wiki after publication if needed.",
+      "caption": "Production Contribute component and page builder in an isolated sandboxed Electron profile with synthetic wiki services. Earlier Classic evidence, a stale Classic-only blueprint and Classic browse context cannot select Classic for a new page; the existing Classic update remains Classic. Three local previews and zero wiki writes.",
+      "imageSha256": "90a4b888d9decd8355c9d548883c12955656998558ecff7c5046a33d7fdeceeb"
+    }
+  ]
+},
+{
   "version": "1.0.20",
   "title": "Manual review for raid loot",
   "changes": [

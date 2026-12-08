@@ -114,6 +114,19 @@ kill inference also needs a preceding same-log, same-zone, same-instance kill.
 Historical replay, arbitrary chat, renderer-created observations and a nearby
 consider are not equivalent authorization.
 
+The native witness and renderer share `app/log-line-buffer.js` for bounded
+line framing. A discarded oversized line or an initial tail that starts inside
+a line stays discarded through its newline, including across later byte windows.
+Only the next complete record can authorize a source observation; resetting the
+selected source clears both pending text and discard state.
+`tests/automatic-log-reader.mjs` covers these native authority boundaries with
+synthetic split records, alongside continuity, freshness and replay checks.
+Native bounded reads also retain an unfinished UTF-8 character at its original
+byte offset until the next read, so a window boundary cannot change an item or
+monster name. At an incomplete file tail the cursor waits for the remaining
+bytes; malformed bytes still advance with replacement semantics.
+`tests/log-read-window.mjs` checks byte limits, offsets and append recovery.
+
 The renderer queue aggregates the same observation into item, NPC and zone
 candidates. `contributionReasons()` primarily compares the observed source
 against item `dropSources`; its three candidate shapes can therefore repeat the

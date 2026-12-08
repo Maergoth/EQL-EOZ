@@ -8,7 +8,7 @@ import { packagedArchivePaths, PACKAGED_RUNTIME_SOURCES, PACKAGED_RUNTIME_IMAGES
 
 const bootstrapPath = 'app/data/eye-of-zomm-pack.bootstrap.json';
 const requiredModules = [
-    'app/appearance.js', 'app/appearance-presets.json', 'app/appearance-presets.generated.js', 'desktop/appearance.cjs', 'desktop/linux-runtime.cjs', 'desktop/log-selection.cjs', 'desktop/atomic-write-json.cjs',
+    'app/appearance.js', 'app/appearance-presets.json', 'app/appearance-presets.generated.js', 'desktop/appearance.cjs', 'desktop/linux-runtime.cjs', 'desktop/log-selection.cjs', 'desktop/log-read-window.cjs', 'desktop/atomic-write-json.cjs',
     bootstrapPath,'app/assets/eye-of-zomm.svg',
     'app/whats-new.js','app/whats-new.css','app/release-history.js','app/release-history-state.js','desktop/window-placement.cjs',
     'app/overlay-map.html','app/map-overlay-3d.js','app/zoneviewer/overlay-mode.js','desktop/overlay-map-policy.cjs',
@@ -16,6 +16,7 @@ const requiredModules = [
     'app/trigger-match-core.js', 'app/trigger-matcher.js', 'app/workers/trigger-match.worker.js',
     'app/timer-alerts.js', 'desktop/discovery-host.cjs', 'desktop/overlay-host.cjs', 'desktop/overlay-docking.cjs', 'desktop/overlay-preload.cjs', 'app/character-walkthrough.js',
     'app/contribution-evidence.js','app/contribution-choice-picker.js','app/contribution-review-view.js','app/character-class-picker.js','app/eoz-page-category.js',
+    'app/contribution-era.js',
     'app/character-screenshot.js','app/character-screenshot-picker.js','desktop/character-screenshot-image.cjs','desktop/character-screenshots.cjs',
     'app/contribution-history.js','desktop/contribution-history.cjs','app/loot-classification.js',
     'app/contribution-ignore-identity.js','app/ignored-entities-view.js','desktop/contribution-ignores.cjs',

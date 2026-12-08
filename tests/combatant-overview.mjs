@@ -227,6 +227,65 @@ shields.parse(line(8,"a synthetic rat is burned by Synthetic's flames for 999 po
 shields.setCharacterFromFilename('eqlog_Second_example.txt');shields.parse(line(9,"a synthetic rat is burned by Synthetic's flames for 3 points of non-melee damage."));assert.equal(shields.snapshot().totalDamage,22,'The prior selected character’s shield becomes a nearby actor after a source switch');
 assert.equal(actor(shields.snapshot(),'Synthetic').damage,25);assert(!actor(shields.snapshot(),'Second'));
 
+// The own-shield message uses YOUR, with no possessive actor name. It has the
+// same measured damage authority as the named form, without becoming a swing.
+const yourShields=make();
+for(const [second,verb,effect,amount] of [[0,'burned','flames',11],[1,'pierced','thorns',13],[2,'tormented','frost',17]]){
+    const event=yourShields.parse(line(second,`a synthetic target is ${verb} by YOUR ${effect} for ${amount} points of non-melee damage.`));
+    assert.equal(event.type,'damage');assert.equal(event.kind,'damage-shield');assert.equal(event.source,`Damage shield: ${effect}`);assert.equal(event.swingEligible,undefined);
+}
+const titledShield=yourShields.parse(line(2,'Synthetic Warden, the Keeper of Tests is pierced by YOUR thorns for 19 points of non-melee damage.'));
+assert.equal(titledShield.victim,'Synthetic Warden, the Keeper of Tests');assert.equal(titledShield.amount,19);
+let yourShieldSnapshot=yourShields.snapshot();
+assert.equal(yourShieldSnapshot.totalDamage,60);assert.equal(yourShieldSnapshot.totalTaken,0);assert.equal(actor(yourShieldSnapshot,'Synthetic').damage,60);assert.equal(actor(yourShieldSnapshot,'a synthetic target').taken,41);assert.equal(actor(yourShieldSnapshot,'Synthetic Warden, the Keeper of Tests').taken,19);
+const beforeYourShields=JSON.stringify(yourShieldSnapshot.combatants);
+for(const body of [
+    "Witness says, 'a synthetic target is pierced by YOUR thorns for 999 points of non-melee damage.'",
+    "Witness says, 'a synthetic target is pierced by YOUR thorns for 999 points of non-melee damage.",
+    'Witness says, a synthetic target is pierced by YOUR thorns for 999 points of non-melee damage.',
+    'a synthetic target is burned by YOUR thorns for 999 points of non-melee damage.',
+    'a synthetic target is pierced by YOUR thorns for 999 points of absorption.',
+    'a synthetic target is pierced by YOUR thorns for 999 points of non-melee damage. (Unrecognized)',
+    'Your thorns damage a synthetic target.'
+])assert(!['damage','taken','combatant-damage'].includes(yourShields.parse(line(3,body))?.type),body);
+assert.equal(JSON.stringify(yourShields.snapshot().combatants),beforeYourShields);
+for(const options of [{recordSession:false},{recordCombat:false}])yourShields.parse(line(4,'a synthetic target is pierced by YOUR thorns for 999 points of non-melee damage.'),options);
+assert.equal(JSON.stringify(yourShields.snapshot().combatants),beforeYourShields,'Context-only and disabled-combat reads do not count own shield damage');
+yourShields.setCharacterFromFilename('eqlog_Second_example.txt');
+yourShields.parse(line(5,'a synthetic target is pierced by YOUR thorns for 19 points of non-melee damage.'));
+yourShieldSnapshot=yourShields.snapshot();assert.equal(actor(yourShieldSnapshot,'Synthetic').damage,60);assert.equal(actor(yourShieldSnapshot,'Second').damage,19,'YOUR follows the selected log identity');
+
+// A single logged ", the " epithet belongs to the actor/recipient identity;
+// it must work consistently across measured actions and cast metadata.
+const titledCombat=make(),titledName='Synthetic Warden, the Keeper of Tests';
+const titledCast=titledCombat.parse(line(0,`${titledName} begins casting Synthetic Rot.`));
+assert.equal(titledCast.type,'combatant-cast-begin');assert.equal(titledCast.actor,titledName);assert.deepEqual(titledCombat.snapshot().combatants,[]);
+const titledTick=titledCombat.parse(line(1,'a synthetic target has taken 7 damage by Synthetic Rot.'));
+assert.equal(titledTick.actor,titledName);assert.equal(titledTick.actorAttribution,'cast-order');
+for(const [second,body] of [
+    [2,`${titledName} hits Ally for 11 points of damage.`],
+    [3,`Ally hit ${titledName} for 13 points of fire damage by Synthetic Flame.`],
+    [4,`${titledName} has taken 17 damage from Synthetic Blight by Ally.`],
+    [5,`${titledName} healed Ally for 19 hit points by Synthetic Mend.`],
+    [6,`Ally healed ${titledName} for 23 hit points.`],
+    [7,`Ally is pierced by ${titledName}'s thorns for 29 points of non-melee damage.`]
+])assert(titledCombat.parse(line(second,body)),body);
+const titledState=titledCombat.snapshot(),titledActor=actor(titledState,titledName);
+assert.equal(titledActor.damage,47);assert.equal(titledActor.taken,30);assert.equal(titledActor.healing,19);assert.equal(titledState.totalDamage,0);assert.equal(titledState.totalHealing,0);assert.equal(titledState.totalTaken,0);
+assert(!titledState.combatants.some(row=>row.name==='Synthetic Warden the Keeper of Tests'),'Validation must never strip the comma from the retained identity');
+const beforeTitled=JSON.stringify(titledState.combatants);
+for(const body of [
+    "Witness says, 'Synthetic Warden, the Keeper of Tests begins casting Synthetic Rot.'",
+    "Witness says, 'Synthetic Warden, the Keeper of Tests hits Ally for 999 points of damage.'",
+    "Witness tells you, 'Ally healed Synthetic Warden, the Keeper of Tests for 999 hit points.'",
+    'Synthetic Warden, a Keeper begins casting Synthetic Rot.',
+    'Synthetic Warden, the Keeper, the Other begins casting Synthetic Rot.',
+    'Synthetic Warden, the Keeper, the Other hits Ally for 999 points of damage.',
+    'Witness says, a synthetic target is pierced by YOUR thorns for 999 points of non-melee damage.',
+    `${'x'.repeat(181)}, the Keeper begins casting Synthetic Rot.`
+])assert(!['damage','taken','combatant-damage','heal','combatant-heal','combatant-cast-begin'].includes(titledCombat.parse(line(8,body))?.type),body);
+assert.equal(JSON.stringify(titledCombat.snapshot().combatants),beforeTitled,'Quoted messages, arbitrary commas and oversized identities retain no combat credit');
+
 const addedMelee=make();
 assert.equal(addedMelee.parse(line(0,'Ally reaves a synthetic rat for 12 points of damage.')).type,'combatant-damage');
 assert.equal(addedMelee.parse(line(1,'a synthetic rat smites Ally for 8 points of damage.')).type,'combatant-damage');

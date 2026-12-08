@@ -22,6 +22,17 @@ submissions; known players and pets are excluded. Captured triggering lines stay
 bounded, escaped and private to local review. They never enter automatic article
 text or minimal observation telemetry. Reconciliation preserves protected drafts.
 
+Other player identities can be established by `/who` rows, the exact
+`Name has joined the group.` system notice, or a single-token speaker in
+guild/group/raid chat. Public chat, NPC speech and private tells remain
+insufficient. Identity learned during a context-only tail read can
+exclude later player deaths and corpse sources without replaying session totals.
+The bounded roster clears when the selected log source changes. A death before
+any positive identity evidence remains ambiguous; later chat does not rewrite
+earlier observations or submitted facts.
+Known players and self also stay out of new NPC Intel observations. Existing
+observations remain intact, and measured combat totals keep their original scope.
+
 Accepted encoded-chat item Contribute requests wait for fresh matching live
 item-examine OCR from the current session/source/generation. Explicit monster
 Contribute uses `queue.armSpawnLocation(id,{persistent:true})`: the next fresh
@@ -168,6 +179,13 @@ null unless that action occurred. A draft has bounded `evidence` and `relations`
   corpse. Recent kill and encounter-target association remain low-confidence
   suggestions. They never independently populate an NPC drop list. Existing
   `candidate.sources` remains available for the current reviewed source UI.
+
+Currency filtering accepts only complete platinum/gold/silver/copper amounts,
+including comma/and-separated denominations and optional piece/pieces wording.
+An item beginning with a metal name retains its exact name, quantity and source
+provenance through loot totals, contribution intake and observation collection.
+The synthetic checks in `tests/loot-provenance.mjs` exercise those downstream
+boundaries as well as currency exclusion; no item-name whitelist is involved.
 
 The parser preserves existing source strings/counts, but classifies corpse
 provenance only when that wording is present and never carries a recent

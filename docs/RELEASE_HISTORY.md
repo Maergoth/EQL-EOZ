@@ -1,5 +1,40 @@
 # Browsable release history
 
+The 1.0.21 images show the production native Parse **Damage** and **Taken** views
+after synthetic log records pass through the actual parser and shared snapshot
+compaction. The fixture runs `overlay.js` in a disposable sandboxed Electron
+window served over loopback, with external requests blocked. It does not use an
+installed profile, player log, game pixels, live wiki or production authentication.
+Reproduce with
+`node scripts/test-log-release.mjs --screenshots <private-output-directory>`.
+
+The Damage view shows 162 own damage: 120 melee, 24 frost-shield and 18
+thorn-shield damage. The Taken view keeps nine named-shield damage and seven
+critical casterless DoT damage in the measured total of 16. The same fixture
+checks a titled caster, an interrupted own cast that leaves a later anonymous
+tick unattributed, and separate healing/rune-capacity totals. The captures were
+visually inspected at 1080 × 675 pixels; a separate 360 × 550 narrow-layout
+assertion passed. These are component/runtime fixtures, not physical-game,
+installer, or published-platform acceptance.
+
+- `logged-shield-damage.png` SHA-256
+  `d946f5f2e9cdcb1ec9c1e4c2294292ed8cf835bb4871b5fbf738ab81c3bd2bc1`
+- `critical-dot-taken.png` SHA-256
+  `73d882ffdb695c4ceac985bca7bd648bbc7a77d7851a5fa35ee919d1f463b1db`
+
+The third image shows the production Contribute editor's read-only **Kunark
+Era** field and guidance to correct an era on the wiki after publication.
+`npm run test:contribution-era-workspace` uses the real component and page
+builder in a disposable sandboxed Electron profile. Synthetic accounts,
+blueprints, drafts and loopback responses exercise three local previews and
+zero publication calls. Earlier private Classic drafts, stale Classic-only
+blueprints and a saved Classic browse filter still yield new Kunark pages;
+updates to existing Classic articles retain their era. The 1223 × 900 native
+capture was visually inspected.
+
+- `kunark-submissions.png` SHA-256
+  `90a4b888d9decd8355c9d548883c12955656998558ecff7c5046a33d7fdeceeb`
+
 The 1.0.20 images show the **Review drop source** action and the captured
 draft’s **Instance unconfirmed** controls. The production Contribute component
 ran in a disposable sandboxed Electron profile with a synthetic log observation,

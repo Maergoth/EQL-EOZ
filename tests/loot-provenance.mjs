@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { EQLogParser } from '../app/parser.js';
+import { createContributionQueue } from '../app/contribution-queue.js';
+import { collectDropObservation } from '../app/drop-observations.js';
 const parser=new EQLogParser();parser.character='Synthetic';
 parser.parse('[Thu Oct 22 17:00:00 2026] You have entered Synthetic Zone.');
 parser.parse('[Thu Oct 22 17:00:01 2026] You have slain a synthetic rat!');
@@ -36,4 +38,27 @@ const bareCorpse=parser.parse('[Thu Oct 22 17:10:06 2026] You have looted a Synt
 for(const source of ['A loathling lich pet',"a synthetic lich's pet"]){
     const petLoot=parser.parse(`[Thu Oct 22 17:10:07 2026] You have looted a Synthetic Pet Token from ${source}'s corpse.`);
     assert.equal(petLoot.source,source);assert.equal(petLoot.sourceIsPet,true,'Explicit pet loot sources carry their pet identity into contribution filtering');
+}
+
+{
+    const at=Date.UTC(2026,11,7,12),p=new EQLogParser(),pack={meta:{wikiEntitiesComplete:true},wikiEntities:{items:[],npcs:[],titles:[]}},q=createContributionQueue({storage:null,getPack:()=>pack,now:()=>at});
+    let cursor=0;
+    const feed=body=>p.parse(`[${new Date(at).toISOString()}] ${body}`);
+    feed('You have entered Synthetic Coin Vale.');
+    for(const item of ['Silver Synthetic Pendant +4','Gold Synthetic Cloak','Copper Synthetic Band +4','Silver-Plated Synthetic Leggings +2','Platinum Synthetic Token','Silver','Gold']){
+        const event=feed(`You looted a ${item} from a synthetic keeper's corpse.`);
+        assert.equal(event?.type,'loot',`${item} is an item, not a currency expression`);
+        assert.equal(event.item,item);assert.equal(event.quantity,1);assert.equal(event.source,'a synthetic keeper');assert.equal(event.sourceEvidence.kind,'explicit-corpse');
+        const context={live:true,at,cursor:++cursor,logId:'synthetic-coins',zone:p.zone};
+        assert(q.consumeLog(event,context).candidate,'Metal-named items reach the contribution queue');
+        assert(q.snapshot().some(candidate=>candidate.kind==='item'&&candidate.name===item.replace(/ \+4$| \+2$/,'')));
+        assert.equal(collectDropObservation(event,context,{now:at}).item,item,'Metal-named items reach the observation outbox');
+    }
+    const stacked=feed('You looted 2 Silver Synthetic Pendants from a synthetic keeper\'s corpse.');
+    assert.equal(stacked.item,'Silver Synthetic Pendants');assert.equal(stacked.quantity,2);
+    const before=p.totalLoot;
+    for(const money of ['7 copper','2 silver','3 gold','1 platinum','4 platinum, 1 gold, 2 silver and 2 copper','7 gold, 1 silver and 6 copper','5 silver and 1 copper','4 platinum, 8 silver and 8 copper','1 platinum, 2 gold and 8 copper','7 gold and 7 copper','5 platinum, 8 gold and 6 silver','1 gold and 8 silver','6 platinum and 4 copper','4 platinum and 8 silver','4 platinum and 2 gold','1,234 platinum, 12 gold, and 3 copper','1 silver piece','2 gold pieces and 3 copper pieces','a platinum piece']){
+        assert.equal(feed(`You receive ${money} from a synthetic keeper's corpse.`),null,`${money} remains currency`);
+    }
+    assert.equal(p.totalLoot,before,'Currency does not inflate item totals');
 }
