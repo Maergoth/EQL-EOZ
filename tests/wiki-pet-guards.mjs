@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 const require=createRequire(import.meta.url),{WikiClient}=require('../desktop/wiki-client.cjs'),{DropObservationStorage}=require('../desktop/drop-observation-storage.cjs'),{DropObservationHost}=require('../desktop/drop-observation-host.cjs');
 const owner={id:7,name:'Synthetic Reviewer'},empty={meta:{wikiEntitiesComplete:true},wikiEntities:{items:[],npcs:[],titles:[]},items:[],npcs:[],zones:[]};
 const known=(...names)=>({...empty,npcs:names.map(name=>({name,wikiTitle:name})),wikiEntities:{...empty.wikiEntities,npcs:names,titles:names}});
-const client=new WikiClient({fetchImpl:async()=>{throw Error('Unexpected network request');},getItemCatalog:async()=>empty});
+const client=new WikiClient({now:()=>Date.parse('2026-10-25T00:00:00Z'),fetchImpl:async()=>{throw Error('Unexpected network request');},getItemCatalog:async()=>empty});
 for(const name of ['Gtik','Gabektik',' gTIK '])await assert.rejects(client.assertNpcEvidenceAllowed(name,{catalog:empty}),error=>error.code==='pet-review');
 await client.assertNpcEvidenceAllowed('Gtik',{catalog:known('Gtik')});
 const itemOnly={...empty,items:[{name:'Gtik',wikiTitle:'Gtik'}],wikiEntities:{...empty.wikiEntities,items:['Gtik'],titles:['Gtik']}};await assert.rejects(client.assertNpcEvidenceAllowed('Gtik',{catalog:itemOnly}),error=>error.code==='pet-review','An item-only title collision is not a positively verified real NPC');

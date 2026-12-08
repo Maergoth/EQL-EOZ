@@ -1,6 +1,20 @@
 # Eye of Zomm contributor handoff
 
-The `v1.0.20` candidate leaves the instance type unconfirmed in automatic drop
+The `v1.0.21` candidate improves log grammar and wiki evidence for the Kunark
+launch preparation: preserve metal-named drops, measure own shield/critical DoT
+events, retire interrupted cast assumptions and exclude positively identified
+players and source-pinned generated pets. Keep UTF-8 byte cursors and partial-line
+boundaries intact. See [the feature audit](LOG_PARSING_AUDIT.md),
+[pet-name provenance](GENERATED_PET_NAMES.md) and
+[release-image provenance](RELEASE_HISTORY.md). Final platform/package and public
+release receipts remain separate from the completed local fixtures.
+
+New profiles default to Kunark. New page publication uses Kunark Era regardless
+of saved browsing filters or earlier private evidence; existing article updates
+preserve their era. See [contribution eras](CONTRIBUTION_ERAS.md) for the cutoff,
+pending-plan review and post-publication corrections.
+
+Previous `v1.0.20` leaves the instance type unconfirmed in automatic drop
 observations and requires manual review for raid wiki edits. See
 [release-image provenance](RELEASE_HISTORY.md) for the synthetic review evidence.
 

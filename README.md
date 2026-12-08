@@ -1,13 +1,25 @@
 # EQLWiki — Eye of Zomm
 
+New profiles default to Kunark. New EOZ page submissions use **Kunark Era**;
+if you are confident the content predates the expansion, correct its era on the
+wiki after publishing. Existing article eras and saved browsing selections stay
+unchanged. Please proofread automatic submissions and coordinate in the wiki Discord.
+
 **Eye of Zomm** is a Windows and Linux app for **EverQuest Legends**.
 Follow your game log, explore maps and wiki loot, compare combatants, make
 reminders, and build a Character sheet to share on EQLWiki.
 
 [Download Windows / Linux](https://github.com/Maergoth/EQL-EOZ/releases/latest) ·
 [EQLWiki](https://eqlwiki.com) ·
+[Wiki Discord](https://discord.com/channels/1435786469968183456/1521564179587268649) ·
 [Report an issue](https://github.com/Maergoth/EQL-EOZ/issues) ·
 [Changelog](CHANGELOG.md) · [Developer guide](DEVELOPMENT.md)
+
+The latest update keeps metal-named item drops, counts logged damage-shield
+hits and improves cast/consider recognition. Player and generated-pet identities
+stay out of automatic monster facts; unverified saved pet observations are held
+for review without rewriting their records. Existing raid loot still requires
+an explicit placement choice.
 
 **For AI agents and contributors:** start with the [developer guide](DEVELOPMENT.md)
 for component ownership, technical contracts and implementation style, then read
@@ -118,6 +130,9 @@ Read more: [Crawl](docs/CRAWL_MODE.md) · [map controls](docs/WINDOW_MAP_POLISH.
 for nearby sources, or clear it to browse other zones. **Items** adds class,
 slot, era and tier filters. **Any** shows every class; **Auto** follows your
 detected/profile classes. This filter does not change your Character.
+
+For Kunark, choose **Kunark** in **Items → Through era** to include the available
+Kunark catalog entries. Updates preserve your saved era choice.
 
 Hover or keyboard-focus an item for its wiki-style card and linked effects.
 Move the tier slider to compare previews: changed values are green and base

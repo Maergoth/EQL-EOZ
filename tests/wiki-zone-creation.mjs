@@ -35,7 +35,7 @@ const fetchImpl=async(url,init={})=>{
     throw Error('Unsupported synthetic request: '+JSON.stringify(request));
 };
 const catalog={meta:{sample:false,wikiEntitiesComplete:true,wikiRelationshipCoverageVersion:1,lootSourceCountsVersion:2},wikiEntities:{items:[],npcs:[],zones:[],titles:[]},items:[],npcs:[],zones:[]};
-const makeClient=()=>new WikiClient({origin:'http://127.0.0.1:19999',allowLoopbackDevelopment:true,fetchImpl,stateDir,getItemCatalog:async()=>{catalogReads++;return catalog;},isContributionIgnored:async({kind,name})=>ignored.has(kind+'|'+name)});
+const makeClient=()=>new WikiClient({now:()=>Date.parse('2026-10-25T12:00:00Z'),origin:'http://127.0.0.1:19999',allowLoopbackDevelopment:true,fetchImpl,stateDir,getItemCatalog:async()=>{catalogReads++;return catalog;},isContributionIgnored:async({kind,name})=>ignored.has(kind+'|'+name)});
 const reviewed=value=>({value,confirmed:true}),candidate=(name,availability='unknown',fields={})=>({kind:'zone',name,era:'Classic Era',instance:'normal',fields:{raidAvailability:reviewed(availability),...fields}});
 const prepare=(client,name,availability='unknown',fields={},extra={})=>client.preparePlan({candidate:candidate(name,availability,fields),matchesReviewed:true,...extra});
 const imageReads=()=>requests.filter(request=>request.prop==='imageinfo');

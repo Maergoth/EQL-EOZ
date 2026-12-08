@@ -1,4 +1,50 @@
-# Validation report — v1.0.13
+# Validation report — v1.0.21
+
+## 1.0.21 release candidate — December 7, 2026
+
+The implementation is based on released 1.0.20 plus log-audit commit `ecc247f`.
+The completed implementation checks below precede the final 1.0.21 metadata and
+capture commit; they are not final platform or public-release receipts.
+
+The final candidate adds the owner-approved Kunark publication cutoff and
+three reviewed native release captures. All 242 source gates passed in ordered
+resumed runs after updating historical fixture clocks and renderer helpers;
+the final native capture adds one syntax gate. The actual Contribute workflow
+also passed its loopback-wiki fixture (ten synthetic edits, no image uploads),
+and the focused era fixture passed three local previews with zero publications.
+Both platform workflows require that focused era fixture on every release.
+
+- The normal generated-worker build and all **239 ordered source gates** passed
+  on the 1.0.20 base. Coverage includes exact historical/current pet enumeration,
+  typed NPC identity versus item-title collisions, native publication checks,
+  immutable observation batches, UTF-8 byte windows, line framing and actual-ASAR
+  missing/stale-source checks.
+- An isolated Windows Electron main/updater/CSP/browser-worker smoke test passed
+  with synthetic data and external networking disabled.
+- A local replay of 1,062,410 private records completed without parser exceptions.
+  It recovered 46 item-loot events and 317,088 measured own shield damage while
+  excluding identified players and supported generated pets from NPC evidence.
+  No player log, private identity annotation, player screenshot or account data was committed
+  or published. The aggregate method and limits are in
+  [the feature audit](docs/LOG_PARSING_AUDIT.md).
+- Synthetic native/HTTP fixtures verify that generated-name uncertainty cannot
+  authorize automatic publication, reviewed manual exceptions remain bound to
+  their plan digest, and old suspect batches retain their exact IDs, payloads
+  and account binding with visible review status and normal retry backoff.
+  Verified NPC name collisions remain eligible. Existing 1.0.20 canonical-zone,
+  unknown-instance and manual raid-placement rules remain intact.
+
+Before publication, run the final candidate's source and native checks and both
+platform workflows. Windows and Linux must consume the same verified public
+bootstrap and wiki-formula snapshot, pass packaged source/image/OCR and actual
+observation-worker checks, and produce the complete checksummed asset set. The
+unified publisher may publish only after both platform jobs pass. Record those
+run URLs and the final source commit separately; none is claimed here yet.
+
+Physical-game behavior, proprietary archives, installed-user upgrades, production
+wiki authentication/publication and OS/compositor acceptance remain distinct
+from these isolated fixtures. No game input, production content or installed
+profile was changed as part of the replay.
 
 ## 1.0.13 candidate checks — November 21, 2026
 

@@ -1,5 +1,28 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## 1.0.21 log and contribution acceptance
+
+Confirm the running version is `v1.0.21`. Use a disposable profile and synthetic
+log records to verify metal-named drops appear in Drops, own damage shields and
+critical casterless ticks appear once in Combat, and a spell-specific
+interruption does not leave an eligible cast-order assumption. Consider a
+synthetic dubious target, then kill it in the same visit and confirm its numeric
+level is offered as an unconfirmed proposal.
+
+Check that a player identified by an earlier group-join notice or dedicated
+guild/group/raid message does not become an NPC contribution. Generated pet
+names must stay out of automatic NPC observations; a positively verified real
+NPC with a matching name must remain usable. Test an old mixed observation batch
+with an unverified pet identity: no upload, no changed IDs or hashes, a visible
+review message and normal retry backoff. Keep manual reviewed NPC exceptions
+separate from automatic permission.
+
+Split a multibyte synthetic name and an oversized line across reads. Verify exact
+names, byte cursors and the next complete record; a suffix must never become a
+fresh loot fact. Recheck the 1.0.20 raid-placement acceptance below. These
+synthetic checks do not replace physical-game, installed-upgrade or production
+authentication acceptance.
+
 ## 1.0.20 loot review acceptance
 
 Confirm the running version is `v1.0.20`. In a disposable profile, verify that

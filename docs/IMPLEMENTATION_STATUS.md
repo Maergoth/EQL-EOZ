@@ -1,6 +1,19 @@
 # Eye of Zomm implementation status
 
-The `v1.0.20` candidate requires manual review for explicit raid loot and
+The `v1.0.21` candidate closes observed loot, combat, cast and consider grammar
+gaps and adds source-pinned historical pet exclusions to wiki evidence. Native
+publication and observation checks preserve verified NPC exceptions, manual
+review and unchanged frozen batches. Read
+[the log audit](LOG_PARSING_AUDIT.md) and [pet-name contract](GENERATED_PET_NAMES.md)
+for the measured coverage and remaining identity limits. Local source/native
+fixtures passed; release-head platform/package/publication checks remain pending.
+
+The Kunark cutoff independently controls new profile defaults and new page
+publication. Existing article eras and private capture provenance remain intact;
+old Classic creation plans require a new Preview. See
+[contribution eras](CONTRIBUTION_ERAS.md).
+
+Previous `v1.0.20` requires manual review for explicit raid loot and
 instance-specific wiki sections. Contribute can open the captured draft to
 choose its placement. Verify the version-owned captures alongside native and
 release checks.

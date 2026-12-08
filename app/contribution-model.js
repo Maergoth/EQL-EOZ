@@ -4,6 +4,7 @@ import { validateItemBaseReview, proposeItemBaseReview, applyItemBaseReview } fr
 import { validateTierZeroVerification, requiresTierZeroVerification, tierZeroRecoveryNoteMatches, TIER_ZERO_VERIFICATION_CATEGORY, TIER_ZERO_CATEGORY_MARKER } from './contribution-tier-zero.js';
 import { normalizeContributionChoices } from './contribution-choice-picker.js';
 import { isOwnedPetName } from './generated-pets.js';
+import { contributionEraForCandidate, publicationEraAtTime } from './contribution-era.js';
 import { lootSetCoverage } from './loot-set-coverage.js';
 import { fillZoneCreationBlueprint, ZONE_OVERVIEW_TOKEN_FIELDS } from './zone-blueprint.js';
 import { itemContributionWikiStatLines } from './item-contribution-stats.js';
@@ -116,7 +117,7 @@ export function normalizeContributionCandidate(input = {}) {
     return { id:clean(input.id || '', 100), kind:input.kind, name, title:contributionTitle(input.title || name), fields,baseRecovery,baseVerification,
         zone:clean(typeof input.zone === 'object' ? input.zone.title : input.zone || field('zone'), 230),
         instance:['normal','raid'].includes(input.instance || input.zone?.instance) ? input.instance || input.zone.instance : 'unknown',
-        era:clean(input.era || field('era') || 'Classic Era', 70), playerText:clean(input.playerText || '', 12000),
+        era:clean(contributionEraForCandidate({...input,fields}),70), playerText:clean(input.playerText || '', 12000),
         intent:input.intent === 'update' ? 'update' : 'create', reasons:(Array.isArray(input.reasons)?input.reasons:[]).filter(value=>typeof value==='string').slice(0,10),
         attachmentFilename:clean(input.attachmentFilename,230),
         sources:(Array.isArray(input.sources) ? input.sources : []).slice(0, 30).map(source => ({ npc:clean(source.npc, 230), zone:clean(source.zone, 230), instance:['normal','raid'].includes(source.instance)?source.instance:'unknown',confirmed:source.confirmed === true, edited:source.edited === true, sourceEvidence:clean(source.sourceEvidence, 40) })), field };
@@ -144,12 +145,16 @@ export function extractContributionBlueprints(source, revision = null) {
     return result;
 }
 
-export function buildContributionDraft(input, blueprints) {
+export function buildContributionDraft(input, blueprints, {publicationAt,now}={}) {
     let candidate = normalizeContributionCandidate(input),proposalError='';
     if(candidate.kind==='item'){
         try{const proposals=proposeItemBaseReview(candidate);if(proposals)candidate=normalizeContributionCandidate({...candidate,...proposals});}
         catch(error){proposalError=error.message;}
     }
+    // The publisher supplies its clock for new pages. Omitting it preserves
+    // authored eras when reconstructing historical content outside publishing.
+    const publicationClock=publicationAt??now;
+    if(publicationClock!==undefined)candidate.era=publicationEraAtTime(publicationClock);
     const { field } = candidate;
     const type = candidate.kind === 'npc' && candidate.instance === 'raid' ? 'raid' : candidate.kind;
     const blueprint = blueprints?.entries?.[type];

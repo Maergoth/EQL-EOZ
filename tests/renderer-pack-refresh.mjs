@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import {defaultBrowseEra} from '../app/contribution-era.js';
 
 const source=await readFile(new URL('../app/app.js',import.meta.url),'utf8');
 const loaderStart=source.indexOf('async function loadPack('),loaderEnd=source.indexOf('async function connectBridge()',loaderStart);
@@ -20,7 +21,7 @@ function fixture(options={}){
     let renders=0;
     const context=vm.createContext({
         pack:{meta:{},zones:[],npcs:[],items:[]},basePack:null,packLoadPromise:null,packLoadRequestedRevision:'',handledPackFileRevision:'',bridgeInfo:null,
-        liveEntrySnapshot:{schemaVersion:1,entries:[]},applyLiveWikiOverlay:value=>value,parser:{},settings:{},loggedZoneName:()=>'',
+        liveEntrySnapshot:{schemaVersion:1,entries:[]},applyLiveWikiOverlay:value=>value,parser:{},settings:{},loggedZoneName:()=>'',defaultBrowseEra,
         fetch:async(url,request)=>{
             calls.push({url,request});
             if(url.endsWith('eye-of-zomm-pack.json'))return primary();

@@ -10,6 +10,7 @@ import vm from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import {loggedZoneName} from '../app/zone-identity.js';
+import {defaultBrowseEra} from '../app/contribution-era.js';
 import {applyLiveWikiOverlay} from '../app/live-wiki-overlay.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -489,10 +490,21 @@ test('bootstrap packaging preserves complete and incomplete global count records
 test('renderer fallback retains the whole producer count index for contribution previews',async()=>{
     const start=rendererSource.indexOf('async function loadPack('),end=rendererSource.indexOf('async function connectBridge()',start),value=classificationPack('renderer-counts'),calls=[];
     const context=vm.createContext({pack:{meta:{},zones:[],npcs:[],items:[]},basePack:null,packLoadPromise:null,packLoadRequestedRevision:'',handledPackFileRevision:'',bridgeInfo:null,liveEntrySnapshot:{schemaVersion:1,entries:[]},applyLiveWikiOverlay,parser:{},settings:{},loggedZoneName,fetch:async url=>{calls.push(url);if(!url.includes('bootstrap'))throw Error('No local cache');return jsonResponse(value);},rebuildPackIndexes(){},buildEraSelect(){},buildItemSlotSelect(){},renderAll(){},$:()=>({textContent:''})});
+    context.defaultBrowseEra=defaultBrowseEra;
     vm.runInContext(rendererSource.slice(start,end),context);await vm.runInContext('loadPack()',context);
     assert.deepEqual(context.pack.lootSourceCounts,value.lootSourceCounts);assert.equal(context.pack.meta.lootSourceCountsVersion,2);assert.deepEqual(context.pack.npcs[0].aliases,['Guardian Redirect']);assert.equal(calls.length,2);
     assert.deepEqual(context.pack.wikiRelationshipCoverage,value.wikiRelationshipCoverage);
     assert.deepEqual(context.pack.items[0].contributionCard,value.items[0].contributionCard);
+});
+
+test('Kunark defaults new browse filters without replacing saved era selections',async()=>{
+    const start=rendererSource.indexOf('async function loadPack('),end=rendererSource.indexOf('async function connectBridge()',start);
+    const value=classificationPack('era-cutover');value.meta.currentEra='Classic';
+    for(const saved of ['', 'Classic', 'Velious']){
+        const context=vm.createContext({pack:{meta:{},zones:[],npcs:[],items:[]},basePack:null,packLoadPromise:null,packLoadRequestedRevision:'',handledPackFileRevision:'',bridgeInfo:null,liveEntrySnapshot:{schemaVersion:1,entries:[]},applyLiveWikiOverlay,parser:{},settings:{era:saved},loggedZoneName,defaultBrowseEra:era=>defaultBrowseEra(era,Date.parse('2026-12-08T00:01:38Z')),fetch:async()=>jsonResponse(value),rebuildPackIndexes(){},buildEraSelect(){},buildItemSlotSelect(){},renderAll(){},$:()=>({textContent:''})});
+        vm.runInContext(rendererSource.slice(start,end),context);await vm.runInContext('loadPack()',context);
+        assert.equal(context.settings.era,saved||'Kunark','A stale Classic cache cannot reset the new default or an explicitly saved filter');
+    }
 });
 
 test('the renderer skips primary caches with missing or nonnumeric schema versions', async () => {
@@ -510,6 +522,7 @@ test('the renderer skips primary caches with missing or nonnumeric schema versio
             rebuildPackIndexes() {}, buildEraSelect() {}, buildItemSlotSelect() {}, renderAll() {},
             $:() => ({ textContent:'' })
         });
+        context.defaultBrowseEra=defaultBrowseEra;
         vm.runInContext(rendererSource.slice(start, end), context);
         await vm.runInContext('loadPack()', context);
         assert.equal(context.pack.meta.manifestVersion, 'fallback');

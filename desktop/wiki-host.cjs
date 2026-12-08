@@ -110,6 +110,7 @@ class WikiHost {
     }
     async capturedCandidate(candidate,entry){
         const {itemExaltationBaseIdentity,normalizeWikiIdentity}=await import('../app/wiki-identity.js'),{ITEM_RECOVERY_FIELDS,itemRecoveryLabel,proposeItemBaseReview,validateItemBaseReview}=await import('../app/item-base-review.js'),{normalizeContributionChoices}=await import('../app/contribution-choice-picker.js');
+        const {publicationEraAtTime}=await import('../app/contribution-era.js');
         const observation=entry.observation,identity=value=>normalizeWikiIdentity(itemExaltationBaseIdentity(value)),name=itemExaltationBaseIdentity(observation?.subject?.name);
         if(candidate?.kind!=='item'||typeof candidate.id!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(candidate.id)||candidate.intent==='update'||candidate.planId||['submitted','partial','needs-attention'].includes(candidate.status)||!name||identity(candidate.name)!==identity(name)||candidate.title&&identity(candidate.title)!==identity(name))throw new WikiError('automatic-review','The current item does not exactly match its native examine reading.');
         if(observation?.kind!=='ocr'||observation.owner!=='contribution'||observation.parser?.name!=='item-examine'||observation.subject?.kind!=='item'||/Conflicting OCR values left unknown/i.test(observation.evidence?.text||''))throw new WikiError('automatic-review','The examine reading has unresolved values. Review it manually.');
@@ -130,7 +131,8 @@ class WikiHost {
         if(!safeFields.tier)safeFields.tier={value:0,confirmed:true};
         if(!Number.isInteger(safeFields.tier.value)||safeFields.tier.value<0||safeFields.tier.value>10)throw new WikiError('automatic-review','The observed item tier needs review.');
         const icon=candidate.fields?.iconId;if(icon?.confirmed===true&&Number.isInteger(Number(icon.value))&&Number(icon.value)>=0&&Number(icon.value)<=1e6)safeFields.iconId={value:Number(icon.value),confirmed:true};
-        safeFields.statLines={value:lines,confirmed:true};let rebuilt={id:candidate.id,kind:'item',name,title:name,era:'Classic Era',intent:'create',fields:safeFields,sources:[],relations:[],captureObservationId:entry.proof.observationId,captureFrameId:entry.proof.frameId};
+        const createdAt=[candidate.createdAt,observation.capturedAt,entry.proof.capturedAt].find(value=>typeof value==='string'&&Number.isFinite(Date.parse(value)))||new Date(this.client.now()).toISOString();
+        safeFields.statLines={value:lines,confirmed:true};let rebuilt={id:candidate.id,kind:'item',name,title:name,createdAt,era:publicationEraAtTime(this.client.now()),intent:'create',fields:safeFields,sources:[],relations:[],captureObservationId:entry.proof.observationId,captureFrameId:entry.proof.frameId};
         if(safeFields.tier.value>0){const proposal=proposeItemBaseReview(rebuilt);if(!proposal)throw new WikiError('automatic-review','Tiered base recovery needs manual review.');rebuilt={...rebuilt,...proposal};if(!validateItemBaseReview(rebuilt).ok)throw new WikiError('automatic-review','Tiered base recovery is unresolved.');}
         return rebuilt;
     }

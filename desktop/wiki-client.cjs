@@ -220,6 +220,13 @@ class WikiClient {
     async assertContributionAllowed(kind,name,catalog){
         if(typeof this.isContributionIgnored==='function'&&await this.isContributionIgnored({kind,name},catalog))throw new WikiError('contribution-ignored',name+' is permanently ignored on this device. Restore it in Contribution History before contributing it.');
     }
+    async assertNewPageEra(source){
+        const {publicationEraAtTime}=await import('../app/contribution-era.js'),{contributionTemplates}=await models(),requiredEra=publicationEraAtTime(this.now());
+        if(requiredEra!=='Kunark Era')return;
+        const first=source.replace(/^\uFEFF/,'').replace(/^(?:\s|<!--[\s\S]*?-->)+/,'');
+        const eras=[...source.matchAll(/\{\{\s*(?:Template\s*:\s*)?([A-Za-z][A-Za-z0-9_ ]*Era)\s*(?=[|}])/g)].filter(match=>contributionTemplates(source,match[1].trim()).some(template=>template.start===match.index)).map(match=>match[1].trim().replace(/_/g,' ').toLowerCase());
+        if(!/^\{\{\s*(?:Template\s*:\s*)?Kunark[ _]+Era\s*\}\}/i.test(first)||eras.length!==1||eras[0]!==requiredEra.toLowerCase())throw new WikiError('era-review','New EoZ pages must use Kunark Era. Prepare a fresh Preview; the saved review has been retained unchanged. Era corrections can be made on the wiki after publication.');
+    }
     async assertNpcEvidenceAllowed(name,{catalog=null,livePage=null,manualReview=false,allowLive=false,code='pet-review'}={}){
         const [{isOwnedPetName,isGeneratedPetName},{createWikiResolver},{contributionTemplates}]=await Promise.all([import('../app/generated-pets.js'),import('../app/wiki-identity.js'),models()]);
         catalog??=await this.getItemCatalog?.()||{};
@@ -362,6 +369,8 @@ class WikiClient {
     }
     async preparePlan({ candidate, relatedPages=[], matchesReviewed=false, editedText=null,sourceItemHints=[] }={}) {
         await this.load();
+        const {publicationEraAtTime}=await import('../app/contribution-era.js');
+        candidate={...candidate,era:publicationEraAtTime(this.now())};
         const {buildContributionDraft,contributionTitle,contributionNameKey,patchContributionRelationship,patchContributionPrimary,contributionItemEffects,normalizeContributionCandidate,contributionTemplates,contributionNpcLootKind,contributionNpcLootEntries,contributionZoneLootEntries,contributionNpcLootSetCoverage,contributionZoneLootSetCoverage,contributionZoneUsesDynamicList,contributionItemHasStats,contributionZoneHasLootRow,contributionNpcReferences,assertZoneCreationLayout,safeZoneMapFilename}=await models();
         const {isOwnedPetName,isGeneratedPetName}=await import('../app/generated-pets.js');
         const list=value=>Array.isArray(value)?value:[];
@@ -412,7 +421,7 @@ class WikiClient {
             }
             candidate={...candidate,relations};
         }
-        let draft=buildContributionDraft(candidate,blueprint);
+        let draft=buildContributionDraft(candidate,blueprint,{now:this.now()});
         const matches=await this.findMatches({name:draft.title,kind:draft.kind});let primary=await this.page(draft.title);
         const exactMatches=matches.matches.filter(match=>match.exact&&match.pageId);
         // The search response provides the actual case-sensitive title. A
@@ -449,7 +458,7 @@ class WikiClient {
         }
         // MediaWiki normalizes the first title letter. Itempage decides whether
         // to render the article or only a tooltip by exact FULLPAGENAME equality.
-        draft=buildContributionDraft({...candidate,title:primary.title},blueprint);
+        draft=buildContributionDraft({...candidate,title:primary.title},blueprint,{now:this.now()});
         const itemStatsProof={},verifyItemStats=async title=>{
             if(contributionItemHasStats(classificationCatalog,title))return true;
             const state=await itemState(title),planned=normalizedCandidate.kind==='item'&&contributionNameKey(state.title)===contributionNameKey(primary.title)&&state.missing?draft.text:state.content;
@@ -502,6 +511,7 @@ class WikiClient {
             afterText=editedText;plan.warnings.push('The primary wikicode was manually edited; review the complete text.');
         }
         if(plan.zoneCreation)try{assertZoneCreationLayout(afterText,plan.zoneCreation);}catch(error){plan.blockers.push(safeMessage(error.message));}
+        if(primary.missing)try{await this.assertNewPageEra(afterText);}catch(error){plan.blockers.push(safeMessage(error.message));}
         const {ensureEoZPageCategory}=await pageCategories();
         const addPage=(state,after,role)=>{const afterText=normalizeWikiSubmissionText(ensureEoZPageCategory(after));const page={id:this.id(),title:state.title,pageId:state.pageId,operation:state.missing?'create':'replace-reviewed',beforeText:state.content,afterText,baseRevision:state.revision,baseTimestamp:state.timestamp,startTimestamp:state.startTimestamp,beforeHash:hash(state.content),afterHash:hash(afterText),role,status:'pending',result:null};plan.pages.push(page);};
         addPage(primary,afterText,'primary');
@@ -509,7 +519,7 @@ class WikiClient {
             const title=contributionTitle(effect.name);if(plan.pages.some(page=>page.title===title))continue;
             const state=await this.contributionPage(title,'spell');if(!state.missing)continue;
             const effectCandidate={kind:'spell',name:state.title,era:normalizedCandidate.era,playerText:'?',fields:{itemsWithEffect:{value:[primary.title],confirmed:true},castTime:{value:effect.castTime||'?',confirmed:true}}};
-            const effectDraft=buildContributionDraft(effectCandidate,blueprint);
+            const effectDraft=buildContributionDraft(effectCandidate,blueprint,{now:this.now()});
             if(effectDraft.blockers.length){plan.warnings.push(`${title}: the effect page requires manual review (${effectDraft.blockers.join(' ')}).`);continue;}
             if(plan.pages.length>=11){plan.warnings.push(`${title}: too many related pages; create this effect separately.`);continue;}
             addPage(state,effectDraft.text,'spell-effect');
@@ -724,6 +734,7 @@ class WikiClient {
             // A lost response can already have applied the exact reviewed edit.
             // Reconcile it before applying today's rules to remaining writes.
             if(!state.missing&&hash(state.content)===hash(afterText)){page.status='applied';page.result={revision:state.revision,reconciled:true};await this.invalidateLivePage(page.title);await this.persist();continue;}
+            if(page.operation==='create'&&state.missing)await this.assertNewPageEra(afterText);
             for(const name of (Array.isArray(plan.npcNameReview?.observedNames)?plan.npcNameReview.observedNames:[]).slice(0,500))await this.assertNpcEvidenceAllowed(name,{catalog,manualReview,allowLive:true});
             await this.assertPendingPlanIgnores(plan,page,catalog);
             const itemPage=contributionTemplates(afterText,'Itempage').length>0,npcPage=contributionTemplates(afterText,'Namedmobpage').length>0;
@@ -796,6 +807,7 @@ class WikiClient {
                     const params={action:'edit',title:page.title,text:afterText,summary:plan.automaticItem?'Eye of Zomm captured item contribution':plan.automaticSource?'Eye of Zomm loot source observation':'Player-reviewed Eye of Zomm contribution',assert:'user',assertuser:plan.expectedUser.name,token,starttimestamp:page.startTimestamp,watchlist:'preferences',...(page.operation==='create'?{createonly:'1'}:{nocreate:'1',baserevid:String(page.baseRevision)})};
                     if(beforeWrite)await beforeWrite('edit',plan);
                     await this.assertPendingPlanIgnores(plan,page);
+                    if(page.operation==='create')await this.assertNewPageEra(afterText);
                     const result=await this.request(params,{post:true});
                     if(result.edit?.result!=='Success')throw new WikiError(result.edit?.code||'edit-result',result.edit?.info||'The wiki did not confirm this edit. Open the wiki editor to resolve any challenge.');
                     page.status='applied';page.result={revision:result.edit.newrevid||result.edit.oldrevid,pageId:result.edit.pageid,nochange:Boolean(result.edit.nochange)};await this.invalidateLivePage(page.title);await this.persist();

@@ -237,5 +237,9 @@
   ["--check","desktop/log-read-window.cjs"],
   ["tests/generated-pets.mjs"],
   ["--check","scripts/list-generated-pet-names.mjs"],
-  ["tests/wiki-pet-guards.mjs"]
+  ["tests/wiki-pet-guards.mjs"],
+  ["--check","scripts/test-log-release.mjs"],
+  ["tests/contribution-era.mjs"],
+  ["tests/contribution-era-native.mjs"],
+  ["--check","scripts/test-contribution-era-workspace.mjs"]
 ]

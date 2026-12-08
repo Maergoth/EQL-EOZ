@@ -598,6 +598,11 @@ Native `discovery-host.cjs`/`discovery-notice-window.cjs` own popups;
 public proof. `automatic-log-reader.cjs` and `automatic-loot-sources.cjs` own
 the restricted fresh-log automatic source path.
 
+[Contribution eras](docs/CONTRIBUTION_ERAS.md) separates capture provenance from
+the current new-page publication era. Kunark publication defaults do not follow
+the browsing filter or relabel existing Classic articles. Require a fresh
+Preview when a saved pending creation plan predates the publication policy.
+
 Zone entry and `/who` identify a zone and may carry difficulty or visit numbers.
 The native witness leaves raid status unclassified. Automatic publication can
 append to a single, unambiguous ordinary loot list. A raid-designated relation
