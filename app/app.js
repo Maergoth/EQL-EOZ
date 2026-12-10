@@ -98,6 +98,7 @@ let fightExpiryTimer = null;
 let viewerSyncChain = Promise.resolve();
 let latestLocationSync = null;
 let pendingViewerLocation = null;
+let viewerProcessStopping = null;
 let viewerFolderPromise = null,mapFeatureEpoch=0;
 let viewerFolderPath = '';
 let viewerFolderStatus = 'idle';
@@ -1853,6 +1854,7 @@ function mountEmbeddedViewer() {
     if (!embeddedViewerNeeded()) return false;
     const frame = $('#zone-viewer');
     if (!frame || frame.dataset.viewerFailed === '1') return false;
+    if (viewerProcessStopping) return true;
     if (!frame.getAttribute('src')) {
         const url = viewerFrameUrl(frame.dataset.featureSrc || './zoneviewer/viewer.html');
         prepareViewerBridge(frame, url);
@@ -1866,7 +1868,15 @@ function unmountEmbeddedViewer() {
     if (!frame?.getAttribute('src')) return;
     // Detach the browsing context so its workers and WebGL scene can go away.
     try { viewerApi()?.dispose?.(); } catch { /* Still detach a failed viewer. */ }
-    releaseViewerBridge(frame);
+    const stopping = releaseViewerBridge(frame);
+    if (stopping) {
+        viewerProcessStopping = stopping;
+        void stopping.then(() => {
+            viewerProcessStopping = null;
+            // A quick reopen must not navigate into the renderer being stopped.
+            mountEmbeddedViewer();
+        });
+    }
     const emptyFrame = frame.cloneNode(false);
     emptyFrame.removeAttribute('src');
     emptyFrame.addEventListener('load', syncViewerAppearance);

@@ -10,6 +10,8 @@ describe behavior at that release, including workflows replaced in later version
 - Check routine item and monster discoveries against the installed wiki dataset. Following the game log and browsing saved discoveries no longer send repeated public page checks to EQLWiki.
 - Select **Local observation · Check live wiki** in Contribute to see whether the wiki still needs the observed fact. If a check cannot finish, the observation stays saved for later review.
 - Reuse recent results across reviews, fetch just page information when checking existence, and slow requests when the wiki is busy. Publication still checks the current account and article revision before editing.
+- Reopening Live Map waits for the previous map process to stop, including when the previous map froze.
+- Reopening Live Map waits for the previous map process to stop, including when the previous map froze.
 
 ## 1.0.21 - More complete logs and cleaner wiki evidence
 

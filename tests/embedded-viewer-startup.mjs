@@ -15,13 +15,13 @@ function fixture(){
     function makeFrame(){
         let src=null;
         return {dataset:{featureSrc:'./zoneviewer/viewer.html'},contentWindow:{},getAttribute:key=>key==='src'?src:null,
-            set src(value){src=value;requests.push(value);},cloneNode:makeFrame,removeAttribute(){src=null;},
+            set src(value){src=value;requests.push(value);},cloneNode(){const copy=makeFrame();copy.dataset={...this.dataset};return copy;},removeAttribute(){src=null;},
             addEventListener(){},replaceWith(next){frame=next;}};
     }
     let frame=makeFrame();
     const context=vm.createContext({
         featureEnabled:id=>features[id]!==false,activeRoute:null,scheduleRouteRefresh(){},
-        mapFeatureEpoch:0,viewerReady:false,viewerFolderPath:'',viewerFolderPromise:null,viewerZoneState:{},
+        mapFeatureEpoch:0,viewerProcessStopping:null,viewerReady:false,viewerFolderPath:'',viewerFolderPromise:null,viewerZoneState:{},
         viewerSyncChain:Promise.resolve(),pendingViewerLocation:null,latestLocationSync:null,updateViewerFolderStatus(){},syncViewerAppearance(){},
         viewerFrameUrl:url=>url,prepareViewerBridge(){},releaseViewerBridge(){},
         viewerFrameApi:frame=>frame.contentWindow.eqlEyeOfZommViewer||null,
@@ -60,6 +60,31 @@ function fixture(){
     assert.notEqual(f.frame,original,'Leaving an idle map detaches the viewer realm');
     assert.equal(f.frame.getAttribute('src'),null);
     assert.equal(f.context.mapFeatureEpoch,1,'Old work cannot become current after a fresh mount');
+}
+{
+    const f=fixture();
+    let finish;
+    const stopping=new Promise(resolve=>{finish=resolve;});
+    f.context.releaseViewerBridge=()=>stopping;
+    f.classes.add('map-active');f.context.mountEmbeddedViewer();
+    f.classes.delete('map-active');f.context.unmountEmbeddedViewer();
+    f.classes.add('map-active');f.context.mountEmbeddedViewer();
+    assert.equal(f.frame.getAttribute('src'),null,'Keep the replacement frame detached during stop');
+    f.classes.delete('map-active');f.context.unmountEmbeddedViewer();
+    finish();await stopping;
+    assert.equal(f.frame.getAttribute('src'),null,'Leaving again cancels the pending reopen');
+    f.classes.add('map-active');f.context.mountEmbeddedViewer();
+    assert.equal(f.requests.length,2,'Reopening after teardown mounts a fresh viewer once');
+}
+{
+    const f=fixture();f.classes.add('map-active');f.context.mountEmbeddedViewer();
+    f.frame.dataset.viewerFailed='1';
+    let finish;const stopping=new Promise(resolve=>{finish=resolve;});f.context.releaseViewerBridge=()=>stopping;
+    f.context.unmountEmbeddedViewer();
+    finish(false);await stopping;
+    assert.equal(f.frame.getAttribute('src'),null,'A bounded stop cannot bypass the watchdog failure screen');
+    delete f.frame.dataset.viewerFailed;f.context.mountEmbeddedViewer();
+    assert.equal(f.requests.length,2,'Explicit Retry can mount after the stop deadline');
 }
 {
     const f=fixture();f.context.activeRoute={name:'Synthetic Keeper'};

@@ -203,7 +203,7 @@ function watchViewerProcess(){
     }catch{return false;}
 }
 
-function stopViewerProcess(){
+async function stopViewerProcess(){
     if(!watchedViewerProcess)watchViewerProcess();
     const watched=watchedViewerProcess;watchedViewerProcess=null;
     if(!watched)return false;
@@ -211,9 +211,18 @@ function stopViewerProcess(){
         // Never accept a renderer-supplied PID. Creation time also prevents a
         // stale, detached frame from targeting a recycled operating-system PID.
         if(watched.pid===windowRef?.webContents.getOSProcessId())return false;
-        const owned=app.getAppMetrics().some(metric=>metric.pid===watched.pid&&metric.type==='Tab'&&metric.creationTime===watched.creationTime);
-        if(!owned)return false;
-        process.kill(watched.pid);return true;
+        const stillOwned=()=>app.getAppMetrics().some(metric=>metric.pid===watched.pid&&metric.type==='Tab'&&metric.creationTime===watched.creationTime);
+        if(!stillOwned())return false;
+        process.kill(watched.pid);
+        // Windows can acknowledge the signal while Chromium still owns the old Tab.
+        const deadline=Date.now()+2000;
+        do {
+            await new Promise(resolve=>setTimeout(resolve,25));
+            if(!stillOwned())return true;
+        } while(Date.now()<deadline);
+        // A later watchdog Retry can still target this detached process.
+        if(!watchedViewerProcess)watchedViewerProcess=watched;
+        return false;
     }catch{return false;}
 }
 
