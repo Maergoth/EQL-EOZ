@@ -811,7 +811,13 @@ class WikiClient {
                     const result=await this.request(params,{post:true});
                     if(result.edit?.result!=='Success')throw new WikiError(result.edit?.code||'edit-result',result.edit?.info||'The wiki did not confirm this edit. Open the wiki editor to resolve any challenge.');
                     page.status='applied';page.result={revision:result.edit.newrevid||result.edit.oldrevid,pageId:result.edit.pageid,nochange:Boolean(result.edit.nochange)};await this.invalidateLivePage(page.title);await this.persist();
-                }catch(error){if(error.code==='unknown-write')await this.invalidateLivePage(page.title);page.status=error.code==='unknown-write'?'unknown':'failed';page.result={code:error.code||'write',message:safeMessage(error.message)};await this.persist();break;}
+                }catch(error){
+                    if(error.code==='unknown-write')await this.invalidateLivePage(page.title);
+                    page.status=error.code==='unknown-write'?'unknown':'failed';
+                    page.result={code:error.code||'write',message:safeMessage(error.message)};
+                    if(Number.isSafeInteger(error.retryAfterMs)&&error.retryAfterMs>0)page.result.retryAfterMs=error.retryAfterMs;
+                    await this.persist();break;
+                }
             }
             plan.status=plan.pages.every(page=>page.status==='applied')?'submitted':plan.pages.some(page=>page.status==='applied')?'partial':'needs-attention';await this.persist();return safePlan(plan);
         }catch(error){plan.historyAttempt={...plan.historyAttempt,status:'failed',code:error.code};await this.persist().catch(()=>{});throw error;}

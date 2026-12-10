@@ -155,6 +155,7 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         const eligible=candidates.filter(candidate=>!decisions.length||manuallyEditedContributions.has(candidate.id)||!automaticSourceDraftComplete(candidate,decisions,{pack:getPack(),resolver})),ids=new Set(eligible.map(candidate=>candidate.id));
         for(const id of queuePresentations.keys())if(!ids.has(id))queuePresentations.delete(id);
         return eligible.map(candidate=>{
+            if(reviewLease?.editingDestination&&reviewLease.id===candidate.id&&presentationIdentity(candidate)===reviewLease.identity)return {...candidate,provisional:true};
             const fresh=discoveryGate.project(candidate,{request:discoveryChecksActive()});
             if(fresh&&discoveryListActive()&&candidate.manual!==true)queuePresentations.set(candidate.id,{identity:presentationIdentity(candidate),candidate:fresh});
             const shown=fresh||queuedPresentation(candidate);
@@ -243,15 +244,15 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
     function invalidatePlan(){reviewEpoch++;plan=null;$('[data-wiki-review]').hidden=true;}
     function reviewIsCurrent(candidate,epoch){return !disposed&&epoch===reviewEpoch&&selectedId===candidate?.id&&JSON.stringify(selected())===JSON.stringify(candidate);}
     function setPublishing(value){publishing=value;root.inert=value||!enabled('contributions');characterRoot.inert=value||!enabled('character');dialog.inert=value;root.setAttribute('aria-busy',String(value));characterRoot.setAttribute('aria-busy',String(value));updatePublishAvailability();if(!value)contributionHistory.markChanged();}
-    function selected(){if(!enabled('contributions'))return null;const candidate=queue.snapshot().find(c=>c.id===selectedId);return candidate&&!entityIgnored({kind:candidate.kind,name:candidate.title||candidate.name})?discoveryGate.project(candidate,{request:discoveryChecksActive()}):null;}
+    function selected(){if(!enabled('contributions')||reviewLease?.editingDestination&&reviewLease.id===selectedId)return null;const candidate=queue.snapshot().find(c=>c.id===selectedId);return candidate&&!entityIgnored({kind:candidate.kind,name:candidate.title||candidate.name})?discoveryGate.project(candidate,{request:discoveryChecksActive()}):null;}
     function leasedReviewCandidate(){
         if(!reviewLease)return null;
         const raw=queue.snapshot().find(candidate=>candidate.id===selectedId),state=raw&&discoveryGate.state(raw);
-        if(!raw||raw.id!==reviewLease.id||raw.status==='submitted'||!hasDiscoveryGap(raw)||entityIgnored({kind:raw.kind,name:raw.title||raw.name})||
-            presentationIdentity(raw)!==reviewLease.identity||state==='covered'){
+        if(!raw||raw.id!==reviewLease.id||raw.status==='submitted'||!reviewLease.editingDestination&&!hasDiscoveryGap(raw)||entityIgnored({kind:raw.kind,name:raw.title||raw.name})||
+            presentationIdentity(raw)!==reviewLease.identity||!reviewLease.editingDestination&&state==='covered'){
             reviewLease=null;return null;
         }
-        return retainPresentation(raw,reviewLease.candidate);
+        return reviewLease.editingDestination?raw:retainPresentation(raw,reviewLease.candidate);
     }
     // Presentation and local editing may retain one previously confirmed draft.
     // selected() remains the fresh-proof path for preview/automatic actions.
@@ -266,11 +267,12 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
             status.hidden=!retained;
             if(retained){
                 const raw=queue.snapshot().find(value=>value.id===retained.id),state=discoveryGate.state(raw);
-                const message=state==='checking'?'Checking the live wiki…':state==='unknown'?'Live wiki check unavailable. Your draft is saved.':'Your draft is saved. Check the live wiki again to preview or publish.';
+                const message=reviewLease.editingDestination?'Check your edited destination before previewing or publishing.':state==='checking'?'Checking the live wiki…':state==='unknown'?'Live wiki check unavailable. Your draft is saved.':'Your draft is saved. Check the live wiki again to preview or publish.';
                 if(status.firstChild?.nodeValue!==message){
                     const retry=document.createElement('button');retry.type='button';retry.className='text-button';retry.dataset.reviewGap=raw.id;retry.textContent='Check live wiki';
                     status.replaceChildren(document.createTextNode(message),retry);
                 }
+                status.querySelector('[data-review-gap]').disabled=reviewLease.editingDestination&&!raw.title?.trim();
             }
         }
         const button=$('[data-prepare-contribution]');if(button)button.disabled=publishing||!candidate;
@@ -278,7 +280,7 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         reviewWasStale=Boolean(retained);updatePublishAvailability();
     }
 
-    function saveCandidate({reviewFields=false}={}){
+    function saveCandidate({reviewFields=false,destinationField=null}={}){
         const candidate=reviewCandidate(),form=$('[data-candidate-form]');if(!candidate||!form||publishing)return candidate;
         const data=new FormData(form),fields={...candidate.fields},originalCandidate=JSON.parse(form.dataset.originalCandidate||'{}');
         for(const row of form.querySelectorAll('[data-field-key]')){
@@ -296,6 +298,7 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         if(itemStatPatch){for(const key of Object.keys(fields))if(!Object.hasOwn(itemStatPatch.fields,key))delete fields[key];Object.assign(fields,itemStatPatch.fields);}
         const sources=candidate.sources.map((source,index)=>{const button=form.querySelector(`[data-source-toggle="${index}"]`);return {...source,confirmed:button?button.getAttribute('aria-pressed')==='true':source.confirmed,...(button&&button.getAttribute('aria-pressed')!==String(contributionSourceIncluded(source))?{edited:true}:{})};});
         const patch={...(itemStatPatch?{baseRecovery:itemStatPatch.baseRecovery}:{}),...Object.fromEntries(['name','title','zone','era','playerText'].map(key=>[key,data.get(key)===String(originalCandidate[key]??'')?candidate[key]:data.get(key)])),intent:data.get('intent')||candidate.intent||'create',instance:form.dataset.newZone==='true'?'normal':form.dataset.instanceEdited==='true'?form.elements.raid.checked?'raid':'normal':candidate.instance||'unknown',matchesReviewed:reviewFields||candidate.matchesReviewed===true,fields,sources};
+        if(destinationField)patch[destinationField]=data.get(destinationField);
         if(candidate.attachment)patch.attachment={...candidate.attachment,caption:String(data.get('attachmentCaption')||'').slice(0,1000),license:data.get('attachmentLicense')||'own-screenshot'};
         if(reviewFields&&patch.fields.lootKinds)patch.fields.lootKinds={...patch.fields.lootKinds,confirmed:true};
         const changed=Object.keys(patch).some(key=>JSON.stringify(patch[key])!==JSON.stringify(candidate[key]));
@@ -309,7 +312,12 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
             patch.sources=[...sources,...raw.sources.filter(source=>!shownSources.has(sourceKey(source)))];
             for(const key of ['knownLoot','knownNPCs'])if(patch.fields[key]?.edited!==true&&Array.isArray(raw.fields[key]?.value))patch.fields[key]={...patch.fields[key],value:[...new Set([...(patch.fields[key]?.value||[]),...raw.fields[key].value])]};
         }
-        queue.update(candidate.id,patch);renderContributionStorage();const saved=reviewCandidate();if(saved){renderedCandidateSignature=editorSignature(saved);renderReviewState();}return saved;
+        const updated=queue.update(candidate.id,patch);
+        if(updated&&destinationField&&candidate.manual!==true){
+            // Keep the user's current form editable while the new spelling has no action proof.
+            reviewLease={id:updated.id,identity:presentationIdentity(updated),editingDestination:true};
+        }
+        renderContributionStorage();const saved=reviewCandidate();if(saved){renderedCandidateSignature=editorSignature(saved);renderReviewState();}return saved;
     }
     function selectContribution(id){if(!id||publishing||!queueRows().some(candidate=>candidate.id===id))return false;setContributionTab('discoveries');cancelAutomaticContribution();saveCandidate();selectedId=id;iconPage=0;invalidatePlan();renderQueue();renderCandidate();return true;}
     function addManualContribution(input,existingId=null){
@@ -457,7 +465,7 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         const form=$('[data-candidate-form]');form.dataset.reviewCandidateId=candidate.id;form.elements.raid.indeterminate=candidate.instance==='unknown'&&!isNewZone;contributionChoices=mountContributionChoicePickers({root:form});form.dataset.originalCandidate=JSON.stringify({...Object.fromEntries(['name','title','zone','era','playerText'].map(key=>[key,candidate[key]])),era:displayEra});
         const availability=()=>{$('[data-prepare-contribution]').disabled=publishing||!selected();};
         const bindMatches=()=>form.querySelectorAll('[data-use-existing]').forEach(button=>button.onclick=()=>{const current=saveCandidate();matches=null;queue.update(current.id,{title:button.dataset.useExisting,intent:'update',matchesReviewed:false,planId:null});invalidatePlan();renderQueue();renderCandidate();});bindMatches();
-        form.oninput=event=>{if(event.target.name==='raid'){form.dataset.instanceEdited='true';form.elements.raid.indeterminate=false;form.querySelector('[data-instance-unknown]')?.remove();}markContributionEdited();if(['name','title'].includes(event.target.name))matches=null;const saved=saveCandidate();if(!saved){invalidatePlan();renderQueue();renderCandidate();return;}updateZoneCreationVisibility(form);invalidatePlan();availability();if(event.target.name==='raid')form.querySelectorAll('[data-source-instance]').forEach((label,index)=>{const source=saved.sources[index];if(source)label.textContent=' · '+sourceInstanceLabel(source,saved);});if(['name','title','zone','raid','intent'].includes(event.target.name)){form.querySelector('[data-contribution-destination-host]').innerHTML=contributionDestinationHintsMarkup(saved,{pack:getPack(),resolver:contributionResolver()});renderQueue();}if(['name','title'].includes(event.target.name)){$('[data-live-matches-status]').textContent='';$('[data-match-results]').innerHTML=contributionMatchesMarkup(saved,queue.matches(saved));bindMatches();}if(event.target.name==='intent'){matches=null;renderQueue();renderCandidate();}};
+        form.oninput=event=>{if(event.target.name==='raid'){form.dataset.instanceEdited='true';form.elements.raid.indeterminate=false;form.querySelector('[data-instance-unknown]')?.remove();}markContributionEdited();const destinationField=['name','title'].includes(event.target.name)?event.target.name:null;if(destinationField)matches=null;const saved=saveCandidate({destinationField});if(!saved){invalidatePlan();renderQueue();renderCandidate();return;}updateZoneCreationVisibility(form);invalidatePlan();availability();if(event.target.name==='raid')form.querySelectorAll('[data-source-instance]').forEach((label,index)=>{const source=saved.sources[index];if(source)label.textContent=' · '+sourceInstanceLabel(source,saved);});if(['name','title','zone','raid','intent'].includes(event.target.name)){form.querySelector('[data-contribution-destination-host]').innerHTML=contributionDestinationHintsMarkup(saved,{pack:getPack(),resolver:contributionResolver()});renderQueue();}if(['name','title'].includes(event.target.name)){$('[data-live-matches-status]').textContent='';$('[data-match-results]').innerHTML=contributionMatchesMarkup(saved,queue.matches(saved));bindMatches();}if(event.target.name==='intent'){matches=null;renderQueue();renderCandidate();}};
         form.addEventListener('click',event=>{if(event.target.closest('[data-source-toggle],[data-add-source],[data-loot-kind],[data-add-loot],[data-remove-attachment],[data-contribution-file],[data-contribution-paste]'))markContributionEdited();},true);
         form.onsubmit=event=>{event.preventDefault();void act(preparePlan);};
         liveMatchesView=mountContributionLiveMatches({form,candidate,lookup:liveMatchesLookup,isActive:()=>!publishing&&contributionTab==='discoveries'&&Boolean(root.closest('.view.is-active')),onResult(result){
@@ -1435,11 +1443,13 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
     async function reviewObservation(id){
         const candidate=queue.snapshot().find(value=>value.id===id);
         if(!candidate||!enabled('contributions')||entityIgnored({kind:candidate.kind,name:candidate.title||candidate.name}))return;
+        if(reviewLease?.editingDestination&&reviewLease.id===id&&!candidate.title?.trim())return;
         const previous=selectedId,signature=discoveryGate.signature(candidate);
         const response=await discoveryGate.check(candidate,{interactive:true});
         const latest=queue.snapshot().find(value=>value.id===id);
         if(disposed||!enabled('contributions')||!discoveryListActive()||!latest||selectedId!==previous&&selectedId!==id||signature!==discoveryGate.signature(latest))return;
         if(discoveryGate.project(latest,{request:false})){
+            if(reviewLease?.editingDestination&&reviewLease.id===id)reviewLease=null;
             if(selectedId===id){renderCandidate({onlyChanged:true});renderReviewState();}
             else selectContribution(id);
         }

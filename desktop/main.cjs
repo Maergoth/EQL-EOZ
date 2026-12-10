@@ -81,7 +81,6 @@ let automaticLootSources = null;
 let contributionIgnores = null;
 let contributionIgnoresHost = null;
 let automaticCatalog = null;
-let automaticCatalogKey = '';
 let wikiHost = null;
 let observationHost = null;
 let iconFinderHost = null;
@@ -732,11 +731,17 @@ async function readLogWindow(offsetValue) {
 }
 
 async function automaticWikiCatalog(){
-    const file=fs.existsSync(productionPackPath())?productionPackPath():bundledBootstrapPath();
-    const stat=await fsp.stat(file).catch(()=>null),key=stat?`${file}:${stat.mtimeMs}:${stat.size}`:'';
-    if(!key)return {};
-    if(key!==automaticCatalogKey){const loaded=await readJson(file,null);if(!loaded)return {};automaticCatalog=loaded;automaticCatalogKey=key;}
-    return automaticCatalog||{};
+    const installed=productionPackPath(),file=fs.existsSync(installed)?installed:bundledBootstrapPath();
+    const stat=await fsp.stat(file).catch(()=>null);
+    if(!stat)return {};
+    const key=`${file}:${stat.ino}:${stat.mtimeMs}:${stat.ctimeMs}:${stat.size}`;
+    if(automaticCatalog?.key===key)return automaticCatalog.promise;
+    const promise=readJson(file,null).then(value=>{
+        if(!value&&automaticCatalog?.promise===promise)automaticCatalog=null;
+        return value||{};
+    });
+    automaticCatalog={key,promise};
+    return promise;
 }
 
 function getContributionIgnores(){

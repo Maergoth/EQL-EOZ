@@ -69,8 +69,23 @@ for(const reentry of ['history','view']){
 }
 {
     const f=await fixture();try{
-        f.add();await flush();f.answer(0);await flush();const title=f.document.querySelector('[name=title]');title.value='Different Unverified Relic';title.dispatchEvent(new f.document.defaultView.Event('input',{bubbles:true}));
-        f.view.refresh();await flush();assert.equal(f.document.querySelector('[data-candidate-form]'),null,'An unproved identity edit cannot renew the original lease');assert.equal(f.checks.length,2);
+        f.add();await flush();f.answer(0);await flush();
+        const form=f.document.querySelector('[data-candidate-form]'),title=form.elements.title;
+        title.focus();
+        for(const value of ['','D','Di','Different Unverified Relic']){
+            title.value=value;title.dispatchEvent(new f.document.defaultView.Event('input',{bubbles:true}));
+            f.view.refresh();await flush();
+            assert.equal(f.document.querySelector('[data-candidate-form]'),form,'Typing a destination keeps the same local form');
+            assert.equal(f.document.activeElement,title);assert.equal(title.value,value);assert.equal(f.rows()[0].title,value);
+            assert(form.querySelector('[data-prepare-contribution]').disabled);
+        }
+        assert.equal(f.checks.length,1,'Typing creates no verification work');
+        form.dispatchEvent(new f.document.defaultView.Event('submit',{bubbles:true,cancelable:true}));await flush();assert.equal(f.calls.prepare,0);
+        await f.renew();assert.equal(f.checks[1].request.name,'Different Unverified Relic');
+        title.value='Final Relic';title.dispatchEvent(new f.document.defaultView.Event('input',{bubbles:true}));f.answer(1);await flush();
+        assert(form.querySelector('[data-prepare-contribution]').disabled,'A late response for the previous spelling cannot admit the current one');
+        await f.renew();assert.equal(f.checks[2].request.name,'Final Relic');f.answer(2);await flush();
+        assert.equal(f.document.querySelector('[data-prepare-contribution]').disabled,false,'The correct destination can be previewed after explicit verification');
     }finally{f.dispose();}
 }
 {

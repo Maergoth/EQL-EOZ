@@ -13,6 +13,15 @@ review, shared reads, retained public source, cancellation, overload responses
 and revision-based invalidation. A separate host fixture verifies that an
 explicit review supplies evidence for the next passive check.
 
+The mounted workspace and native verifier processed 1,000 synthetic gameplay
+observations, an hour of simulated idle time, and twelve refreshes with zero
+wiki HTTP requests. Checking one row requested only its title. A separate run
+of 1,000 signed-out loot observations made zero account or source requests.
+Thirty simultaneous native catalog lookups shared a single read and parse.
+When the fixture wiki returned HTTP 429 with a 120-second Retry-After during
+an edit, subsequent automatic preflights paused and the failed edit stayed
+available for review.
+
 ## 1.0.21 release candidate — December 7, 2026
 
 The implementation is based on released 1.0.20 plus log-audit commit `ecc247f`.

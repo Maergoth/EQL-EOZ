@@ -171,6 +171,25 @@ console.log('Live broad basic gear: ordinary metadata stays quiet; newly visible
 // Feed live native observations through the actual admission path. Only
 // the account and transport are synthetic; no wiki requests leave the test.
 {
+ const f=fixture();let time=NOW,editAttempts=0,assertions=0;
+ f.engine.now=f.client.now=()=>time;
+ const request=f.client.request.bind(f.client),expectedUser=f.client.expectedUser.bind(f.client);
+ f.client.expectedUser=(...args)=>{assertions++;return expectedUser(...args);};
+ f.client.fetch=async()=>{editAttempts++;return new Response(null,{status:429,headers:{'Retry-After':'120'}});};
+ f.client.request=(params,options)=>params.action==='edit'?WikiClient.prototype.request.call(f.client,params,options):request(params,options);
+ const observe=source=>f.engine.observe({...record({source}),capturedAt:new Date(time).toISOString()});
+ await observe('Forest Warden');
+ const plan=f.deferred[0].plan;
+ assert.equal(plan.status,'needs-attention');assert.equal(plan.pages[0].result.code,'http-429');
+ assert.equal(plan.pages[0].result.retryAfterMs,120000);assert.equal(editAttempts,1);
+ const before=assertions;time+=61000;
+ await observe('Cave Warden');assert.equal(assertions,before,'An edit-stage Retry-After pauses preflights for all source observations');
+ time+=60000;
+ await observe('Forest Warden');assert(assertions>before,'New checks are eligible after Retry-After');
+ assert.equal(editAttempts,1,'An interrupted plan still requires review and cannot resubmit the edit automatically');
+ assert.equal(f.writes.length,0);assert.equal(f.receipts.length,0);f.engine.dispose();
+}
+{
  let time=NOW,attempts=0,overloaded=false;
  const engine=new AutomaticLootSources({now:()=>time,client:{
   expectedUser:async expected=>{

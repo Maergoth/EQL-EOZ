@@ -5,6 +5,7 @@ const crypto=require('node:crypto');
 const MAX_PENDING=64,MAX_RECENT=1000,MAX_SEEN=4000;
 const FRESH_MS=10000,KILL_MS=60000,QUEUE_MS=60000;
 const AUTOMATIC_WINDOW_MS=60000, MAX_SOURCE_CHECKS=3;
+const OVERLOAD_CODES=new Set(['http-429','http-503','ratelimited','maxlag']);
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 const modules=()=>Promise.all([import('../app/contribution-model.js'),import('../app/wiki-identity.js'),import('../app/generated-pets.js'),import('../app/automatic-source-policy.js'),import('../app/contribution-coverage.js')]);
 const sameUser=(a,b)=>a?.id===b?.id&&a?.name===b?.name;
@@ -136,11 +137,14 @@ class AutomaticLootSources{
                 const beforeWrite=async()=>{current();if(await this.isIgnored({kind:'item',name:context.item},catalog)||await this.isIgnored({kind:'npc',name:context.npc},catalog))throw Error('This entity is ignored on this device.');checkPlan(stored);await this.client.expectedUser(account.user);current();};
                 const result=await this.client.submitPlan({planId:plan.id,reviewDigest:plan.reviewDigest},{beforeWrite,automaticPolicyPages:[item,npc,zonePage]});
                 if(result.automaticOptOut){if(['covered','routine'].includes(result.automaticOptOut.decision)&&!result.pages.some(page=>['applied','unknown','failed'].includes(page.status))){results.push(quiet(result.automaticOptOut.decision,result.automaticOptOut.reason));continue;}throw Object.assign(Error(result.automaticOptOut.reason||'This saved source update needs review.'),result.pages.some(page=>['applied','unknown','failed'].includes(page.status))?{plan:result}:{});}
-                if(result.status!=='submitted')throw Object.assign(Error('The wiki did not confirm every source link. Review the saved result in Contribute.'),{plan:result});
+                if(result.status!=='submitted'){
+                    const failure=result.pages.find(page=>page.status==='failed'&&OVERLOAD_CODES.has(page.result?.code))?.result;
+                    throw Object.assign(Error('The wiki did not confirm every source link. Review the saved result in Contribute.'),{plan:result,code:failure?.code,retryAfterMs:failure?.retryAfterMs});
+                }
                 this.bounded(this.completed,relationKey);remember({...context,status:'quiet',decision:'covered',reason:'confirmed-source-publication'});results.push(this.notify(this.onResult,{...context,status:'submitted',plan:result,pageUrl:this.client.origin+'/'+encodeURIComponent(npc.title.replace(/ /g,'_'))}));
             }catch(error){
                 if(epoch!==this.epoch)continue;
-                if(['http-429','http-503','ratelimited','maxlag'].includes(error.code))
+                if(OVERLOAD_CODES.has(error.code))
                     this.retryAt=Math.max(this.retryAt,this.now()+Math.max(AUTOMATIC_WINDOW_MS,error.retryAfterMs||0));
                 if(['login','account-changed','permission'].includes(error.code))this.setAccountStatus(null);
                 const value={...context,status:'deferred',reason:errorText(error),...(error.plan?{plan:error.plan}:{})};

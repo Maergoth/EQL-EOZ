@@ -56,7 +56,11 @@ async function runtime(fetchImpl, options = {}) {
     const calls = [];
     const app = { getVersion:() => 'test', getPath:() => userData, on() {}, quit() {}, requestSingleInstanceLock:() => false };
     const context = vm.createContext({
-        require:name => name === 'electron' ? { app, ipcMain:{ handle() {} } } : nativeRequire(name),
+        require(name){
+            if(name==='electron')return {app,ipcMain:{handle(){}}};
+            if(name==='node:fs/promises'&&options.readFile)return {...nativeRequire(name),readFile:options.readFile};
+            return nativeRequire(name);
+        },
         __dirname:path.dirname(mainPath), process, console, Buffer, URL, AbortController, Date:options.clock?.Date || Date,
         setTimeout:options.clock?.setTimeout || ((callback, ms) => setTimeout(callback, options.timeoutCap ? Math.min(ms, options.timeoutCap) : ms)),
         clearTimeout:options.clock?.clearTimeout || clearTimeout,
@@ -274,6 +278,36 @@ test('global loot counts and NPC aliases survive verified installation and nativ
         const replacement=classificationPack('global-counts-v2',7);await api.cache(replacement,'global-counts-v2');
         const next=await api.automaticWikiCatalog();assert.equal(next.lootSourceCounts['Statless Shared Material'].lootSourceCount,7,'Provider reloads new file generation instead of retaining stale counts');assert.notEqual(first,next);
     });
+});
+
+test('concurrent native readers share one catalog load, retry failures and keep the latest file generation',async()=>{
+    let reads=0,failOnce=false,blockOnce=false;
+    const started=Promise.withResolvers(),resume=Promise.withResolvers();
+    const catalogRead=async(file,encoding)=>{
+        reads++;
+        if(blockOnce){blockOnce=false;started.resolve();await resume.promise;throw Error('Synthetic old-generation read failure');}
+        if(failOnce){failOnce=false;throw Error('Synthetic transient read failure');}
+        return readFile(file,encoding);
+    };
+    await withRuntime(()=>{throw Error('Local catalogs require no HTTP');},async api=>{
+        await api.cache(pack('one'),'one');
+        const catalogs=await Promise.all(Array.from({length:30},()=>api.automaticWikiCatalog()));
+        assert.equal(reads,1);
+        assert(catalogs.every(catalog=>catalog===catalogs[0]),'Every cold reader gets the same parsed object');
+
+        await api.cache(pack('two-longer'),'two-longer');failOnce=true;
+        assert.equal((await api.automaticWikiCatalog()).meta,undefined);
+        assert.equal((await api.automaticWikiCatalog()).meta.version,'two-longer');
+        assert.equal(reads,3,'A failed generation can be read again without a file change');
+
+        await api.cache(pack('three'),'three');blockOnce=true;
+        const older=api.automaticWikiCatalog();await started.promise;
+        await api.cache(pack('four-current'),'four-current');
+        const latest=await api.automaticWikiCatalog();resume.resolve();await older;
+        assert.equal(latest.meta.version,'four-current');
+        assert.equal(await api.automaticWikiCatalog(),latest,'Late failure cannot evict a newer catalog');
+        assert.equal(reads,5);
+    },{readFile:catalogRead});
 });
 
 test('native offline catalog fallback preserves bundled global count provenance',async()=>{
