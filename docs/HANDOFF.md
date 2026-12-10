@@ -1,5 +1,11 @@
 # Eye of Zomm contributor handoff
 
+For `v1.0.22`, keep passive discovery requests offline. The native verifier
+permits anonymous public page reads for explicit review. The authenticated
+publisher owns its own account, evidence and revision checks. See the
+[discovery notice contract](ITEM_DISCOVERY_EXISTENCE.md) and
+[gap verifier](CONTRIBUTION_GAP_VERIFICATION.md).
+
 The `v1.0.21` candidate improves log grammar and wiki evidence for the Kunark
 launch preparation: preserve metal-named drops, measure own shield/critical DoT
 events, retire interrupted cast assumptions and exclude positively identified
@@ -38,7 +44,7 @@ Previous `v1.0.1` hotfix: procedural chat identities, reversible untouched-capti
 
 1.0.0 integrates the six reviewed icon, tier-stat, Crawl, combatant, contribution and map-latency features. Preserve exact wiki base fields, capture permission, fresh-proof publication guards and one shared session. See [the 1.0 release record](RELEASE_1_0_PLAN.md); older receipts below remain historical.
 
-0.9.15 adds native anonymous discovery verification, persistent device ignores, the unified zone creation blueprint, general log anchoring and same-visit numeric /con level suggestions. All automatic queue and popup paths must remain hidden before confirmed live absence, including Character item gaps and legacy saved automatic drafts. See [the release plan](RELEASE_0915_PLAN.md), [verification policy](CONTRIBUTION_GAP_VERIFICATION.md), [ignores](CONTRIBUTION_IGNORES.md) and [level evidence](CONSIDER_LEVEL_PREFILL.md).
+0.9.15 introduced native anonymous discovery verification, persistent device ignores, the unified zone creation blueprint, general log anchoring and same-visit numeric /con level suggestions. Current clients use the downloaded catalog for passive discovery and request live evidence when a player reviews a candidate. See [the current verification policy](CONTRIBUTION_GAP_VERIFICATION.md), [ignores](CONTRIBUTION_IGNORES.md) and [level evidence](CONSIDER_LEVEL_PREFILL.md).
 
 0.9.14 puts Discoveries and Contribution History inside one Contribute section,
 with shared account controls, a compact reader and one latest-result summary.

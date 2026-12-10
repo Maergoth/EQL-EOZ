@@ -98,6 +98,7 @@ let fightExpiryTimer = null;
 let viewerSyncChain = Promise.resolve();
 let latestLocationSync = null;
 let pendingViewerLocation = null;
+let viewerProcessStopping = null;
 let viewerFolderPromise = null,mapFeatureEpoch=0;
 let viewerFolderPath = '';
 let viewerFolderStatus = 'idle';
@@ -1853,6 +1854,7 @@ function mountEmbeddedViewer() {
     if (!embeddedViewerNeeded()) return false;
     const frame = $('#zone-viewer');
     if (!frame || frame.dataset.viewerFailed === '1') return false;
+    if (viewerProcessStopping) return true;
     if (!frame.getAttribute('src')) {
         const url = viewerFrameUrl(frame.dataset.featureSrc || './zoneviewer/viewer.html');
         prepareViewerBridge(frame, url);
@@ -1866,7 +1868,15 @@ function unmountEmbeddedViewer() {
     if (!frame?.getAttribute('src')) return;
     // Detach the browsing context so its workers and WebGL scene can go away.
     try { viewerApi()?.dispose?.(); } catch { /* Still detach a failed viewer. */ }
-    releaseViewerBridge(frame);
+    const stopping = releaseViewerBridge(frame);
+    if (stopping) {
+        viewerProcessStopping = stopping;
+        void stopping.then(() => {
+            viewerProcessStopping = null;
+            // A quick reopen must not navigate into the renderer being stopped.
+            mountEmbeddedViewer();
+        });
+    }
     const emptyFrame = frame.cloneNode(false);
     emptyFrame.removeAttribute('src');
     emptyFrame.addEventListener('load', syncViewerAppearance);
@@ -2702,8 +2712,6 @@ const overlaySession = createOverlaySession({ api:window.eyeOfZommOverlays, getS
     onCommand:handleOverlayCommand, onCues:cues => timerAlerts.play(cues), notify:message => showNotice(message, { tone:'warning' }) });
 const timerAlerts = createTimerAlerts();
 const wikiDiscovery = createWikiDiscovery({getPack:()=>pack,
-    verifyItem:value=>window.eyeOfZommDiscovery?.action('check-item-exists',value) || Promise.resolve({status:'unknown'}),
-    verifyDiscovery:value=>window.eyeOfZommWiki?.verifyDiscovery?.(value) || Promise.resolve({state:'unknown'}),
     getSuppression:(kind,name,options)=>captureWorkspace.suppression?.(kind,name,options),
     onIgnore:(kind,name,options)=>captureWorkspace.suppress?.(kind,name,options),
     onMissing:entry=>window.eyeOfZommDiscovery?.show(entry) || Promise.reject(new Error('The desktop discovery prompt is unavailable.')),
@@ -2759,7 +2767,7 @@ discoveryContributionFlow=createDiscoveryContributionFlow({
     dismiss:value=>window.eyeOfZommDiscovery.action('dismiss',{id:value.id})
 });
 const characterStorage=await createCharacterStorage({onWarning:message=>showNotice(message,{tone:'warning'})});
-captureWorkspace = mountCaptureWorkspace({features,characterStorage,contributionStorage:characterStorage,getPack:()=>pack,getProfile:()=>({...effectiveProfile(state()),character:state().character}),
+captureWorkspace = mountCaptureWorkspace({features,characterStorage,contributionStorage:characterStorage,getPack:()=>pack,getBasePack:()=>basePack,getProfile:()=>({...effectiveProfile(state()),character:state().character}),
     onReplay:(event,details,error)=>recordAppLog(`contribution.replay-${event}`,error,{stage:'contribution-replay',...details}),
     getAppearance:()=>settings.appearance,notify:showNotice,navigate:view=>setView(view),
     onDiscoveryItem:(observation,match)=>discoveryContributionFlow.recordItem(observation,match),

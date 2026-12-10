@@ -84,8 +84,10 @@ export function isViewerFrameMessage(event,frame){
     return true;
 }
 export function releaseViewerBridge(frame){
-    if(connections.has(frame))void globalThis.eyeOfZommViewerProcess?.stop?.().catch(()=>{});
-    connections.get(frame)?.close();connections.delete(frame);
+    const connection=connections.get(frame);
+    if(!connection)return;
+    connection.close();connections.delete(frame);
+    return globalThis.eyeOfZommViewerProcess?.stop?.().catch(()=>{});
 }
 
 export async function syncViewerFrameAppearance(frame,document){

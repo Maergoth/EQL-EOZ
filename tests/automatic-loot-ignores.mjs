@@ -12,6 +12,7 @@ let catalogReads=0,accountReads=0,liveReads=0,deferred=[];
 const client={getItemCatalog:async()=>{catalogReads++;return pack;},expectedUser:async()=>{accountReads++;throw Error('Synthetic account boundary');},findMatches:async()=>{liveReads++;throw Error('Unexpected live request');},page:async()=>{liveReads++;throw Error('Unexpected live request');}};
 let entries=[{kind:'npc',name:'Watcher Alias',canonicalTitle:'Synthetic Watcher',basis:'canonical'}],matcher=createContributionIgnoreMatcher(entries,pack);
 const engine=new AutomaticLootSources({client,now:()=>now,isIgnored:target=>matcher(target),onDeferred:value=>deferred.push(value)});
+engine.setAccountStatus({authenticated:true,canEdit:true,user:{id:7,name:'Synthetic Editor'}});
 assert.deepEqual(await engine.observe(record({event:'kill',npc:'Watcher Alias'})),{accepted:false,ignored:true});assert.equal(engine.kills.size,0);assert.equal(catalogReads,0);assert.equal(accountReads,0);
 let result=await engine.observe(record());assert.equal(result.accepted,false);assert.equal(accountReads,0);assert.equal(liveReads,0);assert.equal(deferred.length,0,'ignored NPC relations stay quiet before any authentication or HTTP');
 entries=[{kind:'item',name:'Relic Alias',canonicalTitle:'Synthetic Relic',basis:'canonical'}];matcher=createContributionIgnoreMatcher(entries,pack);

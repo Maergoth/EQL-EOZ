@@ -86,11 +86,21 @@ async function run({root,temporary,screenshots}){
             const achievementText='Synthetic: Journeys\nC\tA completed journey\nC\t\tVisit the synthetic valley.';
             const achievements={read:async()=>({ok:true,text:achievementText,file:{name:'Synthetic_Realm-Achievements.txt',bytes:achievementText.length,sha256:'b'.repeat(64),modifiedAt:Date.now()}})};
             const share={savePng:async png=>{saves.push(png.length);return{ok:true};},copyPng:async()=>({ok:true})};
-            const wikiChecks=[],missingItems=new Set(['Synthetic Missing Hood','Synthetic Missing Rune','Synthetic Missing Rune (Exaltation)']);let releaseWikiProof;const wikiProofGate=new Promise(done=>{releaseWikiProof=done;});
-            const wiki={status:async()=>({authenticated:false}),blueprints:async()=>({eras:[]}),onStatus:()=>()=>{},verifyDiscovery:async request=>{wikiChecks.push(structuredClone(request));if(request.kind!=='item'||!missingItems.has(request.name)||request.reasons.some(reason=>reason!=='missing-page'))return{state:'unknown',reasons:[],confirmedRelations:[],canonicalTitle:request.name,checkedAt:new Date().toISOString()};await wikiProofGate;return{state:'missing',reasons:['missing-page'],confirmedRelations:[],canonicalTitle:request.name,checkedAt:new Date().toISOString()};}};
+            const wikiChecks=[],localChecks=[];
+            let releaseWikiProof;
+            const wikiProofGate=new Promise(done=>{releaseWikiProof=done;});
+            const verdict=(name,state)=>({state,reasons:state==='missing'?['missing-page']:[],confirmedRelations:[],canonicalTitle:name,checkedAt:new Date().toISOString()});
+            const wiki={status:async()=>({authenticated:false}),blueprints:async()=>({eras:[]}),onStatus:()=>()=>{},
+                verifyDiscovery:async request=>{localChecks.push(request.name);return verdict(request.name,'unknown');},
+                reviewDiscovery:async request=>{
+                    wikiChecks.push(request.name);
+                    if(request.kind!=='item'||request.name!=='Synthetic Missing Hood'||request.reasons.some(reason=>reason!=='missing-page'))return verdict(request.name,'unknown');
+                    await wikiProofGate;return verdict(request.name,'missing');
+                }
+            };
             const mount=()=>mountCaptureWorkspace({capture:api,inventory,achievements,wiki,share,getPack:()=>pack,notify:message=>notices.push(message),navigate:view=>navigations.push(view)});
             window.confirm=()=>true;
-            window.fixture={source,starts,stops,notices,reads,imports,fileReads,navigations,saves,emit,observe,model,flow,mount,wikiChecks,releaseWikiProof,refreshEffects(){pack={...pack,meta:{...pack.meta,manifestVersion:'synthetic-effects-2'},items:pack.items.map(item=>item.name==='Synthetic Rune (Exaltation)'?{...item,details:[{label:'Focus effect',value:'Visible clarity (Worn)',linkTitle:'Synthetic Canonical Clarity'},{label:'Class',value:'CLR'}],displayLines:['Focus Effect: Visible clarity (Worn)']}:item)};fixture.workspace.refresh();},fileMode:'missing',get state(){return state;}};fixture.workspace=mount();
+            window.fixture={source,starts,stops,notices,reads,imports,fileReads,navigations,saves,emit,observe,model,flow,mount,wikiChecks,localChecks,releaseWikiProof,refreshEffects(){pack={...pack,meta:{...pack.meta,manifestVersion:'synthetic-effects-2'},items:pack.items.map(item=>item.name==='Synthetic Rune (Exaltation)'?{...item,details:[{label:'Focus effect',value:'Visible clarity (Worn)',linkTitle:'Synthetic Canonical Clarity'},{label:'Class',value:'CLR'}],displayLines:['Focus Effect: Visible clarity (Worn)']}:item)};fixture.workspace.refresh();},fileMode:'missing',get state(){return state;}};fixture.workspace=mount();
         });
         await until(()=>execute(()=>fixture.reads.length===1),'journal replay');
         assert.equal(await execute(()=>fixture.starts.length),0,'Opening Character never starts screen acquisition');
@@ -140,9 +150,25 @@ async function run({root,temporary,screenshots}){
         assert.equal(await execute(()=>fixture.starts.length),0,'Preparation appears before capture');
         assert.deepEqual(await execute(()=>[...document.querySelectorAll('.character-preparation strong')].map(n=>n.textContent)),['Open your Inventory.','Show your full stat panel.','Click off your buffs.']);
         assert.match(await execute(()=>document.querySelector('[data-character-stat-preparation]').textContent),/Default: select the Stats tab.*Default Modern: scroll down/s,'Preparation explains both automatic layouts before a reading');
-        assert.equal(await execute(()=>document.querySelectorAll('[data-inventory-contribute]').length),0,'Automatic inventory gaps are hidden until their exact live absence is confirmed');await until(()=>execute(()=>fixture.wikiChecks.length===2),'bounded missing parent/socket verification');await execute(()=>fixture.releaseWikiProof());await until(()=>execute(()=>document.querySelectorAll('[data-inventory-contribute]').length===2),'live-confirmed inventory gaps');assert.equal(await execute(()=>document.querySelectorAll('[data-inventory-contribute]').length),2,'Live-confirmed missing parent and socket are queued independently');
+        const rows=await execute(()=>[...document.querySelectorAll('[data-inventory-contribute]')].map(button=>({name:button.parentElement.querySelector('strong').textContent,index:button.dataset.inventoryContribute})));
+        const hood=rows.find(row=>row.name==='Synthetic Missing Hood'),rune=rows.find(row=>row.name.startsWith('Synthetic Missing Rune'));
+        assert(rows.length===2&&hood&&rune,'Both absent inventory items offer independent local review');
+        assert.match(await execute(()=>document.querySelector('[data-character-wiki-gaps] p').textContent),/downloaded dataset/);
+        await execute(()=>{for(let index=0;index<8;index++)fixture.workspace.refresh();});
+        assert.deepEqual(await execute(()=>fixture.wikiChecks),[],'Showing tentative inventory observations never starts a public read');
+        assert.deepEqual((await execute(()=>fixture.localChecks)).sort(),[hood.name,rune.name].sort(),'Each observation consulted the local evidence once');
         await snapshot('character-recorded-stats.png');
-        await click('[data-inventory-contribute="0"]');assert.equal(await execute(()=>fixture.navigations.at(-1)),'contribute');assert.equal(await execute(()=>fixture.starts.length),0,'Wiki gap does not start item capture');assert.equal(await execute(()=>fixture.imports.length),0);
+        const manualRows=()=>execute(()=>JSON.parse(localStorage.getItem('eql-eye-of-zomm-contributions-v1')).candidates.filter(row=>row.manual===true).map(row=>row.name));
+        await click('[data-inventory-contribute="'+rune.index+'"]');
+        assert.deepEqual(await execute(()=>fixture.wikiChecks),[rune.name]);
+        assert.deepEqual(await manualRows(),[],'An unknown public result cannot promote an inventory observation');
+        assert.deepEqual(await execute(()=>fixture.navigations),[]);
+        await click('[data-inventory-contribute="'+hood.index+'"]');
+        await until(()=>execute(()=>fixture.wikiChecks.length===2),'explicit inventory review pending');
+        assert.deepEqual(await manualRows(),[],'A pending result does not promote the selected item');
+        await execute(()=>fixture.releaseWikiProof());await until(()=>execute(()=>fixture.navigations.at(-1)==='contribute'),'live-verified inventory review');
+        assert.deepEqual(await execute(()=>fixture.wikiChecks),[rune.name,hood.name]);assert.deepEqual(await manualRows(),[hood.name]);
+        assert.equal(await execute(()=>fixture.starts.length),0,'Wiki gap does not start item capture');assert.equal(await execute(()=>fixture.imports.length),0);
         // A log fills the zone while the old blank-zone draft is being edited.
         await execute(()=>{const form=document.querySelector('[data-candidate-form]');form.elements.playerText.focus();fixture.workspace.consumeLog({type:'loot',item:'Synthetic Missing Hood +2',source:'Unknown',sourceEvidence:{kind:'unknown'}},{live:true,at:Date.now(),zone:'Synthetic Evidence Vale',logId:'synthetic-source',cursor:1});form.elements.playerText.value='Reviewed factual note';form.elements.playerText.dispatchEvent(new Event('input',{bubbles:true}));});
         assert.equal(await execute(()=>JSON.parse(localStorage.getItem('eql-eye-of-zomm-contributions-v1')).candidates.find(c=>c.name==='Synthetic Missing Hood').zone),'Synthetic Evidence Vale','Unedited stale metadata cannot erase a newly observed zone');

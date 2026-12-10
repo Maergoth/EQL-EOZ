@@ -1,9 +1,10 @@
-# Live verification before automatic discoveries
+# Catalog discovery and live contribution review
 
-The local dataset is the first gate. A recorded page, population or source fact
-needs no wiki request and produces no discovery. A cached apparent gap is only
-a proposal: `desktop/contribution-gap-verifier.cjs` checks anonymous current
-public wiki data before automatic UI may describe a missing fact.
+The local dataset supplies page identities and exported relationship coverage.
+Log capture, notifications, Character and Discoveries use local evidence.
+The queue can show a provisional candidate for review. The player can explicitly
+check the selected suggestion against current public data. A failed check keeps
+the observation available and cannot establish that a page or relationship is missing.
 
 `ContributionGapVerifier({getPack, liveCache, fetchImpl, now})` exposes `check`, `clear` and
 `dispose`. `check` accepts the bounded candidate projection: `kind`, `name`,
@@ -16,12 +17,16 @@ Optional bounded `proofs` contain only canonical title, revision, actual source
 retrieval time (`fetchedAt`) and `live-wiki`/`live-cache` origin.
 
 The renderer must bind the verdict to the exact projected facts, dataset and
-active source generation. Only confirmed reasons/relations can become visible.
-Original drafts remain internal; manual/reviewed work has its separate review
-flow. A late result, failed check or unsupported source is not missing evidence.
+active source generation. Displaying an observation in the local queue and
+confirming a specific fact for a proposed edit use separate states. Only the
+confirmed subset can become a verified automatic contribution. Preserve original
+drafts and manual work when a review expires or fails.
 
-The service uses a fixed production API origin and anonymous GET requests with
-cookies omitted, independently of wiki login/publication. It checks canonical
+Ordinary checks have no network capability. An explicit review calls
+`check(input, {allowNetwork:true})` through the trusted review action. These
+anonymous GETs use a fixed wiki API origin and omit session cookies.
+An existence-only check asks for page metadata. Relationship checks can read
+the scoped page content and categories they need. The service checks canonical
 normalization/redirect chains, current revisions, literal NPC zone fields,
 normal category membership and scoped Various, plus reciprocal live item/NPC
 coverage. A normal field/category does not prove a raid gap. New-article absence
@@ -35,7 +40,10 @@ collections cannot borrow a stale snapshot's absent membership. Known positive
 coverage can still suppress redundant work without writing reciprocal copies.
 
 Limits are two active jobs, twenty pending checks, twenty observed facts and
-twenty page reads per job. Per-read deadlines are at most eight seconds, with a
+twenty page reads per job. All explicit reviews share a rolling limit of twenty
+network starts per minute per installation with at least 250 ms between starts.
+Overload responses pause new review reads and honor a later Retry-After.
+Per-read deadlines are at most eight seconds, with a
 fifteen-second job budget and bounded source/response bytes. Verdicts are bounded
 to 1,000 entries, keyed by dataset version and exact projection: missing proof
 expires after sixty seconds, covered proof after five minutes, unknown after

@@ -1,4 +1,26 @@
-# Validation report — v1.0.21
+# Validation report — v1.0.22
+
+## 1.0.22 discovery verification
+
+In a local comparison using the December 7 data pack (11,456 items and 9,794
+NPCs), the released 1.0.21 native verifier attempted 16 HTTP calls for 16
+distinct synthetic missing item names. The 1.0.22 verifier attempted zero.
+The same run took 2,548 ms and 170 ms respectively with a stubbed transport.
+These timings include local catalog lookup and exclude network latency.
+
+The focused verifier and live-cache tests cover passive lookup, explicit
+review, shared reads, retained public source, cancellation, overload responses
+and revision-based invalidation. A separate host fixture verifies that an
+explicit review supplies evidence for the next passive check.
+
+The mounted workspace and native verifier processed 1,000 synthetic gameplay
+observations, an hour of simulated idle time, and twelve refreshes with zero
+wiki HTTP requests. Checking one row requested only its title. A separate run
+of 1,000 signed-out loot observations made zero account or source requests.
+Thirty simultaneous native catalog lookups shared a single read and parse.
+When the fixture wiki returned HTTP 429 with a 120-second Retry-After during
+an edit, subsequent automatic preflights paused and the failed edit stayed
+available for review.
 
 ## 1.0.21 release candidate — December 7, 2026
 

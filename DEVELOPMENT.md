@@ -610,9 +610,11 @@ or a destination with conflicting or partitioned instance sections goes to
 manual review. Reconcile confirmed prior writes before blocking any pending
 automatic raid edit.
 
-The dataset is the first coverage gate. A cached apparent gap is not a missing
-page/fact until supported current-public proof confirms it. Failed, stale,
-unsupported or ambiguous checks stay unknown. Keep raw evidence immutable;
+The installed GitHub dataset drives passive discovery. Show local candidates as
+provisional. Live review of a selected fact has its own native action and request
+budget. A stale or inconclusive result leaves the draft available for later review.
+Positive coverage, type, and catalog completeness have different meanings.
+Keep raw evidence immutable;
 OCR may enrich a matching log-backed draft, not invent a kill, zone or source.
 Protect manual, reviewed, published and uncertain-write work during cleanup.
 The local queue retires processed suggestions and replaces the oldest untouched

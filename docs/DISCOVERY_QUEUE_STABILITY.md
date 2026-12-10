@@ -34,7 +34,9 @@ This is local presentation, not action permission. `selected()` remains the
 fresh-proof path for OCR admission, Preview, automatic actions and publication.
 Retained rows can be selected for local review, with the existing rechecking or
 unavailable message and disabled actions. No new request timer, shorter timeout,
-server polling or proof bypass was added. A never-verified row stays hidden.
+server polling or proof bypass was added. The current queue can also show a
+provisional local suggestion. A player initiates a live check for the selected
+suggestion. Expiry alone never starts a wiki HTTP request.
 
 Run the actual mounted test and native Chromium scenario:
 

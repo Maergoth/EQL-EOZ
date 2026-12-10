@@ -1,5 +1,11 @@
 # Eye of Zomm implementation status
 
+In `v1.0.22`, passive discovery checks use the installed catalog and retained
+public evidence. An explicit review shares validated title reads across
+candidates, observes a per-client request allowance and honors wiki backoff.
+The [validation report](../VALIDATION.md) records the synthetic comparison
+with the previous release.
+
 The `v1.0.21` candidate closes observed loot, combat, cast and consider grammar
 gaps and adds source-pinned historical pet exclusions to wiki evidence. Native
 publication and observation checks preserve verified NPC exceptions, manual

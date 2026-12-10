@@ -11,7 +11,7 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..'),require=createR
 const temporary=await mkdtemp(join(tmpdir(),'eoz-viewer-isolation-'));
 
 async function run({root}){
-    const {app,BrowserWindow,dialog}=require('electron'),assert=require('node:assert/strict'),path=require('node:path');
+    const {app,BrowserWindow,dialog,ipcMain}=require('electron'),assert=require('node:assert/strict'),path=require('node:path');
     BrowserWindow.prototype.show=()=>{};BrowserWindow.prototype.showInactive=()=>{};
     dialog.showOpenDialog=async()=>({canceled:true,filePaths:[]});
     global.fetch=async()=>{throw Error('External network disabled for isolated map test');};
@@ -20,6 +20,15 @@ async function run({root}){
     const until=async(predicate,label,timeout=15000)=>{const deadline=Date.now()+timeout;let last;while(Date.now()<deadline){try{const result=await predicate();if(result)return result;}catch(error){last=error;}await wait(30);}throw Error(`Timed out: ${label}${last?'; '+last.message:''}`);};
     const execute=(owner,fn,...args)=>owner.webContents.executeJavaScript(`(${fn.toString()})(...${JSON.stringify(args)})`);
     const bounded=async promise=>{let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('The main renderer did not respond while its map was hung')),2000);})]);}finally{clearTimeout(timer);}};
+    let holdFirstStop=true,releaseStop;
+    const handle=ipcMain.handle.bind(ipcMain);
+    ipcMain.handle=(channel,listener)=>handle(channel,channel==='eye-of-zomm:viewer-process'?async(event,action)=>{
+        if(action==='stop'&&holdFirstStop){
+            holdFirstStop=false;
+            await new Promise(resolve=>{releaseStop=resolve;});
+        }
+        return listener(event,action);
+    }:listener);
     let started=false;
     async function inspect(){
         const owner=await until(()=>BrowserWindow.getAllWindows().find(window=>/^http:\/\/127\.0\.0\.1:\d+\/$/.test(window.webContents.getURL())),'production shell');
@@ -39,7 +48,10 @@ async function run({root}){
         const opened=await bounded(execute(owner,()=>{document.querySelector('[data-view="settings"]').click();return document.querySelector('.nav-button.is-active')?.dataset.view;}));
         assert.equal(opened,'settings','Settings opens while map JavaScript is in an infinite loop');
         assert.equal(await bounded(execute(owner,()=>document.querySelector('#zone-viewer').getAttribute('src'))),null,'Leaving the map detaches its renderer context');
+        await until(()=>releaseStop,'previous renderer stop requested');
         await execute(owner,()=>document.querySelector('[data-view="map"]').click());
+        assert.equal(await bounded(execute(owner,()=>document.querySelector('#zone-viewer').getAttribute('src'))),null,'Reopen waits for the old renderer stop before navigating');
+        releaseStop();
         const recovered=await until(()=>owner.webContents.mainFrame.frames.find(frame=>/^http:\/\/localhost:\d+\/zoneviewer\/viewer\.html\?isolated=1$/.test(frame.url)),'new map frame');
         await until(()=>recovered.executeJavaScript('Boolean(window.eqlEyeOfZommViewer)'),'usable map after explicit reopen');
         assert.notEqual(recovered.osProcessId,mainPid);

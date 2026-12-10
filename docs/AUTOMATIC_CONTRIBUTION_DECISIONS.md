@@ -9,6 +9,15 @@ runtime contribution policy.
 
 ## Local implementation and validation
 
+The native automatic source writer consults its last confirmed editable account
+before starting a wiki preflight. Signed-out play and blocked accounts can
+collect local evidence without live source checks. Eligible automatic loot
+preflights share a limit of three starts per rolling minute per installation.
+Once admitted, the writer verifies the account on the wiki, resolves each
+destination in sequence, and uses the usual revision guards at publication.
+Overload pauses further automatic preflights. Additional observations remain
+available through the local contribution workflow for manual review.
+
 `app/contribution-coverage.js` now checks the authored union before planning a
 source edit. A cached exact or same-NPC unscoped source returns with zero HTTP;
 live either-side and complete finite-collection positives return before making

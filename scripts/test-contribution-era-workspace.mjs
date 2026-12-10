@@ -52,7 +52,8 @@ async function run({root,temporary,screenshots}){
             const view=mountCaptureWorkspace({document,storage,characterStorage:storage,contributionStorage:storage,wiki,capture,share:null,inventory:null,achievements:null,characterRepository:null,getPack:()=>pack,getProfile:()=>({era:'Classic',classes:['WAR']}),notify:message=>calls.warnings.push(message)});
             window.fixture={values,storage,pack,earlier,existing,view,calls,now};view.refresh();
         });
-        await until(()=>execute(()=>Boolean(document.querySelector('[data-candidate-form] input[name=era]')&&fixture.calls.blueprints)),'Classic draft editor and stale blueprints');
+        await until(()=>execute(()=>Boolean(document.querySelector('[data-candidate-form] input[name=era]'))),'Classic draft editor');
+        assert.equal(await execute(()=>fixture.calls.blueprints),0,'Displaying the era field uses local data');
         const initial=await execute(()=>{const field=document.querySelector('[data-candidate-form] input[name=era]');return{value:field.value,readonly:field.readOnly,note:field.closest('label').querySelector('small').textContent,select:Boolean(document.querySelector('[data-candidate-form] select[name=era]')),catalogEra:fixture.pack.meta.currentEra,storedEra:JSON.parse(fixture.values.get('eql-eye-of-zomm-contributions-v1')).candidates.find(value=>value.id===fixture.earlier.id).era};});
         assert.deepEqual(initial,{value:'Kunark Era',readonly:true,note:'New EoZ pages use Kunark Era. Correct the era on the wiki after publication if needed.',select:false,catalogEra:'Classic',storedEra:'Classic Era'});
         await execute(()=>document.querySelector('[data-candidate-form]').requestSubmit());

@@ -1,5 +1,10 @@
 # Eye of Zomm — Product and UX Vision
 
+In `v1.0.22`, players can collect possible discoveries from their game log and
+browse them using the installed dataset. Contribute identifies observations
+that still need a live check and lets the player request it. A busy wiki should
+delay a review while preserving the evidence the player gathered.
+
 In `v1.0.21`, ordinary log following records more complete loot and combat while
 keeping wiki evidence reviewable. Real item names must not disappear as money;
 player deaths and generated pet names must not create automatic monster facts.

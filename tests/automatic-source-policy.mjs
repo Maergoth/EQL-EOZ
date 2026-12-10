@@ -34,6 +34,7 @@ const manual=queue.add({kind:'item',name:item,zone,instance:'normal',relations},
 async function nativeCheck(catalog){
     let liveCalls=0;const deferred=[],results=[],client={getItemCatalog:async()=>catalog,expectedUser:async()=>{liveCalls++;throw Error('Synthetic live lookup boundary reached');}};
     const native=new AutomaticLootSources({client,now:()=>now,onDeferred:row=>deferred.push(row),onResult:row=>results.push(row)}),record={id:'synthetic-material-observation',kind:'game-log',owner:'contribution',parser:{name:'native-eq-log'},capturedAt:new Date(now).toISOString(),input:{live:true,event:'loot',logId:'synthetic-material-native',cursor:1,zone,instance:'normal'},subject:{kind:'item',name:item},relations};
+    native.setAccountStatus({authenticated:true,canEdit:true,user:{id:7,name:'Synthetic Editor'}});
     const outcome=await native.observe(record);native.dispose();return{outcome,liveCalls,deferred,results};
 }
 let native=await nativeCheck(pack);assert.equal(native.outcome.results[0].decision,'routine');assert.equal(native.liveCalls,0);assert.equal(native.deferred.length,0);assert.equal(native.results.length,0,'A routine skipped material creates no successful or attention receipt');

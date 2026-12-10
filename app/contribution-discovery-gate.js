@@ -9,9 +9,9 @@ export const contributionReviewPreserved=candidate=>candidate?.manual===true||Bo
 
 // A stored cache miss is a request to check, never proof for a visible task.
 // Keep these receipts in memory: reopening the app must obtain fresh proof.
-export function createContributionDiscoveryGate({verify=null,getPack=()=>({}),now=Date.now,onChange=()=>{},freshnessMs=60000}={}){
+export function createContributionDiscoveryGate({verify=null,review=verify,getPack=()=>({}),now=Date.now,onChange=()=>{},freshnessMs=60000}={}){
     let generation=0,disposed=false,packKey=null,timer=null;
-    const receipts=new Map(),pending=new Map();
+    const receipts=new Map(),pending=new Map(),reviewing=new Set();
     function current(){const pack=getPack(),next=[pack,pack.items,pack.npcs,pack.zones,pack.wikiEntities,pack.meta?.version,pack.meta?.manifestVersion,pack.meta?.wikiEntitiesComplete];if(!packKey||next.some((value,index)=>value!==packKey[index])){packKey=next;clear();}return generation;}
     function projection(candidate){
         const reasons=[...new Set((candidate.reasons||[]).filter(reason=>gapReasons.has(reason)))];
@@ -22,22 +22,24 @@ export function createContributionDiscoveryGate({verify=null,getPack=()=>({}),no
     function schedule(){
         clearTimeout(timer);timer=null;
         const expires=[...receipts.values()].filter(value=>value.result.state==='missing').map(value=>value.expiresAt).filter(value=>value>now());
-        if(expires.length){timer=setTimeout(()=>{timer=null;if(!disposed)onChange();},Math.max(1,Math.min(...expires)-now()+1));timer?.unref?.();}
+        if(expires.length){timer=setTimeout(()=>{timer=null;if(!disposed){onChange();schedule();}},Math.max(1,Math.min(...expires)-now()+1));timer?.unref?.();}
     }
     function receipt(candidate){
         current();const request=projection(candidate),id=key(request),found=receipts.get(id);
         return {request,id,found:found&&found.expiresAt>now()?found:null};
     }
-    function check(candidate){
+    function check(candidate,{interactive=false}={}){
         if(disposed||contributionReviewPreserved(candidate))return Promise.resolve(null);
         const {request,id,found}=receipt(candidate),epoch=generation;
-        if(!request.reasons.length||typeof verify!=='function')return Promise.resolve(null);
-        if(found)return Promise.resolve(found.result);
-        if(pending.has(id))return pending.get(id);
-        if(pending.size>=20)return Promise.resolve(null);
-        const task=Promise.resolve().then(()=>disposed||epoch!==current()?null:verify(request)).catch(()=>null).then(result=>{
+        const lookup=interactive?review:verify;
+        if(!request.reasons.length||typeof lookup!=='function')return Promise.resolve(null);
+        if(found&&(!interactive||found.result.state!=='unknown'))return Promise.resolve(found.result);
+        if(pending.has(id)&&(!interactive||reviewing.has(id)))return pending.get(id);
+        if(!pending.has(id)&&pending.size>=20)return Promise.resolve(null);
+        if(interactive)reviewing.add(id);
+        const task=Promise.resolve().then(()=>disposed||epoch!==current()?null:lookup(request)).catch(()=>null).then(result=>{
             if(disposed||epoch!==current()||pending.get(id)!==task)return null;
-            pending.delete(id);
+            pending.delete(id);reviewing.delete(id);
             const checkedAt=typeof result?.checkedAt==='number'?result.checkedAt:Date.parse(result?.checkedAt||'');
             const valid=result&&['missing','covered','unknown'].includes(result.state)&&Number.isFinite(checkedAt)&&checkedAt<=now()+2000&&now()-checkedAt<freshnessMs;
             const safe=valid?{...result,reasons:[...new Set((Array.isArray(result.reasons)?result.reasons:[]).filter(reason=>request.reasons.includes(reason)&&gapReasons.has(reason)))],confirmedRelations:(Array.isArray(result.confirmedRelations)?result.confirmedRelations:[]).map(relation).filter(value=>request.relations.some(input=>relationKey(input)===relationKey(value)))}:{state:'unknown',reasons:[],confirmedRelations:[],checkedAt:now()};
@@ -56,8 +58,8 @@ export function createContributionDiscoveryGate({verify=null,getPack=()=>({}),no
     function project(candidate,{request=true}={}){
         if(!candidate||disposed)return null;
         if(contributionReviewPreserved(candidate))return candidate;
-        const {found}=receipt(candidate);
-        if(!found){if(request)void check(candidate);return null;}
+        const {id,found}=receipt(candidate);
+        if(!found){if(request&&!receipts.has(id))void check(candidate);return null;}
         const result=found.result;if(result.state!=='missing')return null;
         const confirmed=new Set(result.confirmedRelations.map(relationKey));
         const primary=new Set([candidate.name,candidate.title,result.canonicalTitle].filter(Boolean).map(normalizeWikiIdentity));
@@ -74,6 +76,6 @@ export function createContributionDiscoveryGate({verify=null,getPack=()=>({}),no
         const missingPage=reasons.includes('missing-page');
         return {...candidate,title:clean(result.canonicalTitle)||candidate.title,membership:missingPage?'missing':'present',intent:missingPage?'create':'update',reasons,relations,sources,fields};
     }
-    function clear(){generation++;receipts.clear();pending.clear();clearTimeout(timer);timer=null;}
+    function clear(){generation++;receipts.clear();pending.clear();reviewing.clear();clearTimeout(timer);timer=null;}
     return {project,check,state(candidate){const {id,found}=receipt(candidate);return found?.result.state||(pending.has(id)?'checking':'unverified');},signature(candidate){current();return generation+':'+key(projection(candidate));},clear,dispose(){disposed=true;clear();}};
 }
