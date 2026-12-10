@@ -17,7 +17,7 @@ function fixture(options={}) {
         desktopCapturer:{ async getSources(options) { captures.push(options); return sourceAction ? sourceAction() : sources; } },
         clipboard:{ writeImage(image) { if (clipboardFailure) throw clipboardFailure; images.push(image); } }
     };
-    const host = new DiscoveryHost({ isScreenReadingEnabled:()=>true,electron, origin, getMainWindow:() => main,verifyDiscovery:async()=>({state:'missing',reasons:['missing-page'],confirmedRelations:[],checkedAt:new Date((options.now||Date.now)()).toISOString()}),itemExistence:{check:async()=>({status:'missing'}),clear(){},dispose(){}},...options });
+    const host = new DiscoveryHost({ isScreenReadingEnabled:()=>true,electron, origin, getMainWindow:() => main,catalog:{check:async()=>({status:'candidate'}),clear(){},dispose(){}},...options });
     const frame = window => ({ sender:window.webContents, senderFrame:window.webContents.mainFrame });
     return { host, main, timer, other, mainEvent:frame(main), timerEvent:frame(timer),get noticeEvent(){return frame(host.notices.window);}, otherEvent:frame(other), captures, images, handlers, windowsCreated:() => windowsCreated,
         setSources(value) { sources = value; }, setSourceAction(value) { sourceAction = value; }, setClipboardFailure(value) { clipboardFailure = value; } };
@@ -165,36 +165,48 @@ await linked.host.handle(linked.noticeEvent,'dismiss',{id:linkedPrompt.id});asse
 await assert.rejects(linked.host.handle(linked.mainEvent,'capture-status',{...status,captureRequest:retried.captureRequest}),/dismissed/,'Late completion cannot resurrect a dismissed flow');linked.host.dispose();
 console.log('Wiki discovery host: exact main/notice auth, rejected Timers, dedicated popup without auto-capture, source selection, clipboard/error/busy handling and bounded private notices passed.');
 
-for(const [status,itemExistence]of [['unknown',null],['present',{check:async()=>({status:'present'}),clear(){},dispose(){}}],['unknown',{check:async()=>({status:'unknown'}),clear(){},dispose(){}}]]){
- const admission=fixture({itemExistence}),result=await admission.host.handle(admission.mainEvent,'show',linkedPrompt);
+for(const [status,catalog]of [['unknown',null],['present',{check:async()=>({status:'present'}),clear(){},dispose(){}}],['unknown',{check:async()=>({status:'unknown'}),clear(){},dispose(){}}]]){
+ const admission=fixture({catalog}),result=await admission.host.handle(admission.mainEvent,'show',linkedPrompt);
  assert.equal(result.suppressed,true);assert.equal(Boolean(result.deferred),status==='unknown');assert.equal(admission.windowsCreated(),0,'Unverified/present items never create notices');admission.host.dispose();
 }
-let clock=0;const lookup=deferred(),checking=fixture({now:()=>clock,itemExistence:{check:()=>lookup.promise,clear(){},dispose(){}}});
-const showing=checking.host.handle(checking.mainEvent,'show',{...linkedPrompt,createdAt:0,expiresAt:10000});clock=10001;lookup.resolve({status:'missing'});assert.equal((await showing).suppressed,true);assert.equal(checking.windowsCreated(),0,'A late native result cannot revive an expired prompt');checking.host.dispose();
+let clock=0;const lookup=deferred(),checking=fixture({now:()=>clock,catalog:{check:()=>lookup.promise,clear(){},dispose(){}}});
+const showing=checking.host.handle(checking.mainEvent,'show',{...linkedPrompt,createdAt:0,expiresAt:10000});clock=10001;lookup.resolve({status:'candidate'});assert.equal((await showing).suppressed,true);assert.equal(checking.windowsCreated(),0,'A late native result cannot revive an expired prompt');checking.host.dispose();
 for(const change of ['clear','cancel','navigate']){
- const lookup=deferred(),checking=fixture({itemExistence:{check:()=>lookup.promise,clear(){},dispose(){}}}),showing=checking.host.handle(checking.mainEvent,'show',linkedPrompt);
+ const lookup=deferred(),checking=fixture({catalog:{check:()=>lookup.promise,clear(){},dispose(){}}}),showing=checking.host.handle(checking.mainEvent,'show',linkedPrompt);
  if(change==='clear')checking.host.clear();else if(change==='cancel'){await assert.rejects(checking.host.handle(checking.timerEvent,'cancel-item-checks'),/unavailable/);await checking.host.handle(checking.mainEvent,'cancel-item-checks');}else checking.main.webContents.mainFrame.url=origin+'/other';
- lookup.resolve({status:'missing'});assert.equal((await showing).suppressed,true);assert.equal(checking.windowsCreated(),0,change+': a pending lookup cannot escape the original session/frame');checking.host.dispose();
+ lookup.resolve({status:'candidate'});assert.equal((await showing).suppressed,true);assert.equal(checking.windowsCreated(),0,change+': a pending lookup cannot escape the original session/frame');checking.host.dispose();
 }
 const duplicates=fixture();await duplicates.host.handle(duplicates.mainEvent,'show',linkedPrompt);assert.equal((await duplicates.host.handle(duplicates.mainEvent,'show',{...linkedPrompt,id:'another-id',name:'Synthetic Blade +5'})).suppressed,true);assert.equal(duplicates.host.state().length,1,'Two entry points cannot stack the same canonical item');duplicates.host.dispose();
-const pendingLookup=deferred(),pendingIgnore=fixture({itemExistence:{check:()=>pendingLookup.promise,clear(){},dispose(){}}});
+const pendingLookup=deferred(),pendingIgnore=fixture({catalog:{check:()=>pendingLookup.promise,clear(){},dispose(){}}});
 const pendingShow=pendingIgnore.host.handle(pendingIgnore.mainEvent,'show',linkedPrompt);
 assert.equal((await pendingIgnore.host.handle(pendingIgnore.mainEvent,'show',{...linkedPrompt,id:'duplicate-flight'})).suppressed,true,'An in-flight canonical item is reserved before awaiting');
-await pendingIgnore.host.handle(pendingIgnore.mainEvent,'ignore',{id:linkedPrompt.id});pendingLookup.resolve({status:'missing'});assert.equal((await pendingShow).suppressed,true);assert.equal(pendingIgnore.windowsCreated(),0,'Ignoring a pending lookup prevents its late popup');
+await pendingIgnore.host.handle(pendingIgnore.mainEvent,'ignore',{id:linkedPrompt.id});pendingLookup.resolve({status:'candidate'});assert.equal((await pendingShow).suppressed,true);assert.equal(pendingIgnore.windowsCreated(),0,'Ignoring a pending lookup prevents its late popup');
 assert.equal((await pendingIgnore.host.handle(pendingIgnore.mainEvent,'show',linkedPrompt)).suppressed,true,'A retired request cannot resurrect after dismissal');pendingIgnore.host.dispose();
 console.log('Discovery admission: native proof required, present/error suppression, expiry, source cancellation, exact owner continuity and canonical item dedup passed.');
 
-for(const proof of [null,{state:'unknown'},{state:'covered',reasons:[]},{state:'missing',reasons:['missing-population'],checkedAt:new Date().toISOString()},{state:'missing',reasons:['missing-page'],checkedAt:new Date(Date.now()-61000).toISOString()}]){
- const f=fixture({verifyDiscovery:async()=>proof});assert.equal((await f.host.handle(f.mainEvent,'show',prompt())).suppressed,true);assert.equal(f.windowsCreated(),0,'No generic NPC popup without fresh live missing-page proof');
- const spawn={...prompt('spawn-proof'),purpose:'spawn-location',candidateId:'candidate-proof',spawnEvidenceId:'evidence-proof'};assert.equal((await f.host.handle(f.mainEvent,'show',spawn)).suppressed,true);assert.equal(f.windowsCreated(),0,'No spawn popup without fresh live missing-page proof');f.host.dispose();
+for (const status of ['unknown','present']) {
+    const f=fixture({catalog:{check:async ({kind})=>{assert.equal(kind,'npc');return {status};},clear(){},dispose(){}}});
+    for (const p of [prompt(),{...prompt('spawn-candidate'),purpose:'spawn-location',candidateId:'candidate',spawnEvidenceId:'evidence'}]) {
+        assert.equal((await f.host.handle(f.mainEvent,'show',p)).suppressed,true);
+        assert.equal(f.windowsCreated(),0);
+    }
+    f.host.dispose();
 }
-for(const action of ['clear','cancel','navigate','ignore']){
- const pending=deferred(),f=fixture({verifyDiscovery:()=>pending.promise}),showing=f.host.handle(f.mainEvent,'show',prompt('pending-npc'));await new Promise(done=>setImmediate(done));assert.equal(f.windowsCreated(),0);
- if(action==='clear')f.host.clear();else if(action==='cancel')await f.host.handle(f.mainEvent,'cancel-item-checks');else if(action==='navigate')f.main.webContents.mainFrame.url=origin+'/other';else await f.host.handle(f.mainEvent,'ignore',{id:'pending-npc'});
- pending.resolve({state:'missing',reasons:['missing-page'],checkedAt:new Date().toISOString()});assert.equal((await showing).suppressed,true);assert.equal(f.windowsCreated(),0,'Late NPC proof stays quiet after '+action);f.host.dispose();
+for (const action of ['clear','cancel','navigate','ignore']) {
+    const pending=deferred(), f=fixture({catalog:{check:()=>pending.promise,clear(){},dispose(){}}});
+    const showing=f.host.handle(f.mainEvent,'show',prompt('pending-npc'));
+    await new Promise(done=>setImmediate(done));
+    if(action==='clear')f.host.clear();
+    else if(action==='cancel')await f.host.handle(f.mainEvent,'cancel-item-checks');
+    else if(action==='navigate')f.main.webContents.mainFrame.url=origin+'/other';
+    else await f.host.handle(f.mainEvent,'ignore',{id:'pending-npc'});
+    pending.resolve({status:'candidate'});
+    assert.equal((await showing).suppressed,true);
+    assert.equal(f.windowsCreated(),0);
+    f.host.dispose();
 }
 for(const kind of ['item','monster']){const f=fixture({isContributionIgnored:async()=>true});assert.equal((await f.host.handle(f.mainEvent,'show',{...prompt('ignored-native'),kind})).suppressed,true);assert.equal(f.windowsCreated(),0);f.host.dispose();}
-console.log('Native NPC popup admission: current live proof required, pending/present/unknown/stale suppressed, cancellation/ignores win.');
+console.log('Native NPC popup admission: local dataset candidate required; pending/present/unknown/stale suppressed, cancellation/ignores win.');
 
 const newlyIgnored=new Set(),existingIgnore=fixture({isContributionIgnored:async target=>newlyIgnored.has(target.kind+'|'+target.name)});
 await existingIgnore.host.handle(existingIgnore.mainEvent,'show',prompt('already-visible'));await existingIgnore.host.handle(existingIgnore.mainEvent,'show',{...linkedPrompt,id:'independent-item'});assert.equal(existingIgnore.host.queue.length,2);

@@ -38,6 +38,7 @@ class WikiHost {
             case 'status':{await this.client.load();return await this.freshStatus();}
             case 'live-entries':return await this.liveEntries();
             case 'verify-discovery':return await this.verifyDiscovery(value);
+            case 'review-discovery':return await this.verifyDiscovery(value,{allowNetwork:true});
             case 'contribution-history':return await this.client.contributionHistory(value);
             case 'observation-status':return await this.client.observationStatus();
             case 'submit-observations':return await this.client.submitObservations(value?.batch,{expectedUser:value?.expectedUser});
@@ -89,9 +90,17 @@ class WikiHost {
         this.liveEntriesTimer=setTimeout(()=>{this.liveEntriesTimer=null;void this.liveEntries().then(snapshot=>{const window=this.getMainWindow();if(!this.disposed&&window&&!window.isDestroyed())window.webContents.send('eye-of-zomm:live-wiki-entries-changed',snapshot);}).catch(()=>{});},100);
         this.liveEntriesTimer.unref?.();
     }
-    async verifyDiscovery(value){
+    async verifyDiscovery(value,{allowNetwork=false}={}){
         const current=this.featureLease('contributions');
-        try{if(!current()||this.disposed)return{state:'unknown',reasons:[],confirmedRelations:[],checkedAt:new Date().toISOString()};if(['npc','item'].includes(value?.kind)&&typeof this.isContributionIgnored==='function'&&await this.isContributionIgnored({kind:value.kind,name:value.name}))return{state:'covered',reasons:[],confirmedRelations:[],checkedAt:new Date().toISOString()};const result=await this.discoveryVerifier.check(value);return current()?result:{state:'unknown',reasons:[],confirmedRelations:[],checkedAt:new Date().toISOString()};}catch{return{state:'unknown',reasons:[],confirmedRelations:[],checkedAt:new Date().toISOString()};}
+        const unknown=()=>({state:'unknown',reasons:[],confirmedRelations:[],checkedAt:new Date().toISOString()});
+        try{
+            if(!current()||this.disposed)return unknown();
+            const ignored=['npc','item'].includes(value?.kind)&&typeof this.isContributionIgnored==='function'&&await this.isContributionIgnored({kind:value.kind,name:value.name});
+            if(!current()||this.disposed)return unknown();
+            if(ignored)return {...unknown(),state:'covered'};
+            const result=await this.discoveryVerifier.check(value,{allowNetwork});
+            return current()&&!this.disposed?result:unknown();
+        }catch{return unknown();}
     }
     async prepareAttachment({candidateId,kind,source,captureEvidence}={}){
         const current=this.featureLease('contributions');if(!current())throw Error('Contribute is disabled in Settings.');

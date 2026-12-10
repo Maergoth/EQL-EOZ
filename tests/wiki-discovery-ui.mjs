@@ -23,8 +23,8 @@ queue.reconcile([]); queue.reconcile([pending[0]]); assert.ok(queue.get('notice-
 const hostile = {...queue.get('notice-0'),prompt:{name:'<img onerror=boom>'},choices:[{id:'" onmouseover="boom',name:'<script>bad</script>'}],message:'<script>unsafe</script>'};
 assert.doesNotMatch(discoveryNoticeMarkup(hostile),/<img|<script| onmouseover="boom/);
 assert.match(discoveryNoticeMarkup(hostile),/data-discovery-command="capture"/);
-assert.match(discoveryNoticeMarkup(hostile),/This monster isn't on the wiki!/);
-assert.match(discoveryNoticeMarkup({...hostile,prompt:{name:'Synthetic Ring',kind:'item'}}),/New Item Found!/);
+assert.match(discoveryNoticeMarkup(hostile),/Monster absent from downloaded catalog/);
+assert.match(discoveryNoticeMarkup({...hostile,prompt:{name:'Synthetic Ring',kind:'item'}}),/Item absent from downloaded catalog/);
 
 // A small event-surface fixture exercises the shared factory without embedding
 // another application page or relying on an owner/parser test double.

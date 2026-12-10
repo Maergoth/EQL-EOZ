@@ -15,11 +15,10 @@ reminders, and build a Character sheet to share on EQLWiki.
 [Report an issue](https://github.com/Maergoth/EQL-EOZ/issues) ·
 [Changelog](CHANGELOG.md) · [Developer guide](DEVELOPMENT.md)
 
-The latest update keeps metal-named item drops, counts logged damage-shield
-hits and improves cast/consider recognition. Player and generated-pet identities
-stay out of automatic monster facts; unverified saved pet observations are held
-for review without rewriting their records. Existing raid loot still requires
-an explicit placement choice.
+Eye of Zomm uses its installed wiki dataset to spot possible discoveries as you
+play. In **Contribute**, select **Local observation · Check live wiki** to check
+whether the current article still needs your observation. If the wiki is busy,
+your saved observation remains available for another review.
 
 **For AI agents and contributors:** start with the [developer guide](DEVELOPMENT.md)
 for component ownership, technical contracts and implementation style, then read
@@ -274,9 +273,11 @@ Read more: [walkthrough](docs/CHARACTER_WALKTHROUGH.md) ·
 ## Contribute to Wiki
 
 Review discoveries or manually add missing facts in **Contribute to Wiki**.
-A task may update sources or locations on an existing page rather than create
-an article. Review the match and destination first. Automatic gaps require
-live public checks; failed checks do not prove that a page is missing.
+A discovery is a suggestion based on your installed GitHub dataset. An editor
+may already have added that item, source, or location to the wiki. Choose the
+live check for the suggestion you want to work on. Preview checks the current
+destination before publishing. Browsing, collecting evidence, and keeping the
+Discoveries screen open use local data.
 
 The queue saves drafts locally. As space runs low, it clears obsolete suggestions
 and replaces the oldest untouched discoveries from logs. Edited drafts and

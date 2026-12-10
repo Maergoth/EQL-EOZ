@@ -24,6 +24,7 @@ function fixture(){
  client.request=async(params,{post=false}={})=>{if(params.meta==='tokens')return{query:{tokens:{csrftoken:'synthetic-token'}}};if(params.titles==='Template:Classic Era')return{query:{pages:[{title:params.titles,ns:10,pageid:50}]}};if(params.action==='edit'){assert.equal(post,true);assert.equal(params.assertuser,user.name);assert.equal(params.createonly,undefined);assert.equal(params.nocreate,'1');assert(!JSON.stringify(params).includes('Private synthetic'));const before=pages.get(params.title);if(!before||before.revision!==Number(params.baserevid))return{error:{code:'editconflict'}};writes.push({...params});pages.set(params.title,{...before,content:params.text,revision:before.revision+10});return{edit:{result:'Success',newrevid:before.revision+10,pageid:before.pageId}};}throw Error('Unexpected request '+JSON.stringify(params));};
  const nativeSubmit=client.submitPlan.bind(client);client.submitPlan=async(...args)=>{if(beforeSubmit)await beforeSubmit();return nativeSubmit(...args);};
  const engine=new AutomaticLootSources({client,now:()=>NOW,onResult:value=>receipts.push(value),onDeferred:value=>deferred.push(value)});
+ engine.setAccountStatus({authenticated:true,canEdit:true,user});
  return{engine,client,pages,writes,receipts,deferred,setGlobalCount:value=>{globalCount=value;},setUser:value=>{currentUser=value;},setLookup:value=>{lookupOverride=value;},setBeforeSubmit:value=>{beforeSubmit=value;}};
 }
 let f=fixture(),first=record();assert.equal((await f.engine.observe(first)).accepted,true);assert.equal(f.receipts.length,1,JSON.stringify(f.deferred));assert.equal(f.writes.length,1);
@@ -64,7 +65,9 @@ f=fixture();f.setLookup((name,kind)=>name==='Forest Warden'?{complete:false,exac
 f=fixture();f.setBeforeSubmit(()=>f.engine.cancel());await f.engine.observe(record());assert.equal(f.writes.length,0);
 f=fixture();f.setBeforeSubmit(()=>f.setUser({id:8,name:'Different Editor'}));await f.engine.observe(record());assert.equal(f.writes.length,0);
 f=fixture();f.setBeforeSubmit(()=>{f.pages.get('Forest Warden').revision++;});await f.engine.observe(record());assert.equal(f.writes.length,0);assert.equal(f.deferred.length,1);assert.equal(f.deferred[0].plan.status,'needs-attention');
-const afterConflict=new AutomaticLootSources({client:f.client,now:()=>NOW,onDeferred:value=>f.deferred.push(value)});await afterConflict.observe(record());assert.equal(f.writes.length,0);assert.match(f.deferred.at(-1).reason,/previous source update/);
+const afterConflict=new AutomaticLootSources({client:f.client,now:()=>NOW,onDeferred:value=>f.deferred.push(value)});
+afterConflict.setAccountStatus({authenticated:true,canEdit:true,user});
+await afterConflict.observe(record());assert.equal(f.writes.length,0);assert.match(f.deferred.at(-1).reason,/previous source update/);
 f=fixture();const nativePrepare=f.client.prepareObservedLootRelation.bind(f.client);f.client.prepareObservedLootRelation=async input=>{const plan=await nativePrepare(input);plan.pages[0].afterText=plan.pages[0].afterText.replace('HP=12000','HP=99999');return plan;};await f.engine.observe(record());assert.equal(f.writes.length,0);assert.match(f.deferred[0].reason,/beyond appending/);
 f=fixture();f.setGlobalCount(Array.from({length:5},(_,i)=>({title:'Shared Guardian '+i,pageId:100+i})));await f.engine.observe(record());assert.equal(f.receipts.length,1);assert.equal(f.receipts[0].plan.lootClassifications['Example Gauntlets'].count,6);assert.match(f.pages.get('Forest Warden').content,/common_loot\s*=[\s\S]*Example Gauntlets/);
 f=fixture();f.setGlobalCount(false);await f.engine.observe(record());assert.equal(f.writes.length,0);assert.equal(f.deferred.length,1,'Unknown classification does not guess Unique');
@@ -164,3 +167,31 @@ console.log('Native colon titles: verified mainspace Staff of Elemental Mastery:
 
 for(const important of [false,true]){f=fixture();f.setGlobalCount(Array.from({length:6},(_,i)=>({title:'Actual Basic Guardian '+i})));const catalog=await f.client.getItemCatalog(),basicRecord=catalog.items[0];basicRecord.contributionCard={schemaVersion:1,complete:true,questContext:false};basicRecord.stats={WT:2.5,DMG:3};basicRecord.slots=['PRIMARY','SECONDARY'];basicRecord.displayLines=['Slot: PRIMARY SECONDARY','Skill: Piercing Atk Delay: 24','DMG: 3 BACKSTAB: 3','WT: 2.5 Size: SMALL','Class: ALL except CLR PAL DRU MNK SHM','Race: ALL'];f.client.getItemCatalog=async()=>catalog;f.pages.get('Example Gauntlets').content='{{Itempage|itemname=Example Gauntlets|statsblock='+basicRecord.displayLines.join('<br>')+(important?'<br>HP: 5':'')+'|dropsfrom=[[Other Vale]]\n* [[Original Guardian]]}}';f.pages.get('Forest Warden').content=npc('Forest Warden').replace('|common_loot=?','|common_loot=Various basic weapons');const quiet=[];f.engine.onDecision=value=>quiet.push(value);await f.engine.observe(record());assert.equal(f.writes.length,0);assert.equal(f.client.plans.size,0);assert.equal(quiet.length,important?0:1);assert.equal(f.deferred.length,important?1:0);if(!important)assert.equal(quiet[0].decision,'routine');}
 console.log('Live broad basic gear: ordinary metadata stays quiet; newly visible HP overrides stale cached basic classification and remains reviewable.');
+
+// Feed live native observations through the actual admission path. Only
+// the account and transport are synthetic; no wiki requests leave the test.
+{
+ let time=NOW,attempts=0,overloaded=false;
+ const engine=new AutomaticLootSources({now:()=>time,client:{
+  expectedUser:async expected=>{
+   assert.deepEqual(expected,user);attempts++;
+   if(overloaded)throw Object.assign(Error('Busy'),{code:'http-429',retryAfterMs:120000});
+   throw Error('Synthetic preflight boundary');
+  }
+ }});
+ async function observe(label){
+  const value=record({source:label});value.capturedAt=new Date(time).toISOString();
+  return engine.observe(value);
+ }
+ for(let i=0;i<1000;i++)await observe('Signed Out Mob '+i);
+ assert.equal(attempts,0,'Signed-out loot observations cannot initiate a wiki status or source lookup');
+ engine.setAccountStatus({authenticated:true,blocked:true,canEdit:false,user});
+ await observe('Blocked Mob');assert.equal(attempts,0);
+ engine.setAccountStatus({authenticated:true,canEdit:true,user});
+ for(let i=0;i<8;i++)await observe('Distinct Mob '+i);
+ assert.equal(attempts,3,'Distinct automatic source checks share one installation-wide admission budget');
+ time+=61000;overloaded=true;await observe('Busy Mob');assert.equal(attempts,4);
+ engine.cancel();time+=61000;await observe('During Retry After');assert.equal(attempts,4);
+ time+=60000;await observe('Recovered Budget');assert.equal(attempts,5);
+ engine.dispose();
+}

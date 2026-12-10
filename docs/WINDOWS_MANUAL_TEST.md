@@ -1,5 +1,15 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## 1.0.22 local discovery and live review
+
+Confirm the running version is `v1.0.22`. In a disposable profile with a
+complete catalog, follow a synthetic log with a new monster and repeated item
+links. Leave Character or Contribute open. The discovery verifier should send
+zero public page checks. In Contribute, select **Local observation · Check live
+wiki** and verify the result against the fixture article. Repeat the test with
+a rate-limited wiki response and confirm the saved observation remains
+available. Use a fixture wiki for submission checks.
+
 ## 1.0.21 log and contribution acceptance
 
 Confirm the running version is `v1.0.21`. Use a disposable profile and synthetic

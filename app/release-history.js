@@ -2,6 +2,27 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.0.22",
+  "title": "Review wiki discoveries on demand",
+  "changes": [
+    "Look for possible item and monster discoveries in the installed wiki dataset while following the game log and browsing saved observations.",
+    "Open a local observation in Contribute to check whether the current wiki article still needs that information.",
+    "Reuse recent results across reviews and slow requests when the wiki is busy. Saved observations remain available for later review."
+  ],
+  "steps": [
+    {
+      "title": "Check a saved observation",
+      "image": "1.0.22/offline-discovery-review",
+      "view": "contribute",
+      "action": "Open Contribute",
+      "copy": "Open Contribute → Discoveries and select a row labeled Local observation · Check live wiki. Eye of Zomm checks the current wiki when fresh information is needed. If the wiki confirms a gap, you can review the proposed contribution. If the check cannot finish, you can return to the saved observation later.",
+      "alt": "The Discovery queue shows A synthetic keeper and Synthetic Vale, each labeled Local observation · Check live wiki.",
+      "caption": "The Contribute workspace displays two observations from a synthetic game log before the player requests a live review.",
+      "imageSha256": "4129ec0d8d58bd3254cc8185674b050242147f98d847a675a75a462d2012ad05"
+    }
+  ]
+},
+{
   "version": "1.0.21",
   "title": "More complete logs and cleaner wiki evidence",
   "changes": [

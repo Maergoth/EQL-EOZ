@@ -2702,8 +2702,6 @@ const overlaySession = createOverlaySession({ api:window.eyeOfZommOverlays, getS
     onCommand:handleOverlayCommand, onCues:cues => timerAlerts.play(cues), notify:message => showNotice(message, { tone:'warning' }) });
 const timerAlerts = createTimerAlerts();
 const wikiDiscovery = createWikiDiscovery({getPack:()=>pack,
-    verifyItem:value=>window.eyeOfZommDiscovery?.action('check-item-exists',value) || Promise.resolve({status:'unknown'}),
-    verifyDiscovery:value=>window.eyeOfZommWiki?.verifyDiscovery?.(value) || Promise.resolve({state:'unknown'}),
     getSuppression:(kind,name,options)=>captureWorkspace.suppression?.(kind,name,options),
     onIgnore:(kind,name,options)=>captureWorkspace.suppress?.(kind,name,options),
     onMissing:entry=>window.eyeOfZommDiscovery?.show(entry) || Promise.reject(new Error('The desktop discovery prompt is unavailable.')),
@@ -2759,7 +2757,7 @@ discoveryContributionFlow=createDiscoveryContributionFlow({
     dismiss:value=>window.eyeOfZommDiscovery.action('dismiss',{id:value.id})
 });
 const characterStorage=await createCharacterStorage({onWarning:message=>showNotice(message,{tone:'warning'})});
-captureWorkspace = mountCaptureWorkspace({features,characterStorage,contributionStorage:characterStorage,getPack:()=>pack,getProfile:()=>({...effectiveProfile(state()),character:state().character}),
+captureWorkspace = mountCaptureWorkspace({features,characterStorage,contributionStorage:characterStorage,getPack:()=>pack,getBasePack:()=>basePack,getProfile:()=>({...effectiveProfile(state()),character:state().character}),
     onReplay:(event,details,error)=>recordAppLog(`contribution.replay-${event}`,error,{stage:'contribution-replay',...details}),
     getAppearance:()=>settings.appearance,notify:showNotice,navigate:view=>setView(view),
     onDiscoveryItem:(observation,match)=>discoveryContributionFlow.recordItem(observation,match),

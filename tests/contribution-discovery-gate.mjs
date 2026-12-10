@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import verifierModule from '../desktop/contribution-gap-verifier.cjs';
 import {JSDOM} from 'jsdom';
 import {createContributionDiscoveryGate} from '../app/contribution-discovery-gate.js';
 import {mountCaptureWorkspace} from '../app/capture-workspace.js';
@@ -49,14 +50,14 @@ for(const mutate of [gate=>gate.clear(),()=>{pack={...pack,meta:{version:'synthe
 
 const original={FormData:globalThis.FormData,document:globalThis.document,window:globalThis.window,discovery:globalThis.eyeOfZommDiscovery};
 clock=Date.now();
-async function workspace({verify,manual=false,seed=true,active=true,itemName='',instance='normal',knownLoot=null}={},run){
-    const dom=new JSDOM('<section class="view '+(active?'is-active':'')+'"><div id="contribution-workspace"></div></section><div id="character-workspace"></div><div id="capture-settings"></div>',{url:'http://127.0.0.1/',pretendToBeVisual:true});Object.assign(globalThis,{FormData:dom.window.FormData,document:dom.window.document,window:dom.window});
+async function workspace({verify,wikiForPack=()=>({}),manual=false,seed=true,active=true,itemName='',instance='normal',knownLoot=null}={},run){
+    const dom=new JSDOM('<section class="view '+(active?'is-active':'')+'"><div id="contribution-workspace"></div></section><section class="view"><div id="character-workspace"></div></section><div id="capture-settings"></div>',{url:'http://127.0.0.1/',pretendToBeVisual:true});Object.assign(globalThis,{FormData:dom.window.FormData,document:dom.window.document,window:dom.window});
     const data=new Map(),storage={getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key)},pack={meta:{version:'synthetic-workspace',sample:false,wikiEntitiesComplete:true},items:[],npcs:[],zones:[{name:'Synthetic Vale'}],wikiEntities:{items:[],npcs:[],zones:['Synthetic Vale'],titles:['Synthetic Vale']}};
     if(knownLoot){pack.items.push({name:knownLoot.item,dropSources:[]});pack.npcs.push({name:knownLoot.npc,zone:'Synthetic Vale'});}
     const queue=createContributionQueue({storage,getPack:()=>pack}),draft=seed?queue.add(itemName?{kind:'item',name:itemName,zone:candidate.zone,instance,fields:{hp:12}}:{kind:'npc',name:candidate.name,zone:candidate.zone,instance,fields:{level:42},relations:[fact]},manual):null,shows=[],notices=[],navigations=[];
     globalThis.eyeOfZommDiscovery={show:async value=>{shows.push(value);return value;},action:async()=>({})};
     let sourceResult;
-    const wiki={status:async()=>({authenticated:false}),blueprints:async()=>({eras:[]}),onStatus:()=>()=>{},onAutomaticSourceResult:callback=>{sourceResult=callback;return()=>{};},...(verify?{verifyDiscovery:verify}:{})};
+    const wiki={status:async()=>({authenticated:false}),blueprints:async()=>({eras:[]}),onStatus:()=>()=>{},onAutomaticSourceResult:callback=>{sourceResult=callback;return()=>{};},...(verify?{verifyDiscovery:verify}:{}),...wikiForPack(pack)};
     const view=mountCaptureWorkspace({document:dom.window.document,storage,characterStorage:storage,contributionStorage:storage,wiki,capture:null,inventory:null,share:null,getPack:()=>pack,notify:message=>notices.push(message),navigate:value=>navigations.push(value)});
     try{await run({dom,data,storage,pack,draft,view,shows,notices,navigations,sourceResult,rows:()=>[...dom.window.document.querySelectorAll('[data-candidate-id]')],editor:()=>dom.window.document.querySelector('[data-candidate-form]')});}finally{view.dispose();dom.window.close();Object.assign(globalThis,{FormData:original.FormData,document:original.document,window:original.window,eyeOfZommDiscovery:original.discovery});}
 }
@@ -122,9 +123,50 @@ for(const outcome of ['missing','covered','unknown','failure','source-change','z
         if(outcome==='projection-change')view.consumeLog({...kill,at:at+2000},{...context,instance:'raid',at:at+2000,cursor:3});
         await tick();if(outcome==='failure')pending.reject(Error('offline'));else pending.resolve(proof({state:['covered','unknown'].includes(outcome)?outcome:'missing',reasons:['covered','unknown'].includes(outcome)?[]:['missing-page']}));await tick();await tick();
         if(outcome==='missing'){assert.equal(shows.length,1);assert.equal(notices.length,1);assert.equal(rows().length,1);assert(editor());const opened=await view.beginDiscoveryContribution({...shows[0],id:shows[0].id});assert.equal(opened.ok,true);assert.equal(JSON.parse(data.get('eql-eye-of-zomm-contributions-v1')).candidates.find(candidate=>candidate.id===result.candidate.id).manual,true,'A fresh confirmed Contribute click promotes deliberate manual review');}
+        else if(['unknown','failure'].includes(outcome)){assert.equal(shows.length,1,'A complete pack can suggest local spawn capture while the wiki is unavailable');assert.equal(rows().length,0);assert.equal(editor(),null);}
         else{assert.equal(shows.length,0,outcome+' cannot open a stale/unconfirmed prompt');assert.equal(notices.length,0,outcome+' cannot emit a fallback toast');if(['covered','unknown','failure'].includes(outcome))assert.equal(rows().length,0);}
         if(outcome==='unknown'){const opened=await view.beginDiscoveryContribution({id:'spawn-'+result.candidate.id,purpose:'spawn-location',candidateId:result.candidate.id,name:result.candidate.name});assert.equal(opened.ok,false);assert.notEqual(JSON.parse(data.get('eql-eye-of-zomm-contributions-v1')).candidates.find(candidate=>candidate.id===result.candidate.id).manual,true,'An unknown or stale popup request cannot promote an automatic draft');}
         assert(data.get('eql-eye-of-zomm-contributions-v1'),'Hidden observations remain saved without exposing them');
     });
+}
+{
+    const realNow=Date.now,at=Date.now(),requests=[],sessionReads=[],lookups=[];
+    let clock=at,verifier,passive=0;Date.now=()=>clock;
+    const linked='Synthetic Dataset Review Opal',savedManual='Synthetic Existing Manual Draft';
+    const wikiForPack=pack=>{
+        verifier=new verifierModule.ContributionGapVerifier({getPack:()=>pack,now:()=>clock,fetchImpl:async url=>{
+            const title=new URL(url).searchParams.get('titles');requests.push(title);
+            return new Response(JSON.stringify({query:{pages:[{title,ns:0,missing:true}]}}));
+        }});
+        return {verifyDiscovery:value=>{passive++;return verifier.check(value);},reviewDiscovery:value=>verifier.check(value,{allowNetwork:true}),
+            status:async()=>{sessionReads.push('status');return {authenticated:false};},blueprints:async()=>{sessionReads.push('blueprints');throw Error('synthetic offline');},
+            matches:async value=>{lookups.push(value.name);return {matches:[]};}};
+    };
+    try{
+        await workspace({wikiForPack,active:false,manual:true,itemName:savedManual},async({view,dom,data,draft})=>{
+            const document=dom.window.document,discoveryPanel=document.querySelector('#contribution-workspace').closest('.view'),characterPanel=document.querySelector('#character-workspace').closest('.view');
+            const record=()=>JSON.parse(data.get('eql-eye-of-zomm-contributions-v1')).candidates.find(row=>row.id===draft.id);
+            const evidence=row=>({id:row.id,manual:row.manual,title:row.title,name:row.name,notes:row.playerText,createdAt:row.createdAt,hp:row.fields.hp.value,status:row.status});
+            const original=evidence(record());
+            for(let cursor=1;cursor<=1000;cursor++){
+                const event={type:'item-links',items:[linked],at:clock};
+                view.consumeLog(event,{live:true,at:clock,cursor,logId:'synthetic-offline',zone:'Synthetic Vale'});
+            }
+            characterPanel.classList.add('is-active');view.refresh();await tick();
+            assert.equal(passive,0,'Closed Discoveries never scans saved log candidates during gameplay or Character browsing');
+            characterPanel.classList.remove('is-active');discoveryPanel.classList.add('is-active');view.refresh();await tick();await tick();
+            const button=[...document.querySelectorAll('[data-review-gap]')].find(node=>node.textContent.includes(linked));
+            assert(button,'Offline observations offer an explicitly labeled review');const checksAtOpen=passive;
+            clock+=3600000;for(let i=0;i<12;i++)view.refresh();await tick();
+            assert.equal(passive,checksAtOpen,'Repeated active refresh and idle expiry do not rescan the same offline projection');
+            assert.equal(document.querySelector('[data-review-gap]'),button,'The tentative row keeps its actual button across idle refreshes');
+            assert.deepEqual(requests,[]);assert.deepEqual(sessionReads,[]);assert.deepEqual(lookups,[]);
+            button.click();for(let i=0;i<12;i++)await tick();
+            assert.deepEqual(requests,[linked],'The explicit button permits just the selected page lookup');
+            assert.equal(document.querySelector('[data-candidate-form] h2')?.textContent,linked);
+            assert.deepEqual(evidence(record()),original,'A pre-existing manual draft survives gameplay and reviewing a separate item unchanged');
+            clock+=60002;view.refresh();await tick();assert.deepEqual(requests,[linked]);assert(document.querySelector('[data-prepare-contribution]').disabled,'Stale review cannot preview or publish');
+        });
+    }finally{verifier?.dispose();Date.now=realNow;}
 }
 console.log('Discovery admission: pending/covered/unknown/failed/stale hidden, persisted queue and editor gated, manual/partial reviews preserved, confirmed facts only, exact source/dataset/instance lifetime and disarmed async spawn prompts passed.');

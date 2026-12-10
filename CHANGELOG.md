@@ -5,6 +5,12 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.0.22 - Review wiki discoveries on demand
+
+- Check routine item and monster discoveries against the installed wiki dataset. Following the game log and browsing saved discoveries no longer send repeated public page checks to EQLWiki.
+- Select **Local observation · Check live wiki** in Contribute to see whether the wiki still needs the observed fact. If a check cannot finish, the observation stays saved for later review.
+- Reuse recent results across reviews, fetch just page information when checking existence, and slow requests when the wiki is busy. Publication still checks the current account and article revision before editing.
+
 ## 1.0.21 - More complete logs and cleaner wiki evidence
 
 - Default new profiles to Kunark. New page submissions use Kunark Era; correct older content on the wiki after publishing. Preserve existing article eras and saved browsing filters.

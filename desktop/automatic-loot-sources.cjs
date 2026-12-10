@@ -4,6 +4,7 @@
 const crypto=require('node:crypto');
 const MAX_PENDING=64,MAX_RECENT=1000,MAX_SEEN=4000;
 const FRESH_MS=10000,KILL_MS=60000,QUEUE_MS=60000;
+const AUTOMATIC_WINDOW_MS=60000, MAX_SOURCE_CHECKS=3;
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 const modules=()=>Promise.all([import('../app/contribution-model.js'),import('../app/wiki-identity.js'),import('../app/generated-pets.js'),import('../app/automatic-source-policy.js'),import('../app/contribution-coverage.js')]);
 const sameUser=(a,b)=>a?.id===b?.id&&a?.name===b?.name;
@@ -15,6 +16,13 @@ class AutomaticLootSources{
         this.client=client;this.isIgnored=isIgnored;this.onResult=onResult;this.onDeferred=onDeferred;this.onDecision=onDecision;this.now=now;
         this.chain=Promise.resolve();this.pending=0;this.epoch=0;this.disposed=false;
         this.seen=new Set();this.completed=new Set();this.kills=new Map();this.cursors=new Map();this.decisions=new Map();
+        this.account=null;this.checkStarts=[];this.retryAt=0;
+    }
+    setAccountStatus(status){
+        const user=status?.authenticated&&status.canEdit&&!status.blocked?status.user:null;
+        if(sameUser(user,this.account))return;
+        this.account=user?{id:user.id,name:user.name}:null;
+        this.cancel();
     }
     cancel(){this.epoch++;this.kills.clear();this.cursors.clear();this.decisions.clear();}
     dispose(){this.disposed=true;this.cancel();this.kills.clear();}
@@ -91,8 +99,19 @@ class AutomaticLootSources{
                     if(skipBroadAutomaticSourceBackfill(catalog,itemName,{coverage,resolver:this.policyResolver})){results.push(quiet('routine','known-common-basic-broad-source'));continue;}
                     if(['broad','unsupported'].includes(coverage.state))throw Error('The authored source or loot field covers a group or needs review before this exact source can be added.');
                 }
-                current();const account=await this.client.expectedUser();
-                const [item,npc,zonePage]=await Promise.all([this.resolve(itemName,'item'),this.resolve(relation.name,'npc',{missing:true}),this.resolve(zone,'zone')]);current();
+                current();
+                // A log event cannot initiate login or session discovery. A prior
+                // host status permits a preflight; the live assertion owns the write.
+                if(!this.account)continue;
+                const now=this.now();
+                this.checkStarts=this.checkStarts.filter(start=>now-start<AUTOMATIC_WINDOW_MS);
+                if(now<this.retryAt||this.checkStarts.length>=MAX_SOURCE_CHECKS)
+                    throw Error('Automatic wiki checks are paused. This source can be reviewed in Contribute.');
+                this.checkStarts.push(now);
+                const account=await this.client.expectedUser(this.account);current();
+                const item=await this.resolve(itemName,'item');current();
+                const npc=await this.resolve(relation.name,'npc',{missing:true});current();
+                const zonePage=await this.resolve(zone,'zone');current();
                 if(!classifyNpcEvidence(npc.title,{membership:npc.missing?'missing':'present'}).eligible)throw Error('Player pets cannot be recorded as drop sources.');
                 const relationKey=hash(JSON.stringify([account.user,item.title,npc.title,zonePage.title,instance]));context={...context,item:item.title,npc:npc.title,zone:zonePage.title,relationKey};
                 const coverage=liveContributionCoverage(catalog||{},context,{resolver:this.policyResolver||createWikiResolver({}),itemPage:item,npcPage:npc,automatic:true});
@@ -121,6 +140,9 @@ class AutomaticLootSources{
                 this.bounded(this.completed,relationKey);remember({...context,status:'quiet',decision:'covered',reason:'confirmed-source-publication'});results.push(this.notify(this.onResult,{...context,status:'submitted',plan:result,pageUrl:this.client.origin+'/'+encodeURIComponent(npc.title.replace(/ /g,'_'))}));
             }catch(error){
                 if(epoch!==this.epoch)continue;
+                if(['http-429','http-503','ratelimited','maxlag'].includes(error.code))
+                    this.retryAt=Math.max(this.retryAt,this.now()+Math.max(AUTOMATIC_WINDOW_MS,error.retryAfterMs||0));
+                if(['login','account-changed','permission'].includes(error.code))this.setAccountStatus(null);
                 const value={...context,status:'deferred',reason:errorText(error),...(error.plan?{plan:error.plan}:{})};
                 if(error.code==='review-instance-loot')Object.assign(value,{reasonCode:error.code,observedInstance,sourceEvidence:relation.evidence});
                 remember(value);results.push(this.notify(this.onDeferred,value));

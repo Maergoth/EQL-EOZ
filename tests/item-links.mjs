@@ -41,7 +41,7 @@ const authenticated=plainParser.parse(line(`Syntheticplayer tells General:1, '${
 
 let pack={meta:{wikiEntitiesComplete:true},wikiEntities:{items:['Known Sword'],npcs:[],titles:['Known Sword','Plain Existing Page']},items:[{name:'Known Sword',wikiTitle:'Known Sword',aliases:['Known Alias']}],npcs:[],zones:[]};
 const data=new Map(),storage={getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)};
-const options={storage,getPack:()=>pack,now:()=>now,verifyItem:()=>({status:'missing'})},queue=createContributionQueue(options),prompts=[];
+const options={storage,getPack:()=>pack,now:()=>now},queue=createContributionQueue(options),prompts=[];
 const discovery=createWikiDiscovery({...options,getSuppression:(...args)=>queue.suppression(...args),onMissing:prompt=>prompts.push(prompt)});
 const context=()=>({live:true,at:now,cursor:++cursor,zone:'Current Raid Zone',instance:'raid',logId:'C:/Private/eqlog_Player.txt'});
 const linkedContext=context();
@@ -89,7 +89,7 @@ for(const payload of [`${actual} +30`,`${actual} +3.5`,`${actual} +3foo`,`${actu
 const ambiguousCatalog={items:[{name:'Shared Relic',wikiTitle:'First Relic'},{name:'Shared Relic',wikiTitle:'Second Relic'}]};
 assert.equal(new EQLogParser({getPack:()=>ambiguousCatalog}).parse(line("Syntheticplayer tells General:1, 'Earlier Shared Relic +3'")),null,'Ambiguous typed catalog identities stay quiet');
 const reloaded=new EQLogParser();assert.equal(reloaded.parse(line(`Syntheticplayer tells General:1, 'Then ${actual} +3'`)),null);reloaded.setLogIdentityPack(catalog);assert.deepEqual(reloaded.parse(line(`Syntheticplayer tells General:1, 'Then ${actual} +3'`))?.items,[actual+' +3'],'Native automatic reader pack updates also anchor chat identities');
-const actualPrompts=[],knownDiscovery=createWikiDiscovery({storage:null,getPack:()=>catalog,now:()=>now,onMissing:prompt=>actualPrompts.push(prompt),verifyItem:()=>({status:'missing'})});
+const actualPrompts=[],knownDiscovery=createWikiDiscovery({storage:null,getPack:()=>catalog,now:()=>now,onMissing:prompt=>actualPrompts.push(prompt)});
 knownDiscovery.consume(anchored.parse(line(`Syntheticplayer tells General:1, 'Then ${actual} +3'`)),context());assert.deepEqual(actualPrompts,[],'The reported known-item chat cannot manufacture a missing Then-prefixed item notice');
 console.log('Ranked chat boundaries: exact catalog names/aliases in prose, quiet unknown markers, authentic unknown links, ambiguous/unbounded/invalid negatives and native pack refresh passed.');
 
@@ -132,7 +132,7 @@ for(const format of [escaped,native]){
 }
 for(const payload of ['[Uncatalogued Relic]','"Uncatalogued Relic"','Free Brown Chitin Protector','WTS FULL SET OF Rubicite Breastplate'])assert.equal(salesChat(payload),null,'Unranked flattened text does not invent an unknown item');
 for(const payload of ['[Free Genuinely Unknown Blade +3]','"WTS FULL SET OF Uncatalogued Hauberk +4"','[Genuinely Unknown Blade] +3','"Genuinely Unknown Blade" +3'])assert.equal(salesChat(payload),null,'Even explicit text delimiters cannot establish a missing unknown item');
-const salesPrompts=[],salesDiscovery=createWikiDiscovery({storage:null,getPack:()=>salesPack,now:()=>now,onMissing:prompt=>salesPrompts.push(prompt),verifyItem:()=>({status:'missing'})});
+const salesPrompts=[],salesDiscovery=createWikiDiscovery({storage:null,getPack:()=>salesPack,now:()=>now,onMissing:prompt=>salesPrompts.push(prompt)});
 for(const payload of ['[Free Brown Chitin Protector +3]','"WTS FULL SET OF Rubicite Breastplate +3"'])salesDiscovery.consume(salesChat(payload),context());
 assert.deepEqual(salesPrompts,[],'Reported marked sales prose resolves to known items, so it cannot create false missing-page notices');
 assert.deepEqual(canonicalChatItemMatch('Free Brown Protector',salesPack),{state:'matched',name:'Brown Chitin Protector',exact:false},'Aliases share the same canonical result for queue reconciliation');
@@ -168,14 +168,14 @@ for(const name of ['Trading Wurmslayer','FREE Crimson Robe of Alendine Efreeti W
 assert.equal(coveredTradeChatCaption('Free Shield of Fire Walker',tradeLine('Free Shield of Fire Walker'),overlapping),null,'Overlapping titles cannot manufacture coverage');
 assert.equal(coveredTradeChatCaption('Free Shared Relic',tradeLine('Free Shared Relic'),ambiguousCatalog),null,'Ambiguous aliases cannot manufacture coverage');
 assert.equal(coveredTradeChatCaption('Free Spirit Wurmslayer',tradeLine('Free Spirit Wurmslayer'),{items:[{name:'Free Spirit'},{name:'Wurmslayer'}]}),null,'A trade-like word inside a known title is not an outside-title cue');
-const freshTradeParser=new EQLogParser({getPack:()=>tradePack}),freshTradeQueue=createContributionQueue({storage:null,getPack:()=>tradePack,now:()=>now});let freshTradeLookups=0;
-const freshTradeDiscovery=createWikiDiscovery({storage:null,getPack:()=>tradePack,now:()=>now,verifyItem:()=>{freshTradeLookups++;return{status:'missing'};}});
+const freshTradeParser=new EQLogParser({getPack:()=>tradePack}),freshTradeQueue=createContributionQueue({storage:null,getPack:()=>tradePack,now:()=>now});let freshTradeNotices=0;
+const freshTradeDiscovery=createWikiDiscovery({storage:null,getPack:()=>tradePack,now:()=>now,onMissing:()=>{freshTradeNotices++;}});
 for(const name of ['Free Brown Chitin Protector','FREE Crimson Robe of Alendine Efreeti War Axe','Trading Wurmslayer']){
     for(const payload of [name,name+' +3','['+name+' +3]','"'+name+' +3"']){
         const event=freshTradeParser.parse(line(tradeLine(payload)));if(event){freshTradeQueue.consumeLog(event,context());freshTradeDiscovery.consume(event,context());}
     }
 }
-assert.equal(freshTradeQueue.snapshot().length,0);assert.equal(freshTradeLookups,0,'Reported fresh sales prose never reaches missing-item proof');
+assert.equal(freshTradeQueue.snapshot().length,0);assert.equal(freshTradeNotices,0,'Reported fresh sales prose never creates a dataset candidate notice');
 for(const format of [escaped,native]){
     const name='Genuinely New Crimson Robe of Alendine';
     const event=freshTradeParser.parse(line(tradeLine(format(name))));assert.deepEqual(event.items,[name]);

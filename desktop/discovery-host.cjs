@@ -9,8 +9,8 @@ const itemIdentity = value => String(value || '').normalize('NFKC').replace(/_/g
 // Suggestions use a dedicated non-activating window, independent of Timers.
 // Registration never captures pixels or sends game input.
 class DiscoveryHost {
-    constructor({ electron, origin, getMainWindow, showMain = null, itemExistence = null, verifyDiscovery=null, isContributionIgnored=null, isScreenReadingEnabled=()=>false, isFeatureEnabled=()=>true, featureLease=()=>()=>true, now=Date.now }) {
-        this.featureLease=featureLease;this.isFeatureEnabled=isFeatureEnabled;this.electron = electron; this.origin = origin; this.getMainWindow = getMainWindow; this.itemExistence=itemExistence;this.verifyDiscovery=verifyDiscovery;this.isContributionIgnored=isContributionIgnored;this.isScreenReadingEnabled=isScreenReadingEnabled;this.now=now;this.noticeGeneration=0;
+    constructor({ electron, origin, getMainWindow, showMain = null, catalog = null, isContributionIgnored=null, isScreenReadingEnabled=()=>false, isFeatureEnabled=()=>true, featureLease=()=>()=>true, now=Date.now }) {
+        this.featureLease=featureLease;this.isFeatureEnabled=isFeatureEnabled;this.electron = electron; this.origin = origin; this.getMainWindow = getMainWindow; this.catalog=catalog;this.isContributionIgnored=isContributionIgnored;this.isScreenReadingEnabled=isScreenReadingEnabled;this.now=now;this.noticeGeneration=0;
         this.showMain = showMain; this.spawnWindow = null; this.spawnReady = null; this.spawnGeneration = 0;
         this.queue = []; this.disposed = false; this.capturing = false; this.captureId = null; this.captureGeneration = 0; this.contributionSequence = 0;
         this.pendingNotices=new Map();this.retiredNotices=new Set();this.notableSequence=0;
@@ -119,11 +119,7 @@ class DiscoveryHost {
     async handle(event, action, value) {
         const featureCurrent=this.featureLease('contributions');if(!featureCurrent()||!this.isFeatureEnabled())throw Error('Contribute is disabled in Settings.');
         if (this.disposed) throw new Error('Wiki discovery has closed.');
-        if(action==='check-item-exists'){
-            if(!this.isMain(event))throw Error('Wiki item lookup is unavailable.');
-            return this.itemExistence?this.itemExistence.check(value):{status:'unknown',source:'cache'};
-        }
-        if(action==='cancel-item-checks'){if(!this.isMain(event))throw Error('Wiki item lookup is unavailable.');this.noticeGeneration++;this.pendingNotices.clear();this.itemExistence?.clear();return{ok:true};}
+        if(action==='cancel-item-checks'){if(!this.isMain(event))throw Error('Wiki item lookup is unavailable.');this.noticeGeneration++;this.pendingNotices.clear();this.catalog?.clear();return{ok:true};}
         if(action==='notable-status'){
             if(!this.isMain(event))throw Error('Notable choice confirmation is unavailable.');
             const item=this.queue.find(item=>item.purpose==='spawn-location'&&item.id===value?.id);
@@ -143,32 +139,31 @@ class DiscoveryHost {
             if (spawn && (value.kind !== 'monster' || typeof value.candidateId !== 'string' && !value.id.startsWith('spawn-') || typeof value.candidateId==='string'&&(!value.candidateId.trim()||value.candidateId.length>240) || !value.candidateId&&!value.id.slice(6).trim())) throw new Error('Invalid spawn location request.');
             if(spawn&&(value.spawnEvidenceId!==undefined&&(typeof value.spawnEvidenceId!=='string'||!value.spawnEvidenceId||value.spawnEvidenceId.length>240)||value.notable!==undefined&&typeof value.notable!=='boolean'))throw Error('Invalid spawn classification request.');
             const generation=this.noticeGeneration,startedAt=this.now();let expiresAt=startedAt+15000;
-            if(value.kind==='item'&&(value.createdAt!==undefined||value.expiresAt!==undefined)){
+            if(value.createdAt!==undefined||value.expiresAt!==undefined){
                 if(!Number.isSafeInteger(value.createdAt)||!Number.isSafeInteger(value.expiresAt)||value.createdAt>startedAt+1000||value.expiresAt<=value.createdAt||value.expiresAt-value.createdAt>60000)throw Error('Invalid wiki notice lifetime.');
                 expiresAt=value.expiresAt;
             }
             const ignored=async()=>{try{return typeof this.isContributionIgnored==='function'&&await this.isContributionIgnored({kind:value.kind==='monster'?'npc':'item',name:value.name});}catch{return true;}};
-            if(await ignored())return{ok:true,suppressed:true};
-            if(value.kind==='monster'){
-                const key='npc|'+String(value.name).normalize('NFKC').replace(/_/g,' ').trim()+'|'+String(value.zone||'').trim();
-                if(this.retiredNotices.has(value.id)||this.pendingNotices.has(key)||this.pendingNotices.size>=20)return{ok:true,suppressed:true};
-                const pending={id:value.id,kind:value.kind,name:value.name,cancelled:false};this.pendingNotices.set(key,pending);
-                let proof;try{proof=typeof this.verifyDiscovery==='function'?await this.verifyDiscovery({id:value.candidateId||value.id,kind:'npc',name:value.name,zone:String(value.zone||'').slice(0,240),instance:'unknown',reasons:['missing-page'],relations:[]}):null;}catch{}finally{if(this.pendingNotices.get(key)===pending)this.pendingNotices.delete(key);}
-                const checkedAt=typeof proof?.checkedAt==='number'?proof.checkedAt:Date.parse(proof?.checkedAt||'');
-                if(this.disposed||pending.cancelled||this.retiredNotices.has(value.id)||generation!==this.noticeGeneration||!this.isMain(event)||this.now()-startedAt>=60000||proof?.state!=='missing'||!Array.isArray(proof.reasons)||!proof.reasons.includes('missing-page')||!Number.isFinite(checkedAt)||checkedAt>this.now()+2000||this.now()-checkedAt>=60000||await ignored())return{ok:true,suppressed:true,deferred:proof?.state!=='covered'};
+            if (startedAt >= expiresAt) return {ok:true, suppressed:true};
+            const key = value.kind === 'item' ? 'item|' + itemIdentity(value.name) :
+                'npc|' + value.name.normalize('NFKC').replace(/_/g,' ').trim() + '|' + String(value.zone || '').trim();
+            const queuedItem = () => value.kind === 'item' && this.queue.some(item =>
+                item.kind === 'item' && itemIdentity(item.name) === itemIdentity(value.name));
+            if (this.retiredNotices.has(value.id) || this.pendingNotices.has(key) || queuedItem()) return {ok:true, suppressed:true};
+            if (this.pendingNotices.size >= 20) return {ok:true, suppressed:true, deferred:true};
+            const pending = {id:value.id, cancelled:false};
+            this.pendingNotices.set(key, pending);
+            try {
+                if (await ignored() || pending.cancelled || generation !== this.noticeGeneration) return {ok:true, suppressed:true};
+                const kind = value.kind === 'monster' ? 'npc' : 'item';
+                const match = await this.catalog?.check({kind, name:value.name});
+                if (match?.status !== 'candidate') return {ok:true, suppressed:true, deferred:match?.status !== 'present'};
+                if (await ignored() || this.disposed || pending.cancelled || this.retiredNotices.has(value.id) ||
+                    generation !== this.noticeGeneration || !featureCurrent() || !this.isMain(event) ||
+                    this.now() >= expiresAt || queuedItem()) return {ok:true, suppressed:true};
+            } finally {
+                if (this.pendingNotices.get(key) === pending) this.pendingNotices.delete(key);
             }
-            if(value.kind==='item'){
-                if(startedAt>=expiresAt)return{ok:true,suppressed:true};
-                const key=itemIdentity(value.name);
-                if(this.retiredNotices.has(value.id)||this.pendingNotices.has(key)||this.queue.some(item=>item.kind==='item'&&itemIdentity(item.name)===key))return{ok:true,suppressed:true};
-                if(this.pendingNotices.size>=20)return{ok:true,suppressed:true,deferred:true};
-                const pending={id:value.id,kind:value.kind,name:value.name,cancelled:false};this.pendingNotices.set(key,pending);
-                let existing;try{existing=this.itemExistence?await this.itemExistence.check({name:value.name}):{status:'unknown'};}finally{if(this.pendingNotices.get(key)===pending)this.pendingNotices.delete(key);}
-                if(this.disposed||pending.cancelled||this.retiredNotices.has(value.id)||generation!==this.noticeGeneration||!this.isMain(event)||this.now()>=expiresAt||existing.status!=='missing')return{ok:true,suppressed:true,...(existing.status==='unknown'?{deferred:true}:{})};
-                if(await ignored())return{ok:true,suppressed:true};
-                if(this.queue.some(item=>item.kind==='item'&&item.id!==value.id&&itemIdentity(item.name)===itemIdentity(value.name)))return{ok:true,suppressed:true};
-            }
-            if(!featureCurrent()||generation!==this.noticeGeneration)return {ok:true,suppressed:true};
             if (this.queue.some(item => item.id === value.id)) return { ok:true, queued:true };
             // The newest kill owns the one armed /loc target. Never display an
             // old, inactive prompt after the new one expires.
@@ -254,9 +249,9 @@ class DiscoveryHost {
         } finally { if (this.captureGeneration === generation) { this.capturing = false; this.captureId = null; } }
     }
     dispose() {
-        this.disposed = true; this.clear(); this.notices.dispose();this.itemExistence?.dispose();this.electron.ipcMain.removeHandler(CHANNEL); this.electron.ipcMain.removeHandler(SPAWN_CHANNEL);
+        this.disposed = true; this.clear(); this.notices.dispose();this.catalog?.dispose();this.electron.ipcMain.removeHandler(CHANNEL); this.electron.ipcMain.removeHandler(SPAWN_CHANNEL);
     }
     cancelScreenshot(){this.captureGeneration++;this.capturing=false;this.captureId=null;}
-    clear() { this.captureGeneration++; this.noticeGeneration++;this.spawnGeneration++; this.queue = [];this.pendingNotices.clear();this.retiredNotices.clear(); this.capturing = false; this.captureId = null;this.notices.clear();this.itemExistence?.clear();const window=this.spawnWindow;this.spawnWindow=null;this.spawnReady=null;if(window&&!window.isDestroyed())window.destroy(); }
+    clear() { this.captureGeneration++; this.noticeGeneration++;this.spawnGeneration++; this.queue = [];this.pendingNotices.clear();this.retiredNotices.clear(); this.capturing = false; this.captureId = null;this.notices.clear();this.catalog?.clear();const window=this.spawnWindow;this.spawnWindow=null;this.spawnReady=null;if(window&&!window.isDestroyed())window.destroy(); }
 }
 module.exports = { DiscoveryHost, SPAWN_CHANNEL };

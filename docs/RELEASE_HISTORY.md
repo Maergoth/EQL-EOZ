@@ -1,5 +1,17 @@
 # Browsable release history
 
+The 1.0.22 illustration shows two **Local observation · Check live wiki** rows
+in Contribute. The fixture runs the production parser, discovery queue and
+workspace in sandboxed Electron with a synthetic log, a disposable profile and
+fixture wiki responses. It captures the queue before selecting a row. The
+subsequent review opens the proposed monster contribution with its observed,
+unconfirmed level. External requests are blocked.
+
+Reproduce the native capture with
+`node scripts/test-consider-level-workspace.mjs --screenshots <private-output-directory>`.
+The archived 330 × 1035 PNG is `1.0.22/offline-discovery-review.png`, SHA-256
+`4129ec0d8d58bd3254cc8185674b050242147f98d847a675a75a462d2012ad05`.
+
 The 1.0.21 images show the production native Parse **Damage** and **Taken** views
 after synthetic log records pass through the actual parser and shared snapshot
 compaction. The fixture runs `overlay.js` in a disposable sandboxed Electron

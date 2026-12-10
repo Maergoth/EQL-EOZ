@@ -1,4 +1,17 @@
-# Validation report — v1.0.21
+# Validation report — v1.0.22
+
+## 1.0.22 discovery verification
+
+In a local comparison using the December 7 data pack (11,456 items and 9,794
+NPCs), the released 1.0.21 native verifier attempted 16 HTTP calls for 16
+distinct synthetic missing item names. The 1.0.22 verifier attempted zero.
+The same run took 2,548 ms and 170 ms respectively with a stubbed transport.
+These timings include local catalog lookup and exclude network latency.
+
+The focused verifier and live-cache tests cover passive lookup, explicit
+review, shared reads, retained public source, cancellation, overload responses
+and revision-based invalidation. A separate host fixture verifies that an
+explicit review supplies evidence for the next passive check.
 
 ## 1.0.21 release candidate — December 7, 2026
 

@@ -25,9 +25,9 @@ async function run({root,temporary,screenshots}){
     await new Promise(done=>server.listen(0,'127.0.0.1',done));const origin=`http://127.0.0.1:${server.address().port}`;
     const main=new BrowserWindow({show:false,width:700,height:500,webPreferences:{preload:path.join(root,'desktop/preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
     main.webContents.session.webRequest.onBeforeRequest((details,done)=>done({cancel:!details.url.startsWith(origin+'/')&&!details.url.startsWith('data:')}));
-    const {DiscoveryHost}=require(path.join(root,'desktop/discovery-host.cjs')),proofs=[];
+    const {DiscoveryHost}=require(path.join(root,'desktop/discovery-host.cjs')),checkedTitles=[];
     const nativeElectron={...electron,BrowserWindow:class extends BrowserWindow{showInactive(){}}};
-    const host=new DiscoveryHost({electron:nativeElectron,origin,getMainWindow:()=>main,itemExistence:{async check(value){proofs.push(value.name);return{status:'missing',source:'synthetic-live-proof'};},clear(){},dispose(){}}});
+    const host=new DiscoveryHost({electron:nativeElectron,origin,getMainWindow:()=>main,catalog:{async check(value){checkedTitles.push(value.name);return{status:'candidate',source:'dataset'};},clear(){},dispose(){}}});
     const execute=async(fn,...args)=>{
         const result=await main.webContents.executeJavaScript(`(async()=>{try{return{ok:true,value:await (${fn.toString()})(...${JSON.stringify(args)})};}catch(error){return{ok:false,error:String(error.stack)}}})()`);
         if(!result.ok)throw Error(result.error);return result.value;
@@ -38,7 +38,7 @@ async function run({root,temporary,screenshots}){
             const {EQLogParser}=await import('/app/parser.js'),{createWikiDiscovery}=await import('/app/wiki-discovery.js'),{createContributionQueue}=await import('/app/contribution-queue.js');
             const name='Signet Ring of Lord Everling',names=[name,'Brown Chitin Protector','Crimson Robe of Alendine','Efreeti War Axe','Wurmslayer'],pack={meta:{sample:false,wikiEntitiesComplete:true},wikiEntities:{items:names,npcs:[],titles:names},items:names.map(name=>({name})),npcs:[],zones:[]};
             const parser=new EQLogParser({getPack:()=>pack}),queue=createContributionQueue({storage:null,getPack:()=>pack}),pending=[],prompts=[];
-            const discovery=createWikiDiscovery({storage:null,getPack:()=>pack,verifyItem:()=>({status:'missing'}),onMissing:prompt=>{prompts.push(prompt.name);pending.push(window.eyeOfZommDiscovery.show(prompt));}});
+            const discovery=createWikiDiscovery({storage:null,getPack:()=>pack,onMissing:prompt=>{prompts.push(prompt.name);pending.push(window.eyeOfZommDiscovery.show(prompt));}});
             let cursor=0;const consume=payload=>{const at=Date.now(),event=parser.parse(`[${new Date(at).toISOString()}] Syntheticplayer tells General:1, '${payload}'`),context={live:true,at,cursor:++cursor,logId:'synthetic-source'};if(event){queue.consumeLog(event,context);discovery.consume(event,context);}return event;};
             const known=consume('Then '+name+' +3');consume('Earlier I linked: '+name+' +3');consume('Then Unbounded Unknown Relic +3');
             consume('[Free '+name+' +3]');consume('"WTS FULL SET OF '+name+' +3"');
@@ -53,13 +53,13 @@ async function run({root,temporary,screenshots}){
         });
         assert.deepEqual(result.known,['Signet Ring of Lord Everling +3']);assert.deepEqual(result.encoded,['Synthetic Uncatalogued Relic +3']);
         assert.deepEqual(result.escaped,['Synthetic Uncatalogued Charm +4']);
-        assert.deepEqual(result.prompts,['Synthetic Uncatalogued Relic','Synthetic Uncatalogued Charm']);assert.deepEqual(result.rows,result.prompts);assert.deepEqual(proofs,result.prompts,'Only authentic encoded unknown items reach native proof');
+        assert.deepEqual(result.prompts,['Synthetic Uncatalogued Relic','Synthetic Uncatalogued Charm']);assert.deepEqual(result.rows,result.prompts);assert.deepEqual(checkedTitles,result.prompts,'Only authentic encoded unknown items reach native catalog lookup');
         const popup=host.notices.window;assert(popup);
         const deadline=Date.now()+5000;let names=[];
         do{names=await popup.webContents.executeJavaScript("[...document.querySelectorAll('.wiki-discovery-name')].map(node=>node.textContent)");if(names.length===2)break;await new Promise(done=>setTimeout(done,20));}while(Date.now()<deadline);
         assert.deepEqual(names,result.prompts);assert(!names.some(name=>name.startsWith('Then ')));
         if(screenshots){await fs.mkdir(screenshots,{recursive:true});await new Promise(done=>setTimeout(done,100));await fs.writeFile(path.join(screenshots,'bounded-chat-discoveries.png'),(await popup.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());}
-        console.log('Native chat boundaries: actual parser/catalog prevents marked/unmarked unknown prose and traffic; authentic native and escaped unknown links pass queue/native proof into correctly named dedicated popup cards.');
+        console.log('Native chat boundaries: actual parser/catalog prevents marked/unmarked unknown prose and traffic; authentic native and escaped unknown links pass queue/native catalog lookup into correctly named dedicated popup cards.');
     }finally{host.dispose();main.destroy();await new Promise(done=>server.close(done));app.quit();}
 }
 try{

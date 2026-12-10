@@ -21,7 +21,7 @@ export async function discoveryQueueStabilityScenario({document,mountCaptureWork
     try{
         await flush();view.refresh();await flush();
         for(const name of ['Stable Amber','Stable Bronze','Stable Copper'])add(name);
-        await flush();assert(document.querySelectorAll('[data-contribution-row-id]').length===0,'Never-verified discoveries remain hidden');
+        await flush();assert(document.querySelectorAll('[data-review-gap]').length===3&&!document.querySelector('[data-candidate-form]'),'Local observations are visible while checks are pending and cannot open a verified editor');
         for(const check of checks.slice())answer(check);await flush();
         const amber=row('Stable Amber'),bronze=row('Stable Bronze'),copper=row('Stable Copper'),list=document.querySelector('[data-contribution-list]'),filter=document.querySelector('[data-gap-filter="new-item"]');
         assert(amber&&bronze&&copper,'Three independently verified rows are displayed');
@@ -46,25 +46,29 @@ export async function discoveryQueueStabilityScenario({document,mountCaptureWork
         for(const check of checks.slice(wrapperChecks))answer(check);await flush();
         assert(document.querySelector('[data-candidate-form]')===form,'Fresh wrapper proof renews the same active form');
         const firstRenewal=checks.length;await advance(60001);
-        assert(checks.length===firstRenewal+3,'Expired proof starts one coalesced renewal per identity');
+        assert(checks.length===firstRenewal,'Expiry does not renew the open queue');
         assert(row('Stable Amber')===amber&&row('Stable Bronze')===bronze&&row('Stable Copper')===copper,'All already-verified rows remain during pending proof');
         assert(document.querySelector('[data-candidate-form]')===form&&document.activeElement===button,'Pending proof retains editor and row focus');
         assert(document.querySelector('[data-prepare-contribution]').disabled,'Retained display rows do not authorize Preview');
         await onPending();
-        for(const check of checks.slice(firstRenewal))check.reject(Error('Synthetic unavailable'));await flush();
+        const recheck=()=>document.querySelector('[data-contribution-proof-status] [data-review-gap]').click();
+        recheck();await flush();assert(checks.length===firstRenewal+1&&checks.at(-1).request.name==='Stable Amber','Explicit verification checks only the chosen row');
+        checks.at(-1).reject(Error('Synthetic unavailable'));await flush();
         assert(row('Stable Bronze')===bronze&&document.querySelector('[data-candidate-form]')===form,'Unavailable proof does not empty and repopulate the list');
         assert(document.querySelector('[data-prepare-contribution]').disabled,'Unavailable proof cannot authorize Preview');
         // Selecting a previously verified non-active row while its check is
         // unavailable is local review only, not a new missing-fact admission.
         button.click();await flush();assert(document.querySelector('[data-candidate-form] h2').textContent==='Stable Bronze','A retained row remains selectable for local review');assert(document.querySelector('[data-prepare-contribution]').disabled,'Selecting a retained row cannot bypass proof');
         const bronzeForm=document.querySelector('[data-candidate-form]');
-        const newCandidate=add('Stable Diamond');await flush();assert(!row('Stable Diamond'),'A genuinely new row still waits for proof');answer(checks.at(-1));await flush();
+        const newCandidate=add('Stable Diamond');await flush();assert(row('Stable Diamond')?.querySelector('[data-review-gap]'),'A new local row offers explicit review');answer(checks.at(-1));await flush();
         assert(row('Stable Diamond')&&row('Stable Bronze')===bronze&&row('Stable Copper')===copper,'A newly proved row appends without replacing existing rows');
         assert(document.querySelector('[data-candidate-form]')===bronzeForm,'New discoveries do not steal the selected draft');
-        await advance(15001);view.refresh();await flush();const renewal=checks.filter(check=>!checks.slice(0,firstRenewal+3).includes(check)&&check.request.name!=='Stable Diamond');
-        for(const check of renewal)answer(check,check.request.name==='Stable Amber'?'covered':'missing');await flush();
+        await advance(15001);view.refresh();await flush();
+        recheck();await flush();answer(checks.at(-1));await flush();
+        amber.querySelector('[data-candidate-id]').click();await flush();recheck();await flush();
+        button.click();await flush();answer(checks.at(-1),'covered');await flush();
         assert(!row('Stable Amber')&&row('Stable Bronze')===bronze&&row('Stable Copper')===copper,'A genuinely covered result removes only its own row');
-        assert(document.querySelector('[data-candidate-form]')===bronzeForm,'Unrelated covered retirement preserves the selected editor');
+        assert(document.querySelector('[data-candidate-form] h2').textContent==='Stable Bronze','Unrelated covered retirement preserves the selected draft');
         assert(document.querySelector('[data-queue-position]').textContent==='1 / 3','Covered retirement updates the current navigation position');
         assert(document.querySelector('[data-prepare-contribution]').disabled===false,'Fresh missing proof restores normal Preview eligibility');
         assert(JSON.parse(values.get('eql-eye-of-zomm-contributions-v1')).candidates.find(candidate=>candidate.name==='Stable Amber').playerText==='Keep my saved draft','Covered retirement preserves the saved draft');
@@ -76,10 +80,10 @@ export async function discoveryQueueStabilityScenario({document,mountCaptureWork
         assert(document.querySelector('[data-candidate-form]')===null,'A covered edited draft cannot keep a stale active lease');
         assert(JSON.parse(values.get('eql-eye-of-zomm-contributions-v1')).candidates.find(candidate=>candidate.name==='Stable Copper').playerText==='Preserve a locally covered draft','Local coverage preserves edited saved work');
         observer.disconnect();
-        view.cancelSource();await flush();assert(document.querySelectorAll('[data-contribution-row-id]').length===0&&document.querySelector('[data-candidate-form]')===null,'Source reset retires all old display receipts');
+        view.cancelSource();await flush();assert(!document.querySelector('[data-candidate-id],[data-candidate-form]'),'Source reset retires old verified displays');
         view.refresh();await flush();for(const check of checks.slice(-3))answer(check);await flush();
         assert(row('Stable Bronze'),'New source proof can admit stored rows again');
-        pack={...pack,meta:{...pack.meta,version:'stable-list-new-pack'}};view.refresh();await flush();assert(document.querySelectorAll('[data-contribution-row-id]').length===0,'A new dataset invalidates retained old proof');
+        pack={...pack,meta:{...pack.meta,version:'stable-list-new-pack'}};view.refresh();await flush();assert(!document.querySelector('[data-candidate-id]'),'A new dataset invalidates retained old proof');
         // Legacy prose captions can become recognized after a catalog refresh.
         // A full archive preserves their raw record but clears the false gap;
         // that must also retire any previously verified display receipt.

@@ -30,33 +30,32 @@ export function createContributionMatchLookup({lookup,now=Date.now,maxEntries=20
     };
 }
 
-export function mountContributionLiveMatches({form,candidate,lookup,isActive=()=>true,onResult=()=>{},delayMs=350}={}){
-    let disposed=false,timer=null,version=0,checkedKey='';
-    const status=form.querySelector('[data-live-matches-status]');
+export function mountContributionLiveMatches({form,candidate,lookup,isActive=()=>true,onResult=()=>{}}={}){
+    let disposed=false,version=0;
+    const button=form.querySelector('[data-check-matches]'),status=form.querySelector('[data-live-matches-status]');
     const query=()=>({kind:candidate.kind,name:String(form.elements.title?.value??form.elements.name?.value??'').trim()});
-    const key=request=>request.kind+':'+normalizeWikiIdentity(request.name);
-    const current=(request,epoch)=>!disposed&&form.isConnected&&isActive()&&epoch===version&&key(query())===key(request);
-    function refresh(){
-        if(disposed||!form.isConnected||!isActive())return;
-        const request=query(),identity=key(request);
-        if(!request.name){status.textContent='Enter a destination page to check automatically.';return;}
-        if(checkedKey===identity)return;
-        checkedKey=identity;const epoch=++version;
-        status.textContent='Checking live wiki automatically…';
-        void lookup.check(request).then(result=>{
-            if(!current(request,epoch)){if(!disposed&&epoch===version)checkedKey='';return;}
-            onResult(result,request);status.textContent='Live wiki checked. Preview verifies the page again before publishing.';
-        }).catch(()=>{
-            if(!current(request,epoch)){if(!disposed&&epoch===version)checkedKey='';return;}
-            status.textContent='Live wiki matching is unavailable. Preview will retry the live checks.';
-        });
+    const current=(request,epoch)=>!disposed&&form.isConnected&&isActive()&&epoch===version&&normalizeWikiIdentity(query().name)===normalizeWikiIdentity(request.name);
+    async function check(){
+        if(disposed||!isActive())return;
+        const request=query(),epoch=++version;
+        if(!request.name){status.textContent='Enter a destination page to search.';return;}
+        button.disabled=true;status.textContent='Searching the live wiki…';
+        try{
+            const result=await lookup.check(request);
+            if(current(request,epoch)){onResult(result,request);status.textContent='Live wiki checked. Preview verifies the destination before publication.';}
+        }catch{
+            if(current(request,epoch))status.textContent='Live wiki search is unavailable. Your draft is saved.';
+        }finally{
+            if(!disposed&&version===epoch){
+                button.disabled=false;
+                if(!current(request,epoch))status.textContent='';
+            }
+        }
     }
-    const input=event=>{
+    function changed(event){
         if(!['name','title'].includes(event.target.name))return;
-        ++version;checkedKey='';clearTimeout(timer);
-        status.textContent='The destination will be checked automatically.';
-        timer=setTimeout(refresh,delayMs);
-    };
-    form.addEventListener('input',input);refresh();
-    return {refresh,dispose(){disposed=true;++version;clearTimeout(timer);form.removeEventListener('input',input);}};
+        ++version;button.disabled=false;status.textContent='';
+    }
+    button.addEventListener('click',check);form.addEventListener('input',changed);
+    return {dispose(){disposed=true;++version;button.removeEventListener('click',check);form.removeEventListener('input',changed);}};
 }

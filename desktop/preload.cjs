@@ -127,6 +127,7 @@ contextBridge.exposeInMainWorld('eyeOfZommWiki', {
     liveEntries:()=>ipcRenderer.invoke('eye-of-zomm:wiki','live-entries'),
     onLiveEntriesChanged:callback=>subscribe('eye-of-zomm:live-wiki-entries-changed',callback),
     verifyDiscovery:value=>ipcRenderer.invoke('eye-of-zomm:wiki','verify-discovery',value),
+    reviewDiscovery:value=>ipcRenderer.invoke('eye-of-zomm:wiki','review-discovery',value),
     contributionHistory:value=>ipcRenderer.invoke('eye-of-zomm:wiki','contribution-history',value),
     contributionIgnores:()=>ipcRenderer.invoke('eye-of-zomm:contribution-ignores','list'),
     ignoreContributionEntity:value=>ipcRenderer.invoke('eye-of-zomm:contribution-ignores','ignore',value),

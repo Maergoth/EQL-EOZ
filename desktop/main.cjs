@@ -24,7 +24,7 @@ const {FeatureControls,CHANNEL:FEATURE_CHANNEL}=require('./feature-controls.cjs'
 const { safeMapFile } = require('./overlay-map-policy.cjs');
 const {viewerOrigin,viewerHost,allowViewerRequest,viewerHeaders}=require('./viewer-origin-policy.cjs');
 const { DiscoveryHost } = require('./discovery-host.cjs');
-const { WikiItemExistence } = require('./wiki-item-existence.cjs');
+const { DiscoveryCatalog } = require('./wiki-item-existence.cjs');
 const { CaptureHost } = require('./capture-host.cjs');
 const { AutomaticLogReader } = require('./automatic-log-reader.cjs');
 const { readLogBytes } = require('./log-read-window.cjs');
@@ -1232,7 +1232,7 @@ async function bootstrap() {
         onChanged:snapshot=>{automaticLootSources?.cancel();void discoveryHost?.reconcileIgnores().catch(()=>{});if(windowRef&&!windowRef.isDestroyed())windowRef.webContents.send(CONTRIBUTION_IGNORES_CHANGED,snapshot);}});
     wikiHost = new WikiHost({electron,origin:`http://${HOST}:${port}`,getMainWindow:()=>windowRef,
         stateDir:path.join(userDataDir(),'wiki-contributions'),version:APP_VERSION,featureLease,isFeatureEnabled:featureEnabled,
-        onStatus:async status=>{try{await observationHost?.accountChanged(status);}catch{/* A failed local save cannot break wiki status or first paint. */}if(windowRef&&!windowRef.isDestroyed())windowRef.webContents.send('eye-of-zomm:wiki-state',status);},
+        onStatus:async status=>{automaticLootSources?.setAccountStatus(status);try{await observationHost?.accountChanged(status);}catch{/* A failed local save cannot break wiki status or first paint. */}if(windowRef&&!windowRef.isDestroyed())windowRef.webContents.send('eye-of-zomm:wiki-state',status);},
         onAttachmentPrepared:({png})=>featureEnabled('screenReading')&&featureEnabled('contributions')&&captureHost.readingEnabled?captureHost.importPng(png,{mode:'contribution'}):{records:[],cancelled:true},
         onCaptureEvidence:proof=>captureHost.getItemEvidence(proof),
         onItemCatalog:automaticWikiCatalog,
@@ -1253,8 +1253,8 @@ async function bootstrap() {
     shareHost = new ShareHost({electron,origin:`http://${HOST}:${port}`,getMainWindow:()=>windowRef,featureLease});
     discoveryHost = new DiscoveryHost({electron,origin:`http://${HOST}:${port}`,getMainWindow:()=>windowRef,
         featureLease,isScreenReadingEnabled:()=>featureEnabled('screenReading')&&captureHost.readingEnabled,isFeatureEnabled:()=>featureEnabled('contributions'),
-        verifyDiscovery:value=>wikiHost.verifyDiscovery(value),isContributionIgnored:target=>getContributionIgnores().isIgnored(target),
-        itemExistence:new WikiItemExistence({getPack:automaticWikiCatalog,entryVerifier:wikiHost.discoveryVerifier,fetchImpl:(url,options)=>electron.net.fetch(url,{...options,credentials:'omit',useSessionCookies:false})})});
+        isContributionIgnored:target=>getContributionIgnores().isIgnored(target),
+        catalog:new DiscoveryCatalog({getPack:automaticWikiCatalog})});
     recordStartupStage('create-window');
     createWindow(config,await readJson(windowPlacementPath(),{}));
     // Only native collection waits for this quiet account restore. WikiHost's
