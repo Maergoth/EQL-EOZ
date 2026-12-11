@@ -31,8 +31,9 @@ try{
         const until=async(fn,label)=>{const end=Date.now()+10000;while(Date.now()<end){const value=await fn();if(value)return value;await wait(60);}throw Error(`Timed out: ${label}`);};
         let started=false;
         async function inspect(window){
-            await until(()=>window.webContents.executeJavaScript("Boolean(document.querySelector('[data-view=map]') && window.eyeOfZommOverlays)"),'main renderer');
+            await until(()=>window.webContents.executeJavaScript("document.querySelector('#bridge-status')?.textContent === 'Live log' && document.querySelector('#titlebar-version')?.textContent !== 'v—'"),'main app ready for navigation');
             await window.webContents.executeJavaScript("document.querySelector('[data-view=map]').click()");
+            assert.equal(await window.webContents.executeJavaScript("document.querySelector('.nav-button.is-active')?.dataset.view"),'map','Live Map opened after startup');
             const viewerFrame=()=>window.webContents.mainFrame.frames.find(frame=>{try{return new URL(frame.url).pathname==='/zoneviewer/viewer.html';}catch{return false;}});
             const viewerExecute=fn=>viewerFrame().executeJavaScript(`(${fn.toString()})()`);
             await until(()=>viewerFrame()&&viewerExecute(()=>Boolean(window.eqlZoneViewer?.els?.miniMap)),'isolated embedded viewer');
