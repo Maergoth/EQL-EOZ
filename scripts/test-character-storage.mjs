@@ -16,15 +16,47 @@ async function native({root,temporary,profile,port,phase,seed}){
     app.setPath('userData',profile);app.disableHardwareAcceleration();
     const watchdog=setTimeout(()=>{console.error('Character storage fixture watchdog');app.exit(2);},30000);watchdog.unref();
     const original=Module._load;function HiddenWindow(options){const win=new BrowserWindow({...options,show:false});win.show=()=>{};win.focus=()=>{};return win;}Object.setPrototypeOf(HiddenWindow,BrowserWindow);HiddenWindow.prototype=BrowserWindow.prototype;
-    Module._load=function(name,...args){return name==='electron'?{...electron,BrowserWindow:HiddenWindow}:original.call(this,name,...args);};
-    const create=http.createServer;http.createServer=function(...args){const server=create.apply(this,args),listen=server.listen;server.listen=function(...values){if(values[0]===53147)values[0]=port;return listen.apply(this,values);};return server;};
+    const preferredPort=53147,listenAttempts=[];
+    const expectFallback=phase==='fallback'||phase==='denied';
+    let listeningServer;
+    const create=http.createServer;
+    http.createServer=function(...args){
+        const server=create.apply(this,args),listen=server.listen;
+        server.listen=function(requestedPort,host,...rest){
+            listenAttempts.push([requestedPort,host]);
+            if(requestedPort===preferredPort&&phase==='denied'){
+                const error=Object.assign(new Error('Synthetic preferred-port bind denial'),{code:'EACCES'});
+                process.nextTick(()=>server.emit('error',error));
+                return server;
+            }
+            listeningServer=server;
+            return listen.call(this,requestedPort===preferredPort?port:requestedPort,host,...rest);
+        };
+        return server;
+    };
     global.fetch=async()=>{throw Error('No external fixture requests');};
     await app.whenReady();session.defaultSession.webRequest.onBeforeRequest((details,done)=>{try{const url=new URL(details.url);done({cancel:['http:','https:'].includes(url.protocol)&&url.hostname!=='127.0.0.1'});}catch{done({cancel:false});}});
+    const fixtureElectron={...electron,BrowserWindow:HiddenWindow};
+    if(phase==='denied'){
+        fixtureElectron.dialog={...electron.dialog,async showMessageBox(...args){
+            console.error('Unexpected dialog after synthetic EACCES:',args.at(-1)?.message,'Listen attempts:',listenAttempts);
+            app.exit(1);
+            return {response:1};
+        }};
+    }
+    Module._load=function(name,...args){return name==='electron'?fixtureElectron:original.call(this,name,...args);};
     const wait=ms=>new Promise(done=>setTimeout(done,ms)),until=async(fn,label)=>{const end=Date.now()+15000;while(Date.now()<end){try{const value=await fn();if(value)return value;}catch{}await wait(30);}throw Error(label);},execute=(win,fn,...args)=>win.webContents.executeJavaScript(`(${fn.toString()})(...${JSON.stringify(args)})`);
     const work=(async()=>{
         const owner=await until(()=>BrowserWindow.getAllWindows().find(win=>/^http:\/\/127\.0\.0\.1:\d+\/$/.test(win.webContents.getURL())),'actual main root');
         await until(()=>execute(owner,()=>document.readyState==='complete'&&Boolean(document.querySelector('#character-workspace [data-character-inventory]'))),'actual Character workspace');
         const origin=new URL(owner.webContents.getURL()).origin;
+        const expectedAttempts=[[preferredPort,'127.0.0.1']];
+        if(expectFallback)expectedAttempts.push([0,'127.0.0.1']);
+        assert.deepEqual(listenAttempts,expectedAttempts,`${phase}: startup listen attempts`);
+        const address=listeningServer.address();
+        assert.equal(address.address,'127.0.0.1');
+        assert.ok(address.port>0);
+        assert.equal(origin,`http://127.0.0.1:${address.port}`,'The main renderer opens on the bound port');
         const result=await execute(owner,async(phase,seed)=>{
             const api=window.eyeOfZommCharacterStorage;if(!api)throw Error('Missing shipped Character persistence bridge');
             const before=await api.read();if(before.error)throw Error(before.error);
@@ -50,11 +82,11 @@ async function native({root,temporary,profile,port,phase,seed}){
             assert(!contributionState.rows.includes('a stored automatic watcher'),'A restored automatic draft stays hidden without fresh live proof');
         }
         if(phase==='same')assert.equal(result.legacy,'first-origin','Real process restart on the same origin retains ordinary localStorage');
-        if(phase==='fallback')assert.equal(result.legacy,null,'An occupied preferred port creates a separate empty browser origin');
+        if(expectFallback)assert.equal(result.legacy,null,'The fallback origin has no preferred-origin localStorage marker');
         const foreign=new BrowserWindow({show:false,webPreferences:{preload:path.join(root,'desktop/preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
         try{await foreign.loadURL(origin+'/overlay.html?panel=parse');const denied=await execute(foreign,async()=>{const api=window.eyeOfZommCharacterStorage;return Promise.all([()=>api.read(),...['eql-eye-of-zomm-character-v1','eql-eye-of-zomm-character-walkthrough-v1','eql-eye-of-zomm-character-profiles-v1','eql-eye-of-zomm-contributions-v1'].map(key=>()=>api.write({key,value:'bad'})),()=>api.flush()].map(async fn=>{try{await fn();return false;}catch{return true;}}));});assert.deepEqual(denied,[true,true,true,true,true,true],'A foreign renderer cannot read, write any of the four fixed keys, or flush private files');}finally{foreign.destroy();}
         await execute(owner,()=>window.eyeOfZommCharacterStorage.flush());
-        await fs.writeFile(path.join(temporary,`result-${phase}.json`),JSON.stringify({ok:true,phase,origin,fileAuthoritative:true,foreignDenied:true,rosterProfiles:roster.profiles.length,activeProfileRestored:roster.activeId==='storage-primary',legacySameOrigin:phase==='same',fallbackOrigin:phase==='fallback',actualCharacterUi:true,actualContributionUi:true,manualReviewRestored:true,unverifiedAutomaticHidden:true,sqliteRepository:true,legacyRetired:true}));
+        await fs.writeFile(path.join(temporary,`result-${phase}.json`),JSON.stringify({ok:true,phase,origin,listenAttempts,fileAuthoritative:true,foreignDenied:true,rosterProfiles:roster.profiles.length,activeProfileRestored:roster.activeId==='storage-primary',legacySameOrigin:phase==='same',fallbackOrigin:expectFallback,actualCharacterUi:true,actualContributionUi:true,manualReviewRestored:true,unverifiedAutomaticHidden:true,sqliteRepository:true,legacyRetired:true}));
         clearTimeout(watchdog);app.quit();
     })();
     require(path.join(root,'desktop/main.cjs'));
@@ -82,7 +114,7 @@ try{
     seed['eql-eye-of-zomm-contributions-v1']=JSON.stringify({schemaVersion:1,sequence:2,cursor:0,candidates:[manualDraft,automaticDraft],archive:[],registry:[manualDraft,automaticDraft].map(candidate=>({key:`npc|${candidate.name}|missing-page|`,state:'queued',at:'2026-10-24T00:00:00.000Z'})),ignored:[],seenLogIds:[]});
     await writeFile(join(profile,'eye-of-zomm-character-storage.json'),JSON.stringify({schemaVersion:1,values:seed}));
     const probe=http.createServer();await new Promise(done=>probe.listen(0,'127.0.0.1',done));const port=probe.address().port;await new Promise(done=>probe.close(done));
-    for(const phase of ['seed','same','fallback']){
+    for(const phase of ['seed','same','fallback','denied']){
         if(phase==='same'){const config=JSON.parse(await readFile(join(profile,'eye-of-zomm-config.json'),'utf8'));config.frontendCacheVersion='synthetic-previous-version';await writeFile(join(profile,'eye-of-zomm-config.json'),JSON.stringify(config));}
         if(phase==='fallback'){occupied=http.createServer((_req,res)=>res.writeHead(503).end());await new Promise(done=>occupied.listen(port,'127.0.0.1',done));}
         await writeFile(join(temporary,'main.cjs'),`(${native.toString()})(${JSON.stringify({root,temporary,profile,port,phase,seed})}).catch(error=>{console.error(error.stack||String(error));require('electron').app.exit(1);});`);
@@ -92,7 +124,7 @@ try{
         assert.equal(JSON.parse(await readFile(join(profile,'eye-of-zomm-config.json'),'utf8')).frontendCacheVersion,pkg.version,'Real cache-upgrade handling completes without clearing Character data');
     }
     assert.equal(proofs[0].origin,proofs[1].origin);assert.notEqual(proofs[1].origin,proofs[2].origin);
-    console.log('EOZ_CHARACTER_STORAGE='+JSON.stringify({ok:true,actualMainPreload:true,processes:3,rosterProfiles:2,contributionQueue:true,cacheUpgrade:true,occupiedPreferredPort:true,privateFileSurvives:true,sqliteRepository:true,verifiedLegacyMigration:true,foreignFramesDenied:true,proofs,installedProfile:false}));
+    console.log('EOZ_CHARACTER_STORAGE='+JSON.stringify({ok:true,actualMainPreload:true,processes:proofs.length,rosterProfiles:2,contributionQueue:true,cacheUpgrade:true,occupiedPreferredPort:true,deniedPreferredPort:true,privateFileSurvives:true,sqliteRepository:true,verifiedLegacyMigration:true,foreignFramesDenied:true,proofs,installedProfile:false}));
 }finally{
     if(occupied)await new Promise(done=>occupied.close(done));
     assert.equal(dirname(resolve(temporary)),resolve(tmpdir()));assert.ok(basename(temporary).startsWith('eoz-character-storage-'));

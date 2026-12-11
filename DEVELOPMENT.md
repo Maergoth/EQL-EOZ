@@ -128,7 +128,9 @@ interactive parser, timer engine, log poller or screenshot reader.
 
 ### Native trust and cancellation
 
-The server binds to loopback and validates its Host header. Mutating HTTP
+The desktop server prefers `127.0.0.1:53147`. On `EADDRINUSE` or `EACCES`
+it retries once on an OS-assigned port on the same loopback address.
+It validates the Host header against the bound port. Mutating HTTP
 endpoints require the existing same-origin marked POST contract. Native IPC
 handlers check the sending `webContents`, exact main frame and local origin;
 checking only a channel name or a renderer-supplied ID is insufficient. The

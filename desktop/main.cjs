@@ -1031,8 +1031,8 @@ async function startServer() {
         server.once('error', reject);
         server.listen(DEFAULT_PORT, HOST, () => resolve());
     }).catch(async error => {
-        if (error?.code !== 'EADDRINUSE') throw error;
-        // If a stale/dev process owns the usual port, choose a loopback ephemeral port.
+        if (error?.code !== 'EADDRINUSE' && error?.code !== 'EACCES') throw error;
+        // The preferred port is occupied or denied. Let the OS choose a loopback port.
         await new Promise((resolve, reject) => {
             server.removeAllListeners('error');
             server.once('error', reject);
