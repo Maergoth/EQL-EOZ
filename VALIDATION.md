@@ -1,4 +1,26 @@
-# Validation report — v1.0.22
+# Validation report — v1.0.23
+
+## 1.0.23 loopback startup and preference migration
+
+The Windows source checkout passed `npm test` with 1.0.23 release metadata,
+Node.js 25.7.0 and PHP 8.3.36. The generated-worker build and all 245 ordered
+source checks completed successfully.
+
+On Windows, the Electron fixture seeded a disposable profile with an older
+origin's settings and launched the app four times. A simulated `EACCES` on
+the preferred bind led to one real retry
+on an OS-assigned loopback port. The renderer opened on that port, restored
+the saved view and custom trigger, and displayed the saved contribution
+filters. A trigger deleted in the app stayed deleted across relaunches.
+Character profiles, equipped gear and manual contribution drafts survived.
+Legacy preference migration made zero HTTP requests to the old port.
+
+Separate Electron fixtures covered retrying a failed preference read, using
+temporary settings, and recovering data from an unknown historical port in
+a synthetic Chromium profile. Opening Live Map mounted its viewer. An
+overlay route request saved the destination and waited for the player to
+open Live Map. The cause of the bind denial on the reporter's PC and recovery
+of that installed profile still require confirmation.
 
 ## 1.0.22 discovery verification
 

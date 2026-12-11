@@ -2,6 +2,27 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.0.23",
+  "title": "Keep settings and timers across local port changes",
+  "changes": [
+    "If Windows denies the usual local port at startup, Eye of Zomm tries another port on the same PC.",
+    "Custom timers, triggers, display preferences, saved OCR areas, contribution filters, ignored discoveries and viewed release notes now follow your desktop profile across port changes.",
+    "On upgrade, Eye of Zomm imports settings from its usual port and the port it opens. An offline recovery tool is available for settings that an older version saved on other ports."
+  ],
+  "steps": [
+    {
+      "title": "Find your saved triggers",
+      "image": "1.0.23/restored-triggers",
+      "view": "timers",
+      "action": "Open Triggers",
+      "copy": "Open Triggers and select a saved rule to review its log text or countdown. When you edit a rule, your changes stay with this desktop profile even if Eye of Zomm uses a different port on the next launch.",
+      "alt": "The Triggers workspace lists Camp respawn and Rebuff reminder. Camp respawn is selected and its saved log text appears in the editor.",
+      "caption": "Two synthetic rules reappear in the Triggers workspace after Eye of Zomm starts on a different local port.",
+      "imageSha256": "1446bc9685593623bfad54b936adc3852071a32fbcb8e005b320fa252f54f9f5"
+    }
+  ]
+},
+{
   "version": "1.0.22",
   "title": "Review wiki discoveries on demand",
   "changes": [

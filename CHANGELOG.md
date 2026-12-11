@@ -5,6 +5,12 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.0.23 - Keep settings and timers across local port changes
+
+- If Windows denies the usual local port at startup, Eye of Zomm tries another port on the same PC.
+- Custom timers and triggers, UI preferences, OCR areas, contribution filters, ignored discoveries and viewed release notes now follow the desktop profile across port changes.
+- On upgrade, Eye of Zomm copies earlier settings from the usual and current ports. An [offline recovery tool](docs/RECOVER_LEGACY_PREFERENCES.md) can recover settings saved on other ports by older releases.
+
 ## 1.0.22 - Review wiki discoveries on demand
 
 - Check routine item and monster discoveries against the installed wiki dataset. Following the game log and browsing saved discoveries no longer send repeated public page checks to EQLWiki.

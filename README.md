@@ -357,6 +357,13 @@ shortcuts. Their switches stay in **Settings → Features** so you can restore t
 | Wiki data | See dataset/check status and use **Sync with Wiki**. |
 | About Eye of Zomm | Open the illustrated What's new archive or report an issue. |
 
+The desktop app keeps custom timers and triggers, UI preferences, OCR areas,
+discovery ignores, contribution filters and viewed release markers in your
+app profile. They follow you when the app starts on a different local port.
+On upgrade the app copies settings from the usual port and checks the current
+port for missing settings. For settings saved on another port by an older
+version, see [recovering earlier preferences](docs/RECOVER_LEGACY_PREFERENCES.md).
+
 ### App updates and wiki data are separate
 
 An **application update** changes installed code and interface. A newly

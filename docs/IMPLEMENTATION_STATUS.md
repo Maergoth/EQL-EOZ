@@ -1,5 +1,11 @@
 # Eye of Zomm implementation status
 
+The `v1.0.23` desktop server retries once on an OS-assigned loopback port
+when the preferred bind returns `EACCES` or `EADDRINUSE`. The main renderer
+loads the saved profile preferences before opening the player's last view.
+The [validation report](../VALIDATION.md) covers the denied bind, migration
+and restarts across ports.
+
 In `v1.0.22`, passive discovery checks use the installed catalog and retained
 public evidence. An explicit review shares validated title reads across
 candidates, observes a per-client request allowance and honors wiki backoff.

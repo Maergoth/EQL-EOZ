@@ -1,5 +1,10 @@
 # Eye of Zomm — Product and UX Vision
 
+In `v1.0.23`, a player can reopen Eye of Zomm with their custom triggers,
+filters and last view even when Windows assigns the app a different local
+port. If the app cannot read the saved settings, the player can retry or
+choose temporary settings for that session.
+
 In `v1.0.22`, players can collect possible discoveries from their game log and
 browse them using the installed dataset. Contribute identifies observations
 that still need a live check and lets the player request it. A busy wiki should

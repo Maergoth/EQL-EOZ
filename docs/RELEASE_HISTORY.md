@@ -1,5 +1,18 @@
 # Browsable release history
 
+The 1.0.23 illustration shows **Camp respawn** and **Rebuff reminder** in the
+production Triggers workspace. The Windows Electron fixture seeds both rules
+and the selected view under the usual loopback port in a disposable profile.
+It simulates a denied bind on the first upgraded launch, lets the OS assign a
+real loopback port, verifies the recovered rules, and opens Camp respawn for
+the capture. The subsequent test deletes one rule and checks that the deletion
+and an edited view survive real app restarts. All records are synthetic.
+
+Reproduce the capture with
+`npm run test:character-storage -- --screenshot <private-output-directory>/restored-triggers.png`.
+The archived 1494 × 1019 PNG is `1.0.23/restored-triggers.png`, SHA-256
+`1446bc9685593623bfad54b936adc3852071a32fbcb8e005b320fa252f54f9f5`.
+
 The 1.0.22 illustration shows two **Local observation · Check live wiki** rows
 in Contribute. The fixture runs the production parser, discovery queue and
 workspace in sandboxed Electron with a synthetic log, a disposable profile and

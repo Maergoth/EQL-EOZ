@@ -40,7 +40,7 @@ async function run({root,log,scenario,screenshot}){
         const logReady=()=>execute(owner,()=>document.querySelector('#bridge-status')?.textContent==='Live log'&&document.querySelector('#titlebar-version')?.textContent!=='v—');
         const currentView=()=>execute(owner,()=>document.querySelector('.nav-button.is-active')?.dataset.view);
         await until(logReady,'initial log ready');
-        await execute(owner,()=>localStorage.setItem('eql-eye-of-zomm-prefs-v1',JSON.stringify({lastView:'map',mapMode:'first'})));
+        await execute(owner,()=>window.eyeOfZommPreferences.update({'eql-eye-of-zomm-prefs-v1':JSON.stringify({lastView:'map',mapMode:'first'})}));
         const reloaded=new Promise(resolve=>owner.webContents.once('did-finish-load',resolve));
         owner.webContents.reload();
         await reloaded;

@@ -38,6 +38,8 @@ const { IconFinderHost } = require('./icon-finder-host.cjs');
 const { RendererDrain } = require('./renderer-drain.cjs');
 const { ShareHost } = require('./share-host.cjs');
 const { CharacterStorage } = require('./character-storage.cjs');
+const { ProfilePreferences, PREFERENCE_KEYS } = require('./profile-preferences.cjs');
+const { readLegacyPreferences } = require('./legacy-preferences.cjs');
 const { CharacterRepository } = require('./character-repository.cjs');
 const { InventoryFileHost } = require('./inventory-file-host.cjs');
 const { AchievementFileHost } = require('./achievement-file-host.cjs');
@@ -88,6 +90,9 @@ let rendererDrain = null;
 let reloading = false;
 let shareHost = null;
 let characterStorage = null;
+let profilePreferences = null;
+let firstPreferenceRead = null;
+let preferencesDialog = null;
 let characterRepository = null;
 let inventoryFileHost = null;
 let achievementFileHost = null;
@@ -297,7 +302,7 @@ async function reloadMainWindow(url=`http://${HOST}:${port}/`) {
     if(reloading||quitting||!windowRef||windowRef.isDestroyed())return;
     reloading=true;
     try{
-        if(rendererDrain && !await rendererDrain.drain()){rendererDrain.resume();dialog.showErrorBox('Eye of Zomm could not save pending observations','The current page has been kept open. Check available disk space, then try again.');return;}
+        if(rendererDrain && !await rendererDrain.drain()){rendererDrain.resume();dialog.showErrorBox('Eye of Zomm could not save pending changes','The current page has been kept open. Check available disk space, then try again.');return;}
         await windowRef.loadURL(url);
     }catch(error){appLog.record('window.load-failed',{stage:'renderer',error});sessionNeedsReload=true;overlayHost?.markSessionUnavailable();}
     finally{reloading=false;}
@@ -1031,8 +1036,8 @@ async function startServer() {
         server.once('error', reject);
         server.listen(DEFAULT_PORT, HOST, () => resolve());
     }).catch(async error => {
-        if (error?.code !== 'EADDRINUSE') throw error;
-        // If a stale/dev process owns the usual port, choose a loopback ephemeral port.
+        if (error?.code !== 'EADDRINUSE' && error?.code !== 'EACCES') throw error;
+        // The preferred port is occupied or denied. Let the OS choose a loopback port.
         await new Promise((resolve, reject) => {
             server.removeAllListeners('error');
             server.once('error', reject);
@@ -1155,6 +1160,7 @@ function createWindow(config = {}, savedPlacement = {}) {
         clearTimeout(rendererStartupTimer);
         const started=Date.now();
         rendererStartupTimer=setTimeout(()=>{
+            if (preferencesDialog) { rendererStartupTimer.refresh(); return; }
             appLog.record('renderer.startup-stalled',{stage:'renderer',durationMs:Date.now()-started});
             void offerWindowRecovery(mainWindow, 'The Eye of Zomm window is taking too long to load.');
         },15000);
@@ -1197,6 +1203,11 @@ async function bootstrap() {
     await ensureUserDirs();
     recordStartupStage('loopback');
     await startServer();
+    profilePreferences = new ProfilePreferences({directory:userDataDir(), readLegacy:() =>
+        readLegacyPreferences({electron, preferredPort:DEFAULT_PORT, currentPort:port, keys:PREFERENCE_KEYS})});
+    // Import old browser settings while native services start. The first page
+    // can then initialize its controls without waiting for a second renderer.
+    const loadingPreferences = profilePreferences.read().then(result => ({result}), error => ({error}));
     let config = await readConfig();
     featureRegistry=await import('../app/feature-registry.js');
     featureControls=new FeatureControls({registry:featureRegistry,initial:config.features,persist:features=>updateConfig({features}),prepare:prepareFeatureState,apply:applyFeatureState,
@@ -1270,6 +1281,8 @@ async function bootstrap() {
         isContributionIgnored:target=>getContributionIgnores().isIgnored(target),
         catalog:new DiscoveryCatalog({getPack:automaticWikiCatalog})});
     recordStartupStage('create-window');
+    firstPreferenceRead = await loadingPreferences;
+    if (quitting) return;
     createWindow(config,await readJson(windowPlacementPath(),{}));
     // Only native collection waits for this quiet account restore. WikiHost's
     // revision guard prevents a late startup response from overriding a login.
@@ -1282,14 +1295,44 @@ async function bootstrap() {
 const rendererLogEvents=new Set(['renderer.ready','renderer.error','renderer.rejection','log.info-failed','log.read-failed','log.line-too-long',
     'log.choose-failed','dataset.refresh-failed','map.zone-load-start','map.zone-load-finished','map.viewer-failed',
     'contribution.replay-start','contribution.replay-finished','contribution.replay-failed']);
-const trustedAppLogSender=event=>Boolean(windowRef&&!windowRef.isDestroyed()&&event.sender===windowRef.webContents&&event.senderFrame===windowRef.webContents.mainFrame&&event.senderFrame?.url===`http://${HOST}:${port}/`);
+const trustedMainSender=event=>Boolean(windowRef&&!windowRef.isDestroyed()&&event.sender===windowRef.webContents&&event.senderFrame===windowRef.webContents.mainFrame&&event.senderFrame?.url===`http://${HOST}:${port}/`);
+ipcMain.handle('eye-of-zomm:preferences', async (event, action, patch) => {
+    if (!trustedMainSender(event)) throw Error('Only the main app can access preferences.');
+    if (action === 'update') {
+        firstPreferenceRead = null;
+        return profilePreferences.update(patch);
+    }
+    if (action !== 'read' || patch !== undefined) throw Error('Invalid preferences request.');
+    while (trustedMainSender(event)) {
+        try {
+            if (firstPreferenceRead) {
+                const initial = firstPreferenceRead;
+                firstPreferenceRead = null;
+                if (initial.error) throw initial.error;
+                return initial.result;
+            }
+            return await profilePreferences.read();
+        } catch (error) {
+            appLog.record('storage.warning', {stage:'profile', error});
+            if (!trustedMainSender(event)) break;
+            dismissWindowRecovery();
+            preferencesDialog ??= dialog.showMessageBox(windowRef, {
+                type:'warning', message:'Eye of Zomm could not open your saved preferences.',
+                detail:'Retry to load your settings and timers. If you continue with temporary settings, changes to them will last only until you close this window.',
+                buttons:['Retry', 'Use temporary settings'], defaultId:0, cancelId:1
+            }).finally(() => { preferencesDialog = null; });
+            if ((await preferencesDialog).response !== 0) throw Error('Temporary preferences selected.');
+        }
+    }
+    throw Error('The main app closed while loading preferences.');
+});
 ipcMain.handle('eye-of-zomm:viewer-process',(event,action)=>{
-    if(!trustedAppLogSender(event))return false;
+    if(!trustedMainSender(event))return false;
     if(action==='stop')return stopViewerProcess();
     return false;
 });
 ipcMain.handle('eye-of-zomm:app-log:record',(event, name, details)=>{
-    if(!trustedAppLogSender(event)||!rendererLogEvents.has(name)||!details||typeof details!=='object'||Array.isArray(details))return false;
+    if(!trustedMainSender(event)||!rendererLogEvents.has(name)||!details||typeof details!=='object'||Array.isArray(details))return false;
     if(name==='renderer.ready'){
         clearTimeout(rendererStartupTimer);
         sessionNeedsReload=false;
@@ -1302,7 +1345,7 @@ ipcMain.handle('eye-of-zomm:app-log:record',(event, name, details)=>{
     if(name==='map.zone-load-start'||name==='map.zone-load-finished')recordRendererMemory(windowRef,'map-viewer');
     return recorded;
 });
-ipcMain.handle('eye-of-zomm:app-log:open',event=>trustedAppLogSender(event)?openAppLogs():{ok:false});
+ipcMain.handle('eye-of-zomm:app-log:open',event=>trustedMainSender(event)?openAppLogs():{ok:false});
 
 ipcMain.handle('eye-of-zomm:app-update', async (event, action, value) => {
     // Only the main local application frame can control an installer. The
@@ -1412,11 +1455,11 @@ app.on('before-quit', event => {
     quitFlush=(async()=>{
         if(rendererDrain && !await rendererDrain.drain() && windowRef && !windowRef.isDestroyed()){
             quitting=false;rendererDrain.resume();
-            dialog.showErrorBox('Eye of Zomm could not save pending observations','The app has been left open. Check available disk space and try closing it again.');return;
+            dialog.showErrorBox('Eye of Zomm could not save pending changes','The app has been left open. Check available disk space and try closing it again.');return;
         }
         stopDataPackRefresh();logContextHistory.dispose();automaticLogReader?.dispose();automaticLootSources?.dispose();overlayHost?.dispose();discoveryHost?.dispose();wikiHost?.dispose();iconFinderHost?.dispose();shareHost?.dispose();inventoryFileHost?.dispose();achievementFileHost?.dispose();appUpdater?.shutdown();
         try { server?.close(); } catch {}
-        await Promise.allSettled([windowPlacement?.dispose(),configWriteQueue,overlayHost?.writeQueue,captureHost?.dispose(),wikiHost?.client.persistChain,characterRepository?.close(),characterStorage?.close(),observationHost?.close()]);
+        await Promise.allSettled([profilePreferences?.idle(),windowPlacement?.dispose(),configWriteQueue,overlayHost?.writeQueue,captureHost?.dispose(),wikiHost?.client.persistChain,characterRepository?.close(),characterStorage?.close(),observationHost?.close()]);
         rendererDrain?.dispose();electron.session.defaultSession.flushStorageData();quitReady=true;app.quit();
     })().finally(()=>{quitFlush=null;});
 });

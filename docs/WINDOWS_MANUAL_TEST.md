@@ -1,5 +1,19 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## 1.0.23 startup and saved preferences
+
+Confirm the running version is `v1.0.23`. In a disposable profile, create a
+custom trigger, select contribution filters and close the app from Settings.
+Reopen it with the preferred port occupied. Check that Settings opens, the
+trigger and filters are present, and the expected character and gear are
+available. Delete the test trigger, quit and release the preferred port.
+Confirm that the trigger stays deleted on the next launch.
+
+Run `npm run test:character-storage` from the checkout to exercise the
+denied-bind path. It injects `EACCES` at the preferred bind and uses a real
+loopback connection on the retry. Record installed-build results separately,
+including the app version and whether the affected player reached the window.
+
 ## 1.0.22 local discovery and live review
 
 Confirm the running version is `v1.0.22`. In a disposable profile with a

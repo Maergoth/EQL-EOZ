@@ -128,12 +128,30 @@ interactive parser, timer engine, log poller or screenshot reader.
 
 ### Native trust and cancellation
 
-The server binds to loopback and validates its Host header. Mutating HTTP
+The desktop server prefers `127.0.0.1:53147`. On `EADDRINUSE` or `EACCES`
+it retries once on an OS-assigned port on the same loopback address.
+It validates the Host header against the bound port. Mutating HTTP
 endpoints require the existing same-origin marked POST contract. Native IPC
 handlers check the sending `webContents`, exact main frame and local origin;
 checking only a channel name or a renderer-supplied ID is insufficient. The
 login window, capture source and overlay renderers have different capabilities.
 Preserve their separate preloads and permission/navigation policies.
+
+`desktop/profile-preferences.cjs` serializes updates to six renderer-owned
+settings groups in the profile's `eye-of-zomm-preferences.json`. The main
+renderer waits for that store before initializing its controls, coalesces
+edits while a save is pending, and drains outstanding edits on close or
+reload. Character inventory and contribution drafts use their existing stores.
+
+Before opening the main window, startup loads preferences alongside the other
+native services. On first use, `desktop/legacy-preferences.cjs` reads the allowlisted
+localStorage keys in a sandboxed, offline document in the same Electron
+session. The preferred port supplies each group's first valid value, followed
+by the current port. The migration leaves both originals available. Once the
+native file exists, missing or deleted preferences stay missing. A failed
+native read offers a retry or a temporary session. See the
+[offline recovery guide](docs/RECOVER_LEGACY_PREFERENCES.md) for older
+fallback ports and conflicting records.
 
 Every asynchronous result belongs to a context: source/session/generation,
 profile/revision, account, selected item or request epoch as applicable. Capture

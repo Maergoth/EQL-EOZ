@@ -1,5 +1,5 @@
 // Keep Character and reviewed contribution drafts independent of loopback ports.
-// Calibration and other UI preferences retain their existing browser store.
+// Desktop UI preferences use their own profile store.
 import { CHARACTER_STORAGE_KEY } from './character-model.js';
 import { CHARACTER_WALKTHROUGH_KEY } from './character-walkthrough.js';
 import { CONTRIBUTION_QUEUE_KEY, CONTRIBUTION_QUEUE_BYTES } from './contribution-evidence.js';
