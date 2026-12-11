@@ -91,6 +91,7 @@ let reloading = false;
 let shareHost = null;
 let characterStorage = null;
 let profilePreferences = null;
+let firstPreferenceRead = null;
 let preferencesDialog = null;
 let characterRepository = null;
 let inventoryFileHost = null;
@@ -1204,6 +1205,9 @@ async function bootstrap() {
     await startServer();
     profilePreferences = new ProfilePreferences({directory:userDataDir(), readLegacy:() =>
         readLegacyPreferences({electron, preferredPort:DEFAULT_PORT, currentPort:port, keys:PREFERENCE_KEYS})});
+    // Import old browser settings while native services start. The first page
+    // can then initialize its controls without waiting for a second renderer.
+    const loadingPreferences = profilePreferences.read().then(result => ({result}), error => ({error}));
     let config = await readConfig();
     featureRegistry=await import('../app/feature-registry.js');
     featureControls=new FeatureControls({registry:featureRegistry,initial:config.features,persist:features=>updateConfig({features}),prepare:prepareFeatureState,apply:applyFeatureState,
@@ -1277,6 +1281,8 @@ async function bootstrap() {
         isContributionIgnored:target=>getContributionIgnores().isIgnored(target),
         catalog:new DiscoveryCatalog({getPack:automaticWikiCatalog})});
     recordStartupStage('create-window');
+    firstPreferenceRead = await loadingPreferences;
+    if (quitting) return;
     createWindow(config,await readJson(windowPlacementPath(),{}));
     // Only native collection waits for this quiet account restore. WikiHost's
     // revision guard prevents a late startup response from overriding a login.
@@ -1292,11 +1298,21 @@ const rendererLogEvents=new Set(['renderer.ready','renderer.error','renderer.rej
 const trustedMainSender=event=>Boolean(windowRef&&!windowRef.isDestroyed()&&event.sender===windowRef.webContents&&event.senderFrame===windowRef.webContents.mainFrame&&event.senderFrame?.url===`http://${HOST}:${port}/`);
 ipcMain.handle('eye-of-zomm:preferences', async (event, action, patch) => {
     if (!trustedMainSender(event)) throw Error('Only the main app can access preferences.');
-    if (action === 'update') return profilePreferences.update(patch);
+    if (action === 'update') {
+        firstPreferenceRead = null;
+        return profilePreferences.update(patch);
+    }
     if (action !== 'read' || patch !== undefined) throw Error('Invalid preferences request.');
     while (trustedMainSender(event)) {
-        try { return await profilePreferences.read(); }
-        catch (error) {
+        try {
+            if (firstPreferenceRead) {
+                const initial = firstPreferenceRead;
+                firstPreferenceRead = null;
+                if (initial.error) throw initial.error;
+                return initial.result;
+            }
+            return await profilePreferences.read();
+        } catch (error) {
             appLog.record('storage.warning', {stage:'profile', error});
             if (!trustedMainSender(event)) break;
             dismissWindowRecovery();

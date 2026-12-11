@@ -143,7 +143,8 @@ renderer waits for that store before initializing its controls, coalesces
 edits while a save is pending, and drains outstanding edits on close or
 reload. Character inventory and contribution drafts use their existing stores.
 
-On first use, `desktop/legacy-preferences.cjs` reads the app's allowlisted
+Before opening the main window, startup loads preferences alongside the other
+native services. On first use, `desktop/legacy-preferences.cjs` reads the allowlisted
 localStorage keys in a sandboxed, offline document in the same Electron
 session. The preferred port supplies each group's first valid value, followed
 by the current port. The migration leaves both originals available. Once the

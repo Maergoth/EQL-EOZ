@@ -17,7 +17,7 @@ let occupied;
 async function native({root,temporary,profile,port,phase,seed,screenshot}){
     const electron=require('electron'),{app,BrowserWindow,session}=electron,Module=require('node:module'),path=require('node:path'),fs=require('node:fs/promises'),http=require('node:http'),assert=require('node:assert/strict');
     app.setPath('userData',profile);app.disableHardwareAcceleration();
-    const watchdog=setTimeout(()=>{console.error('Character storage fixture watchdog');app.exit(2);},30000);watchdog.unref();
+    const watchdog=setTimeout(()=>{console.error(`Character storage fixture watchdog (${phase})`);app.exit(2);},30000);watchdog.unref();
     const original=Module._load;function HiddenWindow(options){const win=new BrowserWindow({...options,show:false});win.show=()=>{};win.focus=()=>{};return win;}Object.setPrototypeOf(HiddenWindow,BrowserWindow);HiddenWindow.prototype=BrowserWindow.prototype;
     const preferredPort=53147,listenAttempts=[];
     const expectFallback=phase==='fallback'||phase==='denied';
@@ -45,19 +45,29 @@ async function native({root,temporary,profile,port,phase,seed,screenshot}){
         return server;
     };
     global.fetch=async()=>{throw Error('No external fixture requests');};
-    let blockLegacyPort=false,legacyRequests=0;
+    let legacyRequests=0;
+    const loadFailures=[];
+    function pageURL(raw){
+        if(!raw)return '(empty)';
+        const url=new URL(raw);
+        return url.protocol==='http:'&&url.hostname==='127.0.0.1'?url.origin+url.pathname:url.protocol;
+    }
+    app.on('web-contents-created',(_event,contents)=>contents.on('did-fail-load',(_event,code,description,url,isMainFrame)=>{
+        if(isMainFrame){loadFailures.push({url:pageURL(url),code,description});if(loadFailures.length>5)loadFailures.shift();}
+    }));
     await app.whenReady();
     session.defaultSession.webRequest.onBeforeRequest((details,done)=>{
         const url=new URL(details.url);
-        if(blockLegacyPort&&url.origin==='http://127.0.0.1:53147'&&listeningServer?.address()?.port!==preferredPort){
+        if(phase==='denied'&&url.origin==='http://127.0.0.1:53147'&&listeningServer?.address()?.port!==preferredPort){
             legacyRequests++;
             return done({cancel:true});
         }
         done({cancel:['http:','https:'].includes(url.protocol)&&url.hostname!=='127.0.0.1'});
     });
-    if(phase==='denied'){
+    if(phase==='legacy'){
         // Model an installed profile with preferences saved by an older release.
-        // Serve the seed page inside Electron so the test never contacts port 53147.
+        // The legacy process alone intercepts HTTP. Each production startup
+        // then gets a fresh network service with real loopback HTTP handling.
         const legacyOrigin='http://127.0.0.1:53147/';
         const protocol=session.defaultSession.protocol;
         protocol.handle('http',request=>new Response(request.url===legacyOrigin?'<!DOCTYPE html>':'',{
@@ -82,7 +92,8 @@ async function native({root,temporary,profile,port,phase,seed,screenshot}){
             seedView.webContents.close();
             protocol.unhandle('http');
         }
-        blockLegacyPort=true;
+        app.quit();
+        return;
     }
     const fixtureElectron={...electron,BrowserWindow:HiddenWindow};
     if(phase==='denied'){
@@ -93,7 +104,26 @@ async function native({root,temporary,profile,port,phase,seed,screenshot}){
         }};
     }
     Module._load=function(name,...args){return name==='electron'?fixtureElectron:original.call(this,name,...args);};
-    const wait=ms=>new Promise(done=>setTimeout(done,ms)),until=async(fn,label)=>{const end=Date.now()+15000;while(Date.now()<end){try{const value=await fn();if(value)return value;}catch{}await wait(30);}throw Error(label);};
+    const wait=ms=>new Promise(done=>setTimeout(done,ms));
+    async function until(fn,label){
+        const end=Date.now()+15000;
+        let lastError;
+        while(Date.now()<end){
+            try{const value=await fn();if(value)return value;}catch(error){lastError=error;}
+            await wait(30);
+        }
+        const log=await fs.readFile(path.join(profile,'logs','eye-of-zomm.log'),'utf8').catch(()=>'');
+        const events=log.trim().split('\n').filter(Boolean).slice(-12).map(line=>{
+            const {event,stage,error,exitCode}=JSON.parse(line);
+            return {event,stage,code:error?.code,exitCode};
+        });
+        const diagnostics={
+            phase,listenAttempts,bound:listeningServer?.address()||null,lock:app.hasSingleInstanceLock(),
+            windows:BrowserWindow.getAllWindows().map(win=>pageURL(win.webContents.getURL())),
+            loadFailures,events
+        };
+        throw Error(`${label}: ${JSON.stringify(diagnostics)}`,{cause:lastError});
+    }
     const work=(async()=>{
         const owner=await until(()=>BrowserWindow.getAllWindows().find(win=>/^http:\/\/127\.0\.0\.1:\d+\/$/.test(win.webContents.getURL())),'actual main root');
         await until(()=>execute(owner,()=>document.readyState==='complete'&&Boolean(document.querySelector('#character-workspace [data-character-inventory]'))),'actual Character workspace');
@@ -215,13 +245,15 @@ try{
     const probe=http.createServer();await new Promise(done=>probe.listen(0,'127.0.0.1',done));const port=probe.address().port;await new Promise(done=>probe.close(done));
     // Upgrade first on a denied preferred port, then exercise a normal restart,
     // a cache upgrade on that same port and a real occupied-port fallback.
-    for(const phase of ['denied','seed','same','fallback']){
+    for(const phase of ['legacy','denied','seed','same','fallback']){
         if(phase==='same'){const config=JSON.parse(await readFile(join(profile,'eye-of-zomm-config.json'),'utf8'));config.frontendCacheVersion='synthetic-previous-version';await writeFile(join(profile,'eye-of-zomm-config.json'),JSON.stringify(config));}
         if(phase==='fallback'){occupied=http.createServer((_req,res)=>res.writeHead(503).end());await new Promise(done=>occupied.listen(port,'127.0.0.1',done));}
         await writeFile(join(temporary,'main.cjs'),`(${native.toString()})(${JSON.stringify({root,temporary,profile,port,phase,seed,screenshot})}).catch(error=>{console.error(error.stack||String(error));require('electron').app.exit(1);});`);
         const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;
-        const result=await new Promise((done,reject)=>{const child=spawn(require('electron'),[temporary,'--disable-gpu','--mute-audio'],{env,windowsHide:true,stdio:['ignore','pipe','pipe'],timeout:40000});let output='';const collect=chunk=>{output=(output+chunk).slice(-200000);};child.stdout.on('data',collect);child.stderr.on('data',collect);child.once('error',reject);child.once('close',code=>done({code,output}));});
-        assert.equal(result.code,0,result.output);proofs.push(JSON.parse(await readFile(join(temporary,`result-${phase}.json`),'utf8')));
+        const result=await new Promise((done,reject)=>{const child=spawn(require('electron'),[temporary,`--user-data-dir=${profile}`,'--no-proxy-server','--disable-gpu','--mute-audio'],{env,windowsHide:true,stdio:['ignore','pipe','pipe'],timeout:40000});let output='';const collect=chunk=>{output=(output+chunk).slice(-200000);};child.stdout.on('data',collect);child.stderr.on('data',collect);child.once('error',reject);child.once('close',code=>done({code,output}));});
+        assert.equal(result.code,0,`Character storage phase ${phase} failed: ${result.output}`);
+        if(phase==='legacy')continue;
+        proofs.push(JSON.parse(await readFile(join(temporary,`result-${phase}.json`),'utf8')));
         assert.equal(JSON.parse(await readFile(join(profile,'eye-of-zomm-config.json'),'utf8')).frontendCacheVersion,pkg.version,'Real cache-upgrade handling completes without clearing Character data');
     }
     assert.equal(proofs[1].origin,proofs[2].origin);assert.notEqual(proofs[2].origin,proofs[3].origin);

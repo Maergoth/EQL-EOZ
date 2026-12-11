@@ -6,8 +6,9 @@ The Windows source checkout passed `npm test` with 1.0.23 release metadata,
 Node.js 25.7.0 and PHP 8.3.36. The generated-worker build and all 245 ordered
 source checks completed successfully.
 
-On Windows, the Electron fixture opened four processes against a disposable
-profile. A simulated `EACCES` on the preferred bind led to one real retry
+On Windows, the Electron fixture seeded a disposable profile with an older
+origin's settings and launched the app four times. A simulated `EACCES` on
+the preferred bind led to one real retry
 on an OS-assigned loopback port. The renderer opened on that port, restored
 the saved view and custom trigger, and displayed the saved contribution
 filters. A trigger deleted in the app stayed deleted across relaunches.

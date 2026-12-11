@@ -76,7 +76,24 @@ try {
         let inspected=false;app.on('browser-window-created',()=>{if(inspected)return;inspected=true;
             (async()=>{
                 const owner=await until(()=>BrowserWindow.getAllWindows().find(window=>window.webContents.getURL()===`http://127.0.0.1:${port}/`),'real main window');
-                const result=await until(()=>owner.webContents.executeJavaScript(`(()=>{const button=document.querySelector('[data-view="settings"]');if(!button||!window.eyeOfZommWindow)return false;button.click();const fonts=document.querySelector('#appearance-settings');if(!fonts)return false;fonts.scrollIntoView({block:'start'});const content=document.querySelector('.content'),controls=['settings-font-family','settings-font-size','reset-appearance'].map(id=>{const el=document.getElementById(id);if(!el)return null;const r=el.getBoundingClientRect(),c=content.getBoundingClientRect();return {id,visible:r.width>0&&r.height>0&&r.left>=c.left&&r.right<=c.right+1&&r.top>=c.top&&r.bottom<=c.bottom+1};});return{fonts:true,controls,title:document.title};})()`).catch(()=>false),'fresh Fonts controls after upgrade');
+                await until(()=>owner.webContents.executeJavaScript(`
+                    document.querySelector('#titlebar-version')?.textContent === ${JSON.stringify('v'+version)} &&
+                    document.querySelector('#bridge-status')?.textContent === 'Live log'
+                `).catch(()=>false),'upgraded renderer connected to the current desktop version');
+                const result=await owner.webContents.executeJavaScript(`(() => {
+                    document.querySelector('[data-view="settings"]').click();
+                    const fonts=document.querySelector('[data-view-panel="settings"].is-active #appearance-settings');
+                    if(!fonts)throw Error('The upgraded Settings view did not open with Fonts controls.');
+                    fonts.scrollIntoView({block:'start'});
+                    const content=document.querySelector('.content').getBoundingClientRect();
+                    const controls=['settings-font-family','settings-font-size','reset-appearance'].map(id=>{
+                        const el=document.getElementById(id);
+                        if(!el)return null;
+                        const r=el.getBoundingClientRect();
+                        return {id,visible:r.width>0&&r.height>0&&r.left>=content.left&&r.right<=content.right+1&&r.top>=content.top&&r.bottom<=content.bottom+1};
+                    });
+                    return {fonts:true,controls,title:document.title};
+                })()`);
                 assert.equal(clearCount,expectedClear,'Version marker clears the old cache once, then persists.');assert(result.controls.every(control=>control?.visible),JSON.stringify(result));
                 const config=JSON.parse(await require('node:fs/promises').readFile(path.join(app.getPath('userData'),'eye-of-zomm-config.json'),'utf8'));assert.equal(config.frontendCacheVersion,version);
                 const headers={};for(const asset of ['/','/app.js','/styles.css','/appearance.js']){const response=await electron.net.fetch(`http://127.0.0.1:${port}${asset}`,{bypassCustomProtocolHandlers:true});headers[asset]=response.headers.get('cache-control');assert.equal(headers[asset],'no-store');}
