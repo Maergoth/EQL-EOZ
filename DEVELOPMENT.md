@@ -137,6 +137,21 @@ checking only a channel name or a renderer-supplied ID is insufficient. The
 login window, capture source and overlay renderers have different capabilities.
 Preserve their separate preloads and permission/navigation policies.
 
+`desktop/profile-preferences.cjs` serializes updates to six renderer-owned
+settings groups in the profile's `eye-of-zomm-preferences.json`. The main
+renderer waits for that store before initializing its controls, coalesces
+edits while a save is pending, and drains outstanding edits on close or
+reload. Character inventory and contribution drafts use their existing stores.
+
+On first use, `desktop/legacy-preferences.cjs` reads the app's allowlisted
+localStorage keys in a sandboxed, offline document in the same Electron
+session. The preferred port supplies each group's first valid value, followed
+by the current port. The migration leaves both originals available. Once the
+native file exists, missing or deleted preferences stay missing. A failed
+native read offers a retry or a temporary session. See the
+[offline recovery guide](docs/RECOVER_LEGACY_PREFERENCES.md) for older
+fallback ports and conflicting records.
+
 Every asynchronous result belongs to a context: source/session/generation,
 profile/revision, account, selected item or request epoch as applicable. Capture
 that context before starting work and recheck it after awaits and immediately

@@ -17,6 +17,7 @@ import {mountCaptureWorkspace} from '../app/capture-workspace.js';
 import {EQLogParser} from '../app/parser.js';
 import {TimerEngine} from '../app/timer-engine.js';
 import {createOverlaySession} from '../app/overlay-session.js';
+import {openProfilePreferences} from '../app/profile-preferences.js';
 const require=createRequire(import.meta.url),{FeatureControls}=require('../desktop/feature-controls.cjs'),{WikiClient}=require('../desktop/wiki-client.cjs');
 const {CaptureHost}=require('../desktop/capture-host.cjs'),{OverlayHost,normalizePreferences}=require('../desktop/overlay-host.cjs'),{CharacterRepository}=require('../desktop/character-repository.cjs');
 const deferred=()=>{let resolve;const promise=new Promise(done=>resolve=done);return {promise,resolve};};
@@ -147,20 +148,32 @@ assert.equal(registry.featurePanelEnabled({items:false},'intel'),true,'Shared it
     const storage={initialize:async()=>{},status:()=>({enabled:true,pending:stored.length}),append:async events=>{await hold.promise;if(fail)throw Error('Synthetic disk full');stored.push(...events);return {accepted:events.length};},close:async()=>{}};
     const observations=new DropObservationHost({electron:{ipcMain},origin,getMainWindow:()=>main,client:{status(){throw Error('No network during local drain');}},storage,autoStart:false,isFeatureEnabled:()=>controls.enabled('dropObservations')});
     const drain=new RendererDrain({ipcMain,origin,getMainWindow:()=>main,timeout:1000});
+    const preferenceReceipt=deferred(),preferenceWrites=[];
+    const preferences=await openProfilePreferences({api:{
+        read:async()=>({values:{}}),
+        update:async patch=>{preferenceWrites.push(patch);await preferenceReceipt.promise;return {ok:true};}
+    },onWarning:message=>notifications.push(message)});
+    const overlaySession=createOverlaySession({storage:preferences.storage,getSession:()=>({}),setInterval:()=>0,clearInterval(){}});
     const context=vm.createContext({window:{eyeOfZommObservations:{collect:events=>observations.handle(event,'collect',{events})},eyeOfZommLifecycle:{onDrain:(fn,release)=>{callback=fn;resume=release;}}},observationPending:[{id:'synthetic_before_disable'}],observationSending:null,observationRetry:null,observationWarning:false,observationPreference:true,sessionDraining:false,pollTimer:null,
-        showNotice:message=>notifications.push(message),setTimeout:()=>1,clearTimeout(){},schedulePoll(){},captureWorkspace:{drainCharacterForClose:async()=>{},resumeCharacterAfterCloseDrain(){}},rendererDrain:drain,quitting:false,reloading:false});
+        showNotice:message=>notifications.push(message),setTimeout:()=>1,clearTimeout(){},schedulePoll(){},captureWorkspace:{drainForClose:async()=>{},resumeAfterCloseDrain(){}},overlaySession,preferences,rendererDrain:drain,quitting:false,reloading:false});
     const flushStart=source.indexOf('async function flushObservations()'),flushEnd=source.indexOf('let lootByNpcZone',flushStart);assert(flushStart>=0&&flushEnd>flushStart);
-    vm.runInContext(source.slice(flushStart,flushEnd),context);drain.handle(event,'ready');
+    const registration=source.indexOf('window.eyeOfZommLifecycle?.onDrain('),endRegistration=source.indexOf('discoveryContributionFlow=',registration);assert(registration>=0&&endRegistration>registration);
+    vm.runInContext(source.slice(flushStart,flushEnd),context);
+    vm.runInContext(source.slice(registration,endRegistration),context);drain.handle(event,'ready');
     const prepareStart=mainSource.indexOf('async function prepareFeatureState('),prepareEnd=mainSource.indexOf('async function applyFeatureState(',prepareStart);assert(prepareStart>=0&&prepareEnd>prepareStart);vm.runInContext(mainSource.slice(prepareStart,prepareEnd),context);
     controls=new FeatureControls({registry,prepare:context.prepareFeatureState,apply:async next=>{applied.push(next.features.dropObservations);assert.equal(stored.length,1,'All pre-disable pending rows save before native policy revokes');}});
     const oldLease=controls.lease('dropObservations'),saving=context.flushObservations(),change=controls.set({dropObservations:false});await tick();assert(context.sessionDraining);assert(oldLease());assert.equal(applied.length,0);assert.equal(stored.length,0);
-    hold.resolve();await saving;await change;assert.equal(context.observationPending.length,0);assert.equal(stored.length,1);assert.equal(controls.enabled('dropObservations'),false);assert.equal(context.sessionDraining,false);assert.equal(context.observationPreference,true,'Availability never overwrites collection consent');
+    hold.resolve();await saving;await tick();
+    assert.equal(preferenceWrites.length,1);
+    assert.equal(JSON.parse(preferenceWrites[0]['eql-eye-of-zomm-timers-v1']).schemaVersion,1);
+    assert.equal(applied.length,0,'The feature transition waits for the persisted timer snapshot');
+    preferenceReceipt.resolve();await change;assert.equal(context.observationPending.length,0);assert.equal(stored.length,1);assert.equal(controls.enabled('dropObservations'),false);assert.equal(context.sessionDraining,false);assert.equal(context.observationPreference,true,'Availability never overwrites collection consent');
     context.observationPending.push({id:'synthetic_defensive_retention'});assert.equal(await context.flushObservations(),false);assert.equal(context.observationPending.length,1);assert.equal(stored.length,1);assert.equal(context.observationPreference,true,'Availability denial cannot masquerade as consent being off');
     controls.apply=async()=>{};await controls.set({dropObservations:true});await context.flushObservations();assert.equal(stored.length,2);assert.equal(context.observationPending.length,0);
     context.observationPending.push({id:'synthetic_failed_save'});fail=true;const validLease=controls.lease('dropObservations'),before=controls.snapshot();await assert.rejects(controls.set({dropObservations:false}),/could not be saved/);assert.deepEqual(controls.snapshot(),before);assert(validLease());assert.equal(context.observationPending.length,1);assert.equal(context.sessionDraining,false,'A failed local save resumes the existing window without changing availability');
     fail=false;await context.flushObservations();assert.equal(stored.length,3);assert.equal(context.observationPending.length,0);
     context.quitting=true;const prior=controls.snapshot();await assert.rejects(controls.set({dropObservations:false}),/window operation/);assert.deepEqual(controls.snapshot(),prior);context.quitting=false;
-    drain.dispose();await observations.close();
+    overlaySession.dispose();drain.dispose();await observations.close();
 }
 {
     const dom=new JSDOM('<div id="contribution-workspace"></div><section class="view is-active"><div id="character-workspace"></div></section><div id="capture-settings"></div><div id="overlay-controller"></div><button id="open-native-overlays"></button>',{url:'http://127.0.0.1/',pretendToBeVisual:true});

@@ -225,6 +225,8 @@
   ["--check","app/crawl-mode.js"],
   ["tests/location-publication.mjs"],
   ["tests/atomic-write-json.mjs"],
+  ["tests/profile-preferences.mjs"],
+  ["tests/profile-preferences-renderer.mjs"],
   ["--check","desktop/atomic-write-json.cjs"],
   ["tests/discovery-queue-stability.mjs"],
   ["tests/item-wikicode-format.mjs"],

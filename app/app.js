@@ -42,6 +42,7 @@ import { mountWhatsNew } from './whats-new.js';
 import { FONT_PRESETS, DEFAULT_APPEARANCE, normalizeAppearance, applyAppearance, inheritViewerAppearance } from './appearance.js';
 import { mountCaptureWorkspace } from './capture-workspace.js';
 import { createCharacterStorage } from './character-storage.js';
+import { openProfilePreferences } from './profile-preferences.js';
 import { mountSystemFontSettings } from './system-font-settings.js';
 import { isItemStatModified } from './item-stat-presentation.js';
 import { characterCatalogDetails } from './character-item-card.js';
@@ -79,7 +80,6 @@ async function flushObservations(){
         catch{if(!observationWarning){observationWarning=true;showNotice('Drop observations could not be saved yet. They will retry while the app stays open.',{tone:'warning'});}if(!observationRetry)observationRetry=setTimeout(()=>{observationRetry=null;void flushObservations();},30000);return false;}
     })();observationSending=task;const saved=await task;if(observationSending===task)observationSending=null;return saved&&observationPending.length?flushObservations():saved;
 }
-window.eyeOfZommLifecycle?.onDrain(async()=>{sessionDraining=true;clearTimeout(pollTimer);while(observationPending.length){if(!await flushObservations())return false;}try{await captureWorkspace.drainForClose?.();}catch{return false;}return true;},()=>{sessionDraining=false;captureWorkspace.resumeAfterCloseDrain?.();schedulePoll(0);});
 let lootByNpcZone = new Map();
 let lootByNpcName = new Map();
 let itemByName = new Map();
@@ -128,12 +128,16 @@ let rareCatalogCache = new Map();
 const renderedItemLists = new WeakMap();
 const ROUTE_REFRESH_DISTANCE = 8;
 
+const $ = selector => document.querySelector(selector);
+const $$ = selector => Array.from(document.querySelectorAll(selector));
+const preferences = await openProfilePreferences({api:window.eyeOfZommPreferences, browserStorage:localStorage,
+    onWarning:message => showNotice(message, {tone:'warning', duration:0})});
 const prefs = {
     get key(){ return 'eql-eye-of-zomm-prefs-v1'; },
     load() {
-        try { return JSON.parse(localStorage.getItem(this.key) || '{}'); } catch { return {}; }
+        try { return JSON.parse(preferences.storage.getItem(this.key) || '{}'); } catch { return {}; }
     },
-    save(value) { localStorage.setItem(this.key, JSON.stringify(value)); }
+    save(value) { preferences.storage.setItem(this.key, JSON.stringify(value)); }
 };
 let settings = Object.assign({
     manualLevel: 0,
@@ -170,8 +174,6 @@ let appearanceGeneration = 0, appearancePending = 0, appearanceDraft = false;
 let systemFontSettings = null;
 parser.setEncounterGapSeconds(settings.encounterGapSeconds);
 
-const $ = selector => document.querySelector(selector);
-const $$ = selector => Array.from(document.querySelectorAll(selector));
 function syncViewerAppearance() {
     void syncViewerFrameAppearance($('#zone-viewer'),document).catch(()=>{});
 }
@@ -2708,10 +2710,10 @@ function wireUi() {
 
 buildClassChips();
 wireUi();
-const overlaySession = createOverlaySession({ api:window.eyeOfZommOverlays, getSession:overlaySessionSnapshot,features,
+const overlaySession = createOverlaySession({ api:window.eyeOfZommOverlays, storage:preferences.storage, getSession:overlaySessionSnapshot,features,
     onCommand:handleOverlayCommand, onCues:cues => timerAlerts.play(cues), notify:message => showNotice(message, { tone:'warning' }) });
 const timerAlerts = createTimerAlerts();
-const wikiDiscovery = createWikiDiscovery({getPack:()=>pack,
+const wikiDiscovery = createWikiDiscovery({storage:preferences.storage,getPack:()=>pack,
     getSuppression:(kind,name,options)=>captureWorkspace.suppression?.(kind,name,options),
     onIgnore:(kind,name,options)=>captureWorkspace.suppress?.(kind,name,options),
     onMissing:entry=>window.eyeOfZommDiscovery?.show(entry) || Promise.reject(new Error('The desktop discovery prompt is unavailable.')),
@@ -2758,8 +2760,18 @@ const appUpdatesUi = mountAppUpdates({
         document.getElementById('check-app-update').focus();
     }
 });
-const whatsNew = mountWhatsNew({ button:$('#open-whats-new'), navigate:view => setView(view),getVersion:()=>bridgeInfo?.version });
+const whatsNew = mountWhatsNew({ storage:preferences.storage, button:$('#open-whats-new'), navigate:view => setView(view),getVersion:()=>bridgeInfo?.version });
 let captureWorkspace={consumeLog(){},refresh(){},dispose(){}};
+window.eyeOfZommLifecycle?.onDrain(async () => {
+    sessionDraining = true;
+    clearTimeout(pollTimer);
+    while (observationPending.length) {
+        if (!await flushObservations()) return false;
+    }
+    try { await captureWorkspace.drainForClose?.(); } catch { return false; }
+    overlaySession.flush();
+    return preferences.flush();
+}, () => { sessionDraining=false; captureWorkspace.resumeAfterCloseDrain?.(); schedulePoll(0); });
 discoveryContributionFlow=createDiscoveryContributionFlow({
     begin:request=>captureWorkspace.beginDiscoveryContribution(request),
     cancel:request=>captureWorkspace.cancelDiscoveryContribution(request),
@@ -2767,7 +2779,7 @@ discoveryContributionFlow=createDiscoveryContributionFlow({
     dismiss:value=>window.eyeOfZommDiscovery.action('dismiss',{id:value.id})
 });
 const characterStorage=await createCharacterStorage({onWarning:message=>showNotice(message,{tone:'warning'})});
-captureWorkspace = mountCaptureWorkspace({features,characterStorage,contributionStorage:characterStorage,getPack:()=>pack,getBasePack:()=>basePack,getProfile:()=>({...effectiveProfile(state()),character:state().character}),
+captureWorkspace = mountCaptureWorkspace({features,preferenceStorage:preferences.storage,characterStorage,contributionStorage:characterStorage,getPack:()=>pack,getBasePack:()=>basePack,getProfile:()=>({...effectiveProfile(state()),character:state().character}),
     onReplay:(event,details,error)=>recordAppLog(`contribution.replay-${event}`,error,{stage:'contribution-replay',...details}),
     getAppearance:()=>settings.appearance,notify:showNotice,navigate:view=>setView(view),
     onDiscoveryItem:(observation,match)=>discoveryContributionFlow.recordItem(observation,match),

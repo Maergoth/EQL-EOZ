@@ -1,5 +1,11 @@
 # Eye of Zomm contributor handoff
 
+For `v1.0.23`, the main desktop window reads and writes six groups of
+preferences in `eye-of-zomm-preferences.json` in the app profile. The first
+migration checks the preferred and active loopback ports. Older releases
+could have used another port. Support can recover its saved values from a
+private profile backup using the [offline recovery guide](RECOVER_LEGACY_PREFERENCES.md).
+
 For `v1.0.22`, keep passive discovery requests offline. The native verifier
 permits anonymous public page reads for explicit review. The authenticated
 publisher owns its own account, evidence and revision checks. See the

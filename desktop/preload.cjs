@@ -20,6 +20,10 @@ contextBridge.exposeInMainWorld('eyeOfZommCharacterStorage', {
     write:value=>ipcRenderer.invoke('eye-of-zomm:character-storage','write',value),
     flush:()=>ipcRenderer.invoke('eye-of-zomm:character-storage','flush')
 });
+contextBridge.exposeInMainWorld('eyeOfZommPreferences', {
+    read:() => ipcRenderer.invoke('eye-of-zomm:preferences', 'read'),
+    update:patch => ipcRenderer.invoke('eye-of-zomm:preferences', 'update', patch)
+});
 
 // Narrow paged inventory operations; no renderer-provided SQL or disk paths.
 contextBridge.exposeInMainWorld('eyeOfZommFeatures',{getState:()=>ipcRenderer.invoke('eye-of-zomm:features','get-state'),set:value=>ipcRenderer.invoke('eye-of-zomm:features','set',value),onChanged:callback=>subscribe('eye-of-zomm:features-changed',callback)});
