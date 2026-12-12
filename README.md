@@ -155,8 +155,11 @@ Read more: [item previews](docs/SHARED_ITEM_SCALING.md) ·
 ## Drops
 
 Open **Drops** for this session's observed loot, source labels and counts.
-These come from supported messages in the selected log, rather than everything
-a monster could drop. Use NPCs or Zone & loot for the wiki's known loot list.
+Each line shows the rank you looted. The observed rate combines every rank of
+the item from the same source in the same zone. If you loot a ring and a +3
+copy over four recorded kills, both entries show 2 drops / 4 kills (50%).
+A stack counts once for the rate and in full for **Items looted**. Use NPCs
+or Zone & loot for the wiki's known loot list.
 **New session** in Combat clears parse and loot totals while continuing at the
 current log position; it preserves your characters and triggers.
 
@@ -393,9 +396,10 @@ login. Use **Settings → Updates and wiki → Drop observations → Log in to w
 inside EoZ; logging into a separate browser does not sign the app in. Startup
 does not open a login popup. Network failures retain records and retry later.
 
-New reports use the base zone name and leave the instance type unclassified.
-The wiki lists these observations in one loot pool per NPC across difficulty
-and instance labels.
+New reports use base item and zone names and leave the instance type
+unclassified. The wiki combines all ranks in each NPC's loot pool across
+difficulty and instance labels. Wiki percentages use the share of reported
+loot events. The local Drops view uses your session's matching kill count.
 
 Pending observations have no lifetime count limit. Newest observations upload
 first in small paced batches; an already prepared retry batch keeps its original

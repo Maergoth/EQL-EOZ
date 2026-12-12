@@ -1,5 +1,10 @@
 # Eye of Zomm implementation status
 
+In `v1.0.24`, the session parser counts base and ranked drops together per
+source and zone. Recent drops preserves the original names. New observations
+use the base name and include the rank when the upload schema allows it.
+The [validation report](../VALIDATION.md) covers the combined count.
+
 The `v1.0.23` desktop server retries once on an OS-assigned loopback port
 when the preferred bind returns `EACCES` or `EADDRINUSE`. The main renderer
 loads the saved profile preferences before opening the player's last view.

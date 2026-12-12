@@ -1,5 +1,14 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## 1.0.24 combined drop counts
+
+Confirm the running version is `v1.0.24`. In a disposable profile, log four
+kills of the same monster in one zone. Record one base ring and one +3 ring
+from that monster. Under **Drops → Recent drops**, check that each ring keeps
+its own name and both show **50% observed** and **2 drops / 4 kills**. Repeat
+with a different monster or zone and check that the first count stays the same.
+Open **What's new** and verify that **Open Drops** takes you to the log.
+
 ## 1.0.23 startup and saved preferences
 
 Confirm the running version is `v1.0.23`. In a disposable profile, create a

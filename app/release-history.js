@@ -2,6 +2,26 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.0.24",
+  "title": "Count all item tiers together in Drops",
+  "changes": [
+    "The observed percentage for an item now includes every tier looted from the same source in the same zone.",
+    "Recent drops keeps the exact name of each item you looted. If you share drop observations, new reports use the base item name."
+  ],
+  "steps": [
+    {
+      "title": "Read the combined count",
+      "image": "1.0.24/drop-log",
+      "view": "drops",
+      "action": "Open Drops",
+      "copy": "Open Drops and look under Recent drops. In this example, a keeper dropped one regular ring and one +3 ring across four kills. Both entries show the same total of two rings from four kills, or 50% observed.",
+      "alt": "The Synthetic Copper Ring and Synthetic Copper Ring +3 rows both show 50% observed and 2 drops / 4 kills.",
+      "caption": "A sample session in Synthetic Vale. The thread came from a different monster and has its own count.",
+      "imageSha256": "c2c2b4b78a91cd049de69c403156a22569c9b09da1f09323cde32336ec5027d1"
+    }
+  ]
+},
+{
   "version": "1.0.23",
   "title": "Keep settings and timers across local port changes",
   "changes": [

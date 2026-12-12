@@ -1,5 +1,9 @@
 # Eye of Zomm contributor handoff
 
+For `v1.0.24`, keep the original item spelling on session events. Use
+`dropItemIdentity` when counting item tiers together and preparing new drop
+observations. Leave previously queued payloads intact so retries still match.
+
 For `v1.0.23`, the main desktop window reads and writes six groups of
 preferences in `eye-of-zomm-preferences.json` in the app profile. The first
 migration checks the preferred and active loopback ports. Older releases
