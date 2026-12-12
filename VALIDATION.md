@@ -1,4 +1,15 @@
-# Validation report — v1.0.23
+# Validation report — v1.0.24
+
+## 1.0.24 item tiers in Drops
+
+On Windows, `npm run test:feature-controls` passed in a disposable Electron
+profile. The app parsed four keeper kills, a base ring and a +3 ring. Both
+rows retained their exact item names and showed **2 drops / 4 kills** and
+**50% observed**. A separate sentinel drop showed **1 drop / 1 kill**.
+The 1400 × 950 and 1024 × 900 views were inspected with all three rows
+visible. The fixture uses synthetic log lines and blocks public network
+requests. It covers the desktop source build and leaves installed-game and
+live upload verification separate.
 
 ## 1.0.23 loopback startup and preference migration
 

@@ -52,7 +52,7 @@ for(const source of ['A loathling lich pet',"a synthetic lich's pet"]){
         const context={live:true,at,cursor:++cursor,logId:'synthetic-coins',zone:p.zone};
         assert(q.consumeLog(event,context).candidate,'Metal-named items reach the contribution queue');
         assert(q.snapshot().some(candidate=>candidate.kind==='item'&&candidate.name===item.replace(/ \+4$| \+2$/,'')));
-        assert.equal(collectDropObservation(event,context,{now:at}).item,item,'Metal-named items reach the observation outbox');
+        assert.equal(collectDropObservation(event,context,{now:at}).item,item.replace(/ \+4$| \+2$/,''),'Metal-named items reach the observation outbox under the base name');
     }
     const stacked=feed('You looted 2 Silver Synthetic Pendants from a synthetic keeper\'s corpse.');
     assert.equal(stacked.item,'Silver Synthetic Pendants');assert.equal(stacked.quantity,2);
@@ -61,4 +61,41 @@ for(const source of ['A loathling lich pet',"a synthetic lich's pet"]){
         assert.equal(feed(`You receive ${money} from a synthetic keeper's corpse.`),null,`${money} remains currency`);
     }
     assert.equal(p.totalLoot,before,'Currency does not inflate item totals');
+}
+
+{
+    const at=Date.UTC(2026,11,7,12),p=new EQLogParser();
+    const feed=(message,options)=>p.parse(`[${new Date(at).toISOString()}] ${message}`,options);
+    feed('You have entered Synthetic Vale.');
+    for(let i=0;i<8;i++)feed('You have slain a synthetic keeper!');
+    const loot=(item,source='a synthetic keeper',options)=>feed(`You have looted ${item} from the corpse of ${source}.`,options);
+    loot('Synthetic Ring');
+    loot('3 Synthetic Ring +1');
+    loot('Synthetic Ring+4');
+    loot('Synthetic Ring +10 (Exaltation)');
+    const pooled=p.snapshot();
+    assert.equal(pooled.totalLoot,6,'Stack sizes still contribute to the item total');
+    assert.deepEqual(pooled.lootLog.map(entry=>entry.item),['Synthetic Ring +10 (Exaltation)','Synthetic Ring+4','Synthetic Ring +1','Synthetic Ring']);
+    for(const entry of pooled.lootLog){
+        assert.equal(entry.baseItem,'Synthetic Ring');
+        assert.equal(entry.dropsObserved,4,'Each loot line counts exactly once across all ranks');
+        assert.equal(entry.killsObserved,8);
+        assert.equal(entry.estimatedRate,50,'All history rows show the same pooled rate');
+    }
+    loot('Synthetic Ring +1 Replica');
+    loot('Synthetic Ring +2','a synthetic sentinel');
+    feed('You have entered Synthetic Ridge.');
+    loot('Synthetic Ring +2');
+    const isolated=p.snapshot().lootLog;
+    assert.deepEqual(isolated.slice(0,3).map(row=>row.dropsObserved),[1,1,1]);
+    assert.deepEqual(isolated.slice(0,3).map(row=>row.estimatedRate),[null,null,12.5]);
+    assert.equal(isolated.at(-1).dropsObserved,4,'Other names, sources and zones stay separate');
+    const hidden=loot('Synthetic Band +2','a synthetic keeper',{recordDrops:false});
+    assert.equal(hidden.item,'Synthetic Band +2');
+    const report=collectDropObservation(hidden,{live:true,at,cursor:1,zone:p.zone},{now:at});
+    assert.equal(report.item,'Synthetic Band','Upload pooling works even when the local Drops view is off');
+    assert.equal(report.tier,2);
+    p.startNewSession();
+    loot('Synthetic Ring +4');
+    assert.equal(p.snapshot().lootLog[0].dropsObserved,1,'Session reset clears pooled counts');
 }

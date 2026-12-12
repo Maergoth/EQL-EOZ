@@ -342,6 +342,15 @@ still supply observations. Explicit player/pet evidence and generated-name
 rules exclude ineligible kills; uncertain loot sources stay unknown. No zero
 drop or probability calculation is performed.
 
+Fresh loot reports use the same `dropItemIdentity` as the session Drops view.
+A terminal `+N` or `+N (Exaltation)` with a nonempty base contributes one event
+to that base. Embedded plus signs and unranked `(Exaltation)` names remain
+intact. Resolve `itemTitle` against the base and retain the optional `tier`
+only within the schema's 0–10 range. The event ID still hashes the observed
+spelling and cursor. Existing pending events and saved batches keep their
+original bytes, including ranked names. The wiki combines those reports with
+new ones when computing each base item's share of reported loot.
+
 `desktop/drop-observation-sqlite.cjs` and its worker store minimal allowlisted
 events, stable IDs, SHA-256 payload hashes and acknowledged dedup receipts in a
 private SQLite database without lifetime count limits. Indexed queries prepare

@@ -3,6 +3,7 @@ import { isOwnedPetName } from './generated-pets.js';
 import {LogContext} from './log-context.js';
 import { createCombatants, accumulateCombatants, combatantSnapshot, combatantRecipient } from './combatants.js';
 import { rankedChatItemMentions } from './chat-item-mentions.js';
+import { dropItemIdentity } from './wiki-identity.js';
 import { DotCastOrder } from './dot-cast-order.js';
 
 const LINE_RE = /^\[([^\]]+)\]\s*(.*)$/;
@@ -347,11 +348,14 @@ export class EQLogParser {
         this.totalLoot += parsedItem.quantity;
 
         const sourceKey = this.observationKey(this.zone, source || 'Unknown');
-        const lootKey = `${sourceKey}|${item.toLowerCase()}`;
+        // Keep the exact item on the event for history and contribution evidence.
+        const baseItem = dropItemIdentity(item).name;
+        const lootKey = `${sourceKey}|${baseItem.toLowerCase()}`;
         this.lootCounts.set(lootKey, (this.lootCounts.get(lootKey) || 0) + 1);
         const event = this.rememberEvent({
             type: 'loot',
             item,
+            baseItem,
             quantity: parsedItem.quantity,
             source: source || 'Unknown',
             ...(isOwnedPetName(source)?{sourceIsPet:true}:{}),

@@ -5,6 +5,11 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.0.24 - Count all item tiers together in Drops
+
+- The observed percentage for an item now includes every tier looted from the same source in the same zone. Each entry in Recent drops still shows the exact item you looted.
+- If you share drop observations, new reports use the base item name. Reports already queued for upload keep their original contents.
+
 ## 1.0.23 - Keep settings and timers across local port changes
 
 - If Windows denies the usual local port at startup, Eye of Zomm tries another port on the same PC.

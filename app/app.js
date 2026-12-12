@@ -1331,7 +1331,6 @@ function renderDropLog(s) {
     }
     host.className = 'drop-table';
     host.innerHTML = entries.slice(0, 500).map(entry => {
-        const item = itemRecord(entry.item);
         const rate = entry.estimatedRate === null
             ? 'Collecting kill data'
             : `${entry.estimatedRate.toFixed(entry.estimatedRate < 10 ? 1 : 0)}% observed`;
@@ -1339,7 +1338,7 @@ function renderDropLog(s) {
             ? `${entry.dropsObserved} drop${entry.dropsObserved === 1 ? '' : 's'} / ${entry.killsObserved} kill${entry.killsObserved === 1 ? '' : 's'}`
             : 'No matching kill count yet';
         return `<div class="drop-row">
-            <div><strong ${itemHoverAttrs(item || entry.item)}>${Number(entry.quantity) > 1 ? `${entry.quantity}× ` : ''}${esc(entry.item)}</strong><small>${esc(entry.zone || 'Unknown zone')}</small></div>
+            <div><strong ${itemHoverAttrs(entry.baseItem)}>${Number(entry.quantity) > 1 ? `${entry.quantity}× ` : ''}${esc(entry.item)}</strong><small>${esc(entry.zone || 'Unknown zone')}</small></div>
             <div>${esc(entry.source || 'Unknown source')}</div>
             <div>${formatTime(entry.at)}</div>
             <div class="drop-rate">${rate}<small>${evidence}</small></div>

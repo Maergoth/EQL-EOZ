@@ -176,10 +176,30 @@ async function native({root,temporary,profile,game,proof,screenshots,phase,expec
                 await change('character',true);assert.deepEqual(await saved(),baseline);mark('inflight-native-read-revoked');
                 await change('contributions',false); // This fixture observes loot, never publishes or adds contribution work.
                 const stamp=eqStamp();
-                await fsp.appendFile(log,[stamp+'You have entered Synthetic Vale.',stamp+'[50 WAR/CLR] FeatureFixture (Human) ZONE: Synthetic Vale 1 (synthetic)',stamp+'You have looted a Synthetic Copper Ring from the corpse of a synthetic sentinel!',stamp+'You have looted a Synthetic Riverstone from the corpse of a synthetic keeper!',stamp+'You have looted a Synthetic Silk Thread from the corpse of a synthetic sentinel!'].join('\n')+'\n');
+                const keeperKill='You have slain a synthetic keeper!';
+                await fsp.appendFile(log,[
+                    'You have entered Synthetic Vale.',
+                    '[50 WAR/CLR] FeatureFixture (Human) ZONE: Synthetic Vale 1 (synthetic)',
+                    'You have looted a Synthetic Silk Thread from the corpse of a synthetic sentinel!',
+                    keeperKill,
+                    'You have looted a Synthetic Copper Ring from the corpse of a synthetic keeper!',
+                    keeperKill,keeperKill,keeperKill,
+                    'You have looted a Synthetic Copper Ring +3 from the corpse of a synthetic keeper!'
+                ].map(line=>stamp+line).join('\n')+'\n');
                 await run(()=>document.querySelector('[data-view="drops"]').click());await until(async()=>await active()==='drops','Drops view before its rendered count');
                 await until(()=>run(()=>Number(document.querySelector('#drop-count').textContent)===3),'Real log import records three synthetic drops');
+                const rings=await run(()=>[...document.querySelectorAll('#drop-log .drop-row')].map(row=>({
+                    item:row.querySelector('strong').textContent,
+                    rate:row.querySelector('.drop-rate').firstChild.textContent.trim(),
+                    evidence:row.querySelector('.drop-rate small').textContent
+                })).filter(row=>row.item.startsWith('Synthetic Copper Ring')));
+                assert.deepEqual(rings.map(row=>row.item),['Synthetic Copper Ring +3','Synthetic Copper Ring']);
+                for(const row of rings){
+                    assert.equal(row.rate,'50% observed');
+                    assert.equal(row.evidence,'2 drops / 4 kills');
+                }
                 await capture('drop-log',1400,950);
+                await capture('drop-log-narrow',1024,900);
                 await run(()=>document.querySelector('[data-view="settings"]').click());
                 for(const id of ids)await change(id,false);
                 await visibility([['#feature-settings',true],['[data-settings-topic="features"]',true],['#settings-topic-tools',false],['[data-settings-topic="tools"]',false],['#settings-topic-reading',false],['[data-settings-topic="reading"]',false],['#open-native-overlays',false]],'Empty feature topics and overlay header control disappear');

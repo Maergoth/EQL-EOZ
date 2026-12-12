@@ -1,5 +1,9 @@
 # Eye of Zomm — Product and UX Vision
 
+In `v1.0.24`, a player can see exactly which tier they looted and how often
+the same monster dropped any tier of that item in the current zone. Both
+figures come from the player's session log.
+
 In `v1.0.23`, a player can reopen Eye of Zomm with their custom triggers,
 filters and last view even when Windows assigns the app a different local
 port. If the app cannot read the saved settings, the player can retry or

@@ -426,6 +426,12 @@ The main catalog views are composed in `app/app.js`; native Intel renders in
 identity, filters, classification and item presentation. `crawl-mode.js` shares
 per-zone-visit kill progress between map and Intel.
 
+In `app/parser.js`, Drops uses `dropItemIdentity` from `wiki-identity.js` to
+count each loot line once per zone, source and base item. Every history row
+for that key uses the current session counts and matching kills. Quantities
+still feed item totals. Keep the original item spelling for event history,
+chat and contribution evidence. The wiki uses loot events as its denominator.
+
 Resolve canonical identity and normal/raid source scope before deduplication or
 classification. A lower bound of six verified canonical monsters can establish
 Common; a smaller incomplete count cannot establish Unique. Missing fields or
@@ -691,7 +697,8 @@ events and retain account-bound batches. `drop-observation-sqlite.cjs` delegates
 the durable outbox and indexed newest-first selection to
 `drop-observation-worker.cjs`; `drop-observation-storage.cjs` retains the legacy
 schema validators and migration contract. This is a separate data API, not article edits.
-New reports use the canonical base zone where known and `instance: 'unknown'`.
+New reports use the base item, the canonical base zone where known and
+`instance: 'unknown'`. The ID still uses the original observed item spelling.
 Previously prepared batches retain their original payloads for exact retry.
 Collection/upload consent, persisted backoff, batch identity and acknowledgments
 must remain intact. Opting out stops new collection/send work and retains pending

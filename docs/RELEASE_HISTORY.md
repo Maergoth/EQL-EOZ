@@ -1,5 +1,16 @@
 # Browsable release history
 
+The 1.0.24 illustration shows the production Drops view in a disposable
+Windows Electron profile. A synthetic keeper dropped one Synthetic Copper
+Ring and one Synthetic Copper Ring +3 across four logged kills. The fixture
+verifies the exact names and the same 50% observed rate on both rows.
+
+Run `npm run test:feature-controls -- --proof .local/drop-tier-proof` to
+reproduce the scenario. The reviewed 1536 × 1350 PNG came from the 1024 × 900
+viewport (`screenshots/drop-log-narrow.png`). The archived image is
+`1.0.24/drop-log.png`, SHA-256
+`c2c2b4b78a91cd049de69c403156a22569c9b09da1f09323cde32336ec5027d1`.
+
 The 1.0.23 illustration shows **Camp respawn** and **Rebuff reminder** in the
 production Triggers workspace. The Windows Electron fixture seeds both rules
 and the selected view under the usual loopback port in a disposable profile.

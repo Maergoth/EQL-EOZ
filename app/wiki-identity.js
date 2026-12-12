@@ -17,6 +17,17 @@ export function itemBaseIdentity(value) {
     const name = clean(value), match = name.match(/^(.+?)\s*\+(10|[0-9])(?:\s*(\(Exaltation\)))?$/i);
     return match && match[1].trim() ? {name:match[1].trim() + (match[3] ? ` ${match[3]}` : ''), tier:Number(match[2])} : {name, tier:null};
 }
+// Drop totals use the wiki's broader rank suffix, including ranked Exaltations.
+// Exact inventory and contribution identities still use itemBaseIdentity.
+export function dropItemIdentity(value) {
+    const name = String(value ?? '').trim();
+    const rank = /\+([0-9]+)(?:\s*\(Exaltation\))?$/i.exec(name);
+    const base = rank && name.slice(0, rank.index).trimEnd();
+    if (!base) return {name, tier:null};
+    const tier = Number(rank[1]);
+    // The optional schema-1 tier field only accepts ranks 0 through 10.
+    return {name:base, tier:tier <= 10 ? tier : null};
+}
 export const itemExaltationBaseIdentity = value => itemBaseIdentity(value).name.replace(/\s*\(Exaltation\)$/i,'').trim();
 // Inventory exports can decorate container names (Backpack*). These aliases
 // establish presence only when their exact base is known; unknown names stay

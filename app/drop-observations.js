@@ -1,4 +1,4 @@
-import {createWikiResolver,normalizeWikiIdentity,itemBaseIdentity} from './wiki-identity.js';
+import {createWikiResolver,normalizeWikiIdentity,dropItemIdentity} from './wiki-identity.js';
 import {classifyNpcEvidence,isGeneratedPetName,isOwnedPetName} from './generated-pets.js';
 import {viewerZoneName} from './zone-identity.js';
 
@@ -34,7 +34,8 @@ export function collectDropObservation(event,context={}, {now=Date.now(),freshne
     const zoneLabel=viewerZoneName(clean(context.zone||event.zone));
     const zoneMatch=resolveReportedZone(resolver,zoneLabel);
     const zone=zoneMatch.records?.length&&zoneMatch.canonicalTitle?clean(zoneMatch.canonicalTitle):zoneLabel;
-    const npcRaw=clean(event.type==='kill'?event.victim:event.source),item=event.type==='loot'?clean(event.item):'';
+    const npcRaw=clean(event.type==='kill'?event.victim:event.source),observedItem=event.type==='loot'?clean(event.item):'';
+    const {name:item,tier}=dropItemIdentity(observedItem);
     if(event.isPlayer===true||event.victimIsPlayer===true||event.targetType==='player'||event.isPet===true)return null;
     const known=resolver.resolve('npc',npcRaw),spellings=[npcRaw,known.canonicalTitle,...(known.candidates||[])].filter(Boolean);
     // Ambiguous names can remain editable drafts, but are not automatic
@@ -52,11 +53,12 @@ export function collectDropObservation(event,context={}, {now=Date.now(),freshne
     if(sequence===null)return null;
     const sourceToken=dropObservationToken(context.logId||'current-log'),sessionToken=dropObservationToken(context.sessionId||'current-session'),observedAt=new Date(at).toISOString();
     // Zone names and difficulty/visit numbers do not establish a raid source.
-    const result={id:'obs-'+dropObservationToken(JSON.stringify([sourceToken,sessionToken,at,sequence,event.type,npcRaw,item,quantity])),kind:event.type,observedAt,zone,npc,item,quantity,instance:'unknown',sourceKind,sourceToken,sessionToken,sequence};
+    // Keep the ID tied to the original event spelling, independent of the pooled item name.
+    const result={id:'obs-'+dropObservationToken(JSON.stringify([sourceToken,sessionToken,at,sequence,event.type,npcRaw,observedItem,quantity])),kind:event.type,observedAt,zone,npc,item,quantity,instance:'unknown',sourceKind,sourceToken,sessionToken,sequence};
     const server=clean(context.server,80);if(server)result.server=server;
     if(zoneMatch.membership==='present'&&zoneMatch.canonicalTitle)result.zoneTitle=clean(zoneMatch.canonicalTitle);
     for(const [kind,name,key]of [['npc',npc,'npcTitle'],['item',item,'itemTitle']]){const resolved=resolver.resolve(kind,name);if(resolved.membership==='present'&&resolved.canonicalTitle)result[key]=clean(resolved.canonicalTitle);}
-    const tier=event.type==='loot'?itemBaseIdentity(item).tier:null;if(tier!==null)result.tier=tier;
+    if(tier!==null)result.tier=tier;
     const catalogVersion=clean(context.catalogVersion||context.pack?.meta?.manifestVersion||context.pack?.meta?.version,120);if(catalogVersion)result.catalogVersion=catalogVersion;
     const characterName=dropObservationCharacterName(context);if(characterName)result.characterName=characterName;
     return result;

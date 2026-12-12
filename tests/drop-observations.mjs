@@ -3,7 +3,7 @@ import {mkdtemp,readFile,writeFile,rm,readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,dirname,resolve,basename} from 'node:path';
 import {createRequire} from 'node:module';
-import {collectDropObservation,dropObservationCharacterName} from '../app/drop-observations.js';
+import {collectDropObservation,dropObservationCharacterName,dropObservationToken} from '../app/drop-observations.js';
 import {dropObservationNameDisclosure} from '../app/drop-observation-settings.js';
 import {EQLogParser} from '../app/parser.js';
 const require=createRequire(import.meta.url),{DropObservationStorage,normalizeObservation,HOUR}=require('../desktop/drop-observation-storage.cjs'),{DropObservationHost,CHANNEL}=require('../desktop/drop-observation-host.cjs');
@@ -12,6 +12,27 @@ let now=Date.UTC(2026,9,24,12),sequence=0;
 const context=()=>({live:true,at:now,cursor:++sequence,logId:'C:/Private/Game/Logs/eqlog_Private_player.txt',sessionId:'local-private-session',server:'Synthetic',zone:'Known Vale',playerNames:['Private Player'],pack});
 const kill=collectDropObservation({type:'kill',victim:'Known Guardian'},context(),{now});assert(kill);assert.equal(kill.npcTitle,'Known Guardian');assert.equal(kill.sourceKind,'kill-line');assert.equal(kill.item,'');
 const loot=collectDropObservation({type:'loot',item:'Known Ring +3',quantity:2,source:'Known Guardian',sourceEvidence:{kind:'explicit-corpse'}},context(),{now});assert.equal(loot.itemTitle,'Known Ring');assert.equal(loot.tier,3);assert.equal(loot.quantity,2);assert.equal(loot.sourceKind,'explicit-corpse');
+assert.equal(loot.item,'Known Ring');
+assert.equal(loot.id,'obs-'+dropObservationToken(JSON.stringify([loot.sourceToken,loot.sessionToken,now,loot.sequence,'loot','Known Guardian','Known Ring +3',2])),'The original observed spelling still determines the event ID');
+for(const [name,base,tier] of [
+    ['Known Ring+0','Known Ring',0],
+    ['Known Ring +10 (Exaltation)','Known Ring',10],
+    ['Unknown Band +4','Unknown Band',4],
+    ['Unknown Band +22','Unknown Band',undefined],
+    ['Band (Exaltation)','Band (Exaltation)',undefined],
+    ['Band +3 Copy','Band +3 Copy',undefined],
+    ['+2','+2',undefined]
+]){
+    const event={type:'loot',item:name,source:'Known Guardian',sourceEvidence:{kind:'explicit-corpse'}},ctx=context();
+    const report=collectDropObservation(event,ctx,{now});
+    assert.equal(report.item,base);
+    assert.equal(report.tier,tier);
+    assert.equal(report.itemTitle,base==='Known Ring'?'Known Ring':undefined);
+    assert.equal(normalizeObservation(report,{now}).item,base,'The native observation validator accepts the base identity');
+    assert.deepEqual(collectDropObservation(event,ctx,{now}),report,'Repeated delivery is deterministic');
+    assert.notEqual(collectDropObservation(event,context(),{now}).id,report.id,'Distinct occurrences survive pooling');
+}
+assert.equal(normalizeObservation({...loot,item:'Known Ring +3'},{now}).item,'Known Ring +3','Legacy pending payloads retain the observed rank');
 const difficultyLoot=collectDropObservation(
     {type:'loot',item:'Known Ring',source:'Known Guardian',sourceEvidence:{kind:'explicit-corpse'}},
     {...context(),zone:'Known Vale 4 (Refined)',instance:'raid'},
