@@ -2,6 +2,26 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.0.25",
+  "title": "Send drop reports once a minute",
+  "changes": [
+    "With drop sharing on, Eye of Zomm saves kills and loot as they happen. While you're signed in, it sends at most one batch of up to 100 observations per minute.",
+    "Saved reports follow the same schedule. If an upload was interrupted, Eye of Zomm retries that batch first."
+  ],
+  "steps": [
+    {
+      "title": "Check your upload progress",
+      "image": "1.0.25/drop-uploads",
+      "view": "settings",
+      "action": "Open Settings",
+      "copy": "In Settings → Updates and wiki → Drop observations, look for the pending and delivered counts. Leave Eye of Zomm open and signed in to send the remaining reports automatically.",
+      "alt": "Drop observations with collection enabled, 24 reports pending and 100 delivered.",
+      "caption": "In this example, 100 reports have reached the wiki and 24 are waiting for the next upload.",
+      "imageSha256": "c4931f1948649dc17a709f26c2ff37527669a63e5bd198fdae73b868b963430b"
+    }
+  ]
+},
+{
   "version": "1.0.24",
   "title": "Count all item tiers together in Drops",
   "changes": [

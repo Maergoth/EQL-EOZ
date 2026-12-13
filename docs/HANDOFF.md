@@ -1,5 +1,10 @@
 # Eye of Zomm contributor handoff
 
+For `v1.0.25`, preserve the one-minute interval in
+`desktop/drop-observation-host.cjs` when changing account or feature handling.
+Run `node tests/drop-observation-drain.mjs` to check both timers, the saved
+backlog and retry behavior with a simulated clock.
+
 For `v1.0.24`, keep the original item spelling on session events. Use
 `dropItemIdentity` when counting item tiers together and preparing new drop
 observations. Leave previously queued payloads intact so retries still match.

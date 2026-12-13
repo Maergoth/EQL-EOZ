@@ -5,6 +5,11 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.0.25 - Send drop reports once a minute
+
+- With drop sharing on, Eye of Zomm saves kills and loot as they happen. While you're signed in, it sends at most one batch of up to 100 observations per minute.
+- Saved reports follow the same schedule. If an upload was interrupted, Eye of Zomm retries that batch first.
+
 ## 1.0.24 - Count all item tiers together in Drops
 
 - The observed percentage for an item now includes every tier looted from the same source in the same zone. Each entry in Recent drops still shows the exact item you looted.

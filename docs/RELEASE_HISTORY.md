@@ -1,5 +1,16 @@
 # Browsable release history
 
+The 1.0.25 illustration shows the production **Drop observations** panel in
+a disposable, sandboxed Electron 43.8.3 profile with external requests blocked.
+The component fixture mounted `mountDropObservationSettings` with the app's
+styles and a synthetic signed-in status reporting 24 pending and 100 delivered.
+Both the 588-pixel layout at 125% text size and the 460-pixel layout at 150%
+were visually checked. The screenshot illustrates the controls and counts.
+`node tests/drop-observation-drain.mjs` checks upload timing separately.
+
+The archived 882 × 552 PNG is `1.0.25/drop-uploads.png`, SHA-256
+`c4931f1948649dc17a709f26c2ff37527669a63e5bd198fdae73b868b963430b`.
+
 The 1.0.24 illustration shows the production Drops view in a disposable
 Windows Electron profile. A synthetic keeper dropped one Synthetic Copper
 Ring and one Synthetic Copper Ring +3 across four logged kills. The fixture

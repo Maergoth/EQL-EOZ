@@ -1,5 +1,15 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## 1.0.25 drop upload timing
+
+Confirm the running version is `v1.0.25`. Use a disposable profile and
+a synthetic wiki. Queue 105 eligible observations, then sign in. Check
+**Settings → Updates and wiki → Drop observations** for 100 delivered
+and five pending after the first batch. Add another drop, sign out and
+back in, and verify the second batch of six waits at least a minute
+from the first send. Confirm there are no further uploads when idle.
+Repeat with a restart and a two-minute server retry delay.
+
 ## 1.0.24 combined drop counts
 
 Confirm the running version is `v1.0.24`. In a disposable profile, log four

@@ -700,6 +700,8 @@ schema validators and migration contract. This is a separate data API, not artic
 New reports use the base item, the canonical base zone where known and
 `instance: 'unknown'`. The ID still uses the original observed item spelling.
 Previously prepared batches retain their original payloads for exact retry.
+Both timers use the host's effective next attempt time. Allow one bounded
+batch per minute, including retries and saved reports after login or restart.
 Collection/upload consent, persisted backoff, batch identity and acknowledgments
 must remain intact. Opting out stops new collection/send work and retains pending
 records. Public `characterName` is optional and requires separate default-off
