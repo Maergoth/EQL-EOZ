@@ -1,5 +1,9 @@
 # Eye of Zomm — Product and UX Vision
 
+In `v1.0.25`, players can see new observations appear as pending while they
+play. Settings explains that up to 100 observations go out once a minute
+while signed in, so a large backlog may take several minutes to clear.
+
 In `v1.0.24`, a player can see exactly which tier they looted and how often
 the same monster dropped any tier of that item in the current zone. Both
 figures come from the player's session log.

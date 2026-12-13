@@ -1,5 +1,9 @@
 # Eye of Zomm implementation status
 
+In `v1.0.25`, the drop uploader sends one batch per minute while eligible
+observations are pending. Wiki upload limits and longer retry delays
+can slow delivery. Wiki page edits run independently.
+
 In `v1.0.24`, the session parser counts base and ranked drops together per
 source and zone. Recent drops preserves the original names. New observations
 use the base name and include the rank when the upload schema allows it.

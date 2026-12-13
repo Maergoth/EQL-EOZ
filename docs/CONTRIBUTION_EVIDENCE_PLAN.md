@@ -369,9 +369,10 @@ Uploads require the normal logged-in wiki account in EoZ's dedicated session.
 Settings provides an explicit login button; startup never opens the login window.
 The main window paints before remote account restoration. A native readiness
 gate delays new durable collection until that first account check settles,
-preserving account binding without blocking the UI. Startup and login schedule
-prompt background attempts. Up to ten serial batches form a cycle, followed by a
-short yielded continuation while eligible records remain. A persisted rolling
+preserving account binding without blocking the UI. The host sends at most one
+batch of up to 100 observations per minute. Both timers respect the last saved
+attempt. New events, login, re-enabling and startup can wake an idle queue
+without bypassing that minimum interval. A persisted rolling
 budget honors the server's advertised hourly allowance; failures back off from
 one minute to one hour and honor `Retry-After` up to 24 hours. Pending records
 continue automatically while running and signed in. Closing the app cannot

@@ -390,9 +390,10 @@ This export is game/wiki entity data, not a private wiki account or SQL backup.
 
 ### Optional drop observations
 
-**Collect and sync drop observations** saves minimal fresh kill/loot evidence
-and automatically uploads the saved backlog in the background after startup or
-login. Use **Settings → Updates and wiki → Drop observations → Log in to wiki**
+**Collect and sync drop observations** saves kills and loot on your computer
+as you play. While signed in, EoZ sends at most one batch of up to 100
+observations per minute. Saved reports follow the same schedule.
+Use **Settings → Updates and wiki → Drop observations → Log in to wiki**
 inside EoZ; logging into a separate browser does not sign the app in. Startup
 does not open a login popup. Network failures retain records and retry later.
 

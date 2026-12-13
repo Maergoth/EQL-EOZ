@@ -1,4 +1,13 @@
-# Validation report — v1.0.24
+# Validation report — v1.0.25
+
+## 1.0.25 drop upload timing
+
+The Windows source test used a simulated clock, a disposable SQLite
+database and a synthetic wiki. It delivered 10,052 observations in 101
+batches over 101 simulated minutes. Calling both timers together produced
+one submission each minute. Five new observations collected ten seconds
+apart shared the next batch. Signing back in and toggling collection did
+not advance that deadline. These tests made no production submissions.
 
 ## 1.0.24 item tiers in Drops
 

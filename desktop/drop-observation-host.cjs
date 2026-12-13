@@ -2,6 +2,7 @@
 const {account,sameAccount}=require('./drop-observation-storage.cjs');
 const {SQLiteDropObservationStorage}=require('./drop-observation-sqlite.cjs');
 const CHANNEL='eye-of-zomm:observations';
+const UPLOAD_INTERVAL_MS=60_000;
 const authFailure=error=>['authentication','login','eoz-login','notloggedin','assertuserfailed','assertnameduserfailed','assertuser','account-changed'].includes(String(error.code||error.message||'').toLowerCase());
 function uploadErrorMessage(error){
     const code=String(error.code||error.message||'').toLowerCase();
@@ -21,23 +22,38 @@ class DropObservationHost{
         if(!client)throw Error('The wiki observation client is required.');
         this.electron=electron;this.origin=origin;this.getMainWindow=getMainWindow;this.client=client;this.version=version;this.now=now;this.storage=storage||new SQLiteDropObservationStorage({directory:stateDir,now});this.clearInterval=clearIntervalImpl;this.owner=null;this.epoch=0;this.closed=false;this.inflight=null;this.error=null;
         this.autoStart=autoStart;this.setTimeout=setTimeoutImpl;this.clearTimeout=clearTimeoutImpl;this.startupPending=true;
+        this.startedAt=now();
         this.startupAccountReady=Promise.resolve(startupAccountReady).catch(()=>{}).then(()=>{this.startupPending=false;});
         this.characterNameSupported=false;this.capabilityCheck=null;
         electron.ipcMain.handle(CHANNEL,(event,action,value)=>this.handle(event,action,value));
         this.isFeatureEnabled=isFeatureEnabled;this.ready=this.storage.initialize();
-        if(autoStart){this.timer=setIntervalImpl(()=>{void this.tick().catch(()=>{});},60000);this.timer.unref?.();void Promise.all([this.ready,this.startupAccountReady]).then(async()=>{if(this.closed)return;await this.storage.requestSoon(5000,{owner:this.owner});this.scheduleNext();}).catch(()=>{});}
+        if(autoStart){this.timer=setIntervalImpl(()=>{void this.tick().catch(()=>{});},UPLOAD_INTERVAL_MS);this.timer.unref?.();void Promise.all([this.ready,this.startupAccountReady]).then(async()=>{if(this.closed)return;await this.storage.requestSoon(UPLOAD_INTERVAL_MS,{owner:this.owner});this.scheduleNext();}).catch(()=>{});}
     }
     allowed(event){const main=this.getMainWindow?.();return !this.closed&&Boolean(main&&!main.isDestroyed()&&event.sender===main.webContents&&event.senderFrame===main.webContents.mainFrame&&event.senderFrame?.url===`${this.origin}/`);}
-    status(){return{...this.storage.status(),characterNameSupported:this.characterNameSupported,uploading:Boolean(this.inflight),authenticated:Boolean(this.owner),account:this.owner?{...this.owner}:null,error:this.error||this.storage.status().error};}
+    status(){
+        const state=this.storage.status();
+        // Login and new activity can wake an idle queue, but neither timer may
+        // shorten the minute since the last persisted attempt or a longer retry.
+        const nextAttemptAt=Math.max(state.nextAttemptAt,(state.lastAttemptAt||this.startedAt)+UPLOAD_INTERVAL_MS);
+        return{...state,nextAttemptAt,characterNameSupported:this.characterNameSupported,uploading:Boolean(this.inflight),authenticated:Boolean(this.owner),account:this.owner?{...this.owner}:null,error:this.error||state.error};
+    }
     publishStatus(){const main=this.getMainWindow?.();if(main&&!main.isDestroyed())main.webContents.send?.(`${CHANNEL}-state`,this.status());}
-    scheduleNext(){if(!this.autoStart||this.closed||this.storage.error)return;if(this.nextTimer)this.clearTimeout(this.nextTimer);this.nextTimer=this.setTimeout(()=>{this.nextTimer=null;void this.tick().catch(()=>{});},Math.max(250,this.storage.status().nextAttemptAt-this.now()));this.nextTimer.unref?.();}
+    scheduleNext(){
+        if(!this.autoStart||this.closed||this.storage.error||this.inflight)return;
+        const due=this.status().nextAttemptAt;
+        if(this.nextTimer&&this.nextDueAt===due)return;
+        if(this.nextTimer)this.clearTimeout(this.nextTimer);
+        this.nextDueAt=due;
+        this.nextTimer=this.setTimeout(()=>{this.nextTimer=null;void this.tick().catch(()=>{});},Math.max(0,due-this.now()));
+        this.nextTimer.unref?.();
+    }
     async handle(event,action,value){if(!this.allowed(event))throw Error('Observation actions are available only in the main app.');await this.ready;if(!this.allowed(event))throw Error('The main app changed before observation collection.');
         if(action==='status'){if(value!==undefined&&value!==null)throw Error('Invalid observation status request.');return this.status();}
         if(action==='configure'){if(!value||typeof value!=='object'||Array.isArray(value)||!Object.keys(value).length||Object.keys(value).some(key=>!['enabled','includeCharacterName'].includes(key)||typeof value[key]!=='boolean'))throw Error('Invalid observation preference.');if(Object.hasOwn(value,'enabled'))this.epoch++;await this.storage.configure(value);if(value.enabled){await this.storage.requestSoon(0,{afterLogin:true,owner:this.owner});this.scheduleNext();}this.error=null;this.publishStatus();return this.status();}
         if(action==='collect'){
             if(!this.isFeatureEnabled())return {featureDisabled:true,status:this.status()};if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==1||!Array.isArray(value.events))throw Error('Invalid observation collection.');
             await this.startupAccountReady;if(!this.allowed(event))throw Error('The main app changed before observation collection.');if(!this.isFeatureEnabled())return {featureDisabled:true,status:this.status()};
-            try{const result=await this.storage.append(value.events,this.owner);this.error=null;if(result.stored){await this.storage.requestSoon(5000,{owner:this.owner});this.scheduleNext();}return{...result,status:this.status()};}catch(error){this.error='Observations could not be saved. Pending observations were preserved.';throw error;}
+            try{const result=await this.storage.append(value.events,this.owner);this.error=null;if(result.stored){await this.storage.requestSoon(UPLOAD_INTERVAL_MS,{owner:this.owner});this.scheduleNext();}return{...result,status:this.status()};}catch(error){this.error='Observations could not be saved. Pending observations were preserved.';throw error;}
         }
         throw Error('Unknown observation action.');
     }
@@ -61,7 +77,10 @@ class DropObservationHost{
         try{return await task;}finally{if(this.capabilityCheck===check)this.capabilityCheck=null;}
     }
     async tick(){
-        await Promise.all([this.ready,this.startupAccountReady]);if(this.inflight){await this.inflight;return this.status();}const state=this.storage.status();if(this.closed||!this.isFeatureEnabled()||!state.enabled||this.storage.error||this.now()<state.nextAttemptAt)return this.status();
+        await Promise.all([this.ready,this.startupAccountReady]);
+        if(this.inflight){await this.inflight;return this.status();}
+        const state=this.status();
+        if(this.closed||!this.isFeatureEnabled()||!state.enabled||this.storage.error||this.now()<state.nextAttemptAt)return state;
         const epoch=this.epoch,current=()=>!this.closed&&this.isFeatureEnabled()&&epoch===this.epoch&&this.storage.status().enabled;
         const task=(async()=>{
             // Persist the attempt before network work so a restart cannot turn
@@ -78,25 +97,38 @@ class DropObservationHost{
                 if(capability?.account&&!sameAccount(capability.account,owner))throw Error('account');
                 const bounded=(value,fallback,min,max)=>Number.isSafeInteger(value)?Math.max(min,Math.min(max,value)):fallback;
                 const hourlyLimit=bounded(capability?.limits?.hourlyBatches,12,1,120);
-                const maximum=Math.min(10,hourlyLimit),maxEvents=bounded(capability?.limits?.events,100,1,100),maxBytes=bounded(capability?.limits?.bytes,262144,8192,262144);
-                let sent=0,quotaAt=0;
-                for(let count=0;count<maximum&&current();count++){
-                    const batch=await this.storage.prepareBatch(owner,this.version,{characterNameSupported:this.characterNameSupported,maxEvents,maxBytes});if(!current()||!batch)break;
-                    const budget=await this.storage.reserveBatchAttempt(batch.batchId,hourlyLimit,owner);if(!current())return;if(!budget.allowed){quotaAt=budget.nextAllowedAt;break;}
-                    const receipt=await this.client.submitObservations(batch,{expectedUser:owner});if(!current())return;
-                    await this.storage.acknowledge(batch,owner,receipt);sent++;
+                const maxEvents=bounded(capability?.limits?.events,100,1,100),maxBytes=bounded(capability?.limits?.bytes,262144,8192,262144);
+                const batch=await this.storage.prepareBatch(owner,this.version,{characterNameSupported:this.characterNameSupported,maxEvents,maxBytes});
+                if(!current())return;
+                let quotaAt=0;
+                if(batch){
+                    const budget=await this.storage.reserveBatchAttempt(batch.batchId,hourlyLimit,owner);
+                    if(!current())return;
+                    if(!budget.allowed)quotaAt=budget.nextAllowedAt;
+                    else{
+                        try{
+                            const receipt=await this.client.submitObservations(batch,{expectedUser:owner});
+                            if(!current())return;
+                            await this.storage.acknowledge(batch,owner,receipt);
+                        }finally{
+                            // An interrupted send has no normal completion record.
+                            // Keep the batch and restart its wait after a slow request.
+                            if(!current())await this.storage.beginAttempt();
+                        }
+                    }
                 }
                 if(current()){
                     const remaining=await this.storage.pendingForAccount(owner,{characterNameSupported:this.characterNameSupported,existsOnly:true});if(!current())return;
                     const ownPending=!remaining&&this.storage.status().pending?await this.storage.pendingForAccount(owner,{characterNameSupported:true,existsOnly:true}):true;if(!current())return;
                     this.error=!ownPending?'Pending observations belong to another wiki account. Sign out in Contribute to Wiki and sign back in with the original account; the records are retained.':!this.characterNameSupported&&this.storage.status().pendingWithCharacterName?'The wiki does not currently support public character names. Named observations are retained unchanged.':quotaAt?'The wiki hourly upload allowance is in use. Remaining observations will continue automatically.':null;
-                    await this.storage.recordAttempt({success:true,delayMs:quotaAt?Math.max(1000,quotaAt-this.now()):remaining&&sent===maximum?2500:3600000});
+                    const delayMs=batch||remaining?Math.max(UPLOAD_INTERVAL_MS,quotaAt-this.now()):3600000;
+                    await this.storage.recordAttempt({success:true,delayMs});
                 }
             }catch(error){if(current()){this.error=uploadErrorMessage(error);if(authFailure(error)){this.owner=null;this.characterNameSupported=false;}await this.storage.recordAttempt({success:false,error:this.error,retryAfterMs:error.retryAfterMs||0});}}
         })();this.inflight=task;
         try{await task;}finally{if(this.inflight===task)this.inflight=null;this.publishStatus();if(!this.closed&&this.storage.status().enabled&&this.isFeatureEnabled())this.scheduleNext();}return this.status();
     }
-    featuresChanged(){this.epoch++;if(this.isFeatureEnabled())void this.ready.then(()=>this.storage.requestSoon(5000,{owner:this.owner})).then(()=>this.scheduleNext()).catch(()=>{});}
+    featuresChanged(){this.epoch++;if(this.isFeatureEnabled())void this.ready.then(()=>this.storage.requestSoon(UPLOAD_INTERVAL_MS,{owner:this.owner})).then(()=>this.scheduleNext()).catch(()=>{});}
     async close(){if(this.closed)return;this.closed=true;this.epoch++;if(this.timer)this.clearInterval(this.timer);if(this.nextTimer)this.clearTimeout(this.nextTimer);this.electron.ipcMain.removeHandler(CHANNEL);if(this.inflight)await this.inflight.catch(()=>{});await this.storage.close();}
     dispose(){return this.close();}
 }
