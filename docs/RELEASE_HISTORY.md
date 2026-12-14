@@ -1,5 +1,23 @@
 # Browsable release history
 
+The 1.0.26 illustration shows **Drops → Recent drops** in the production
+Windows Electron app. A private variant of
+`scripts/test-feature-controls-workspace.mjs` used a disposable profile,
+blocked external requests and disabled contributions. Its synthetic log entered
+The Ruins of Sebilis - Group and then The Ruins of Sebilis - Solo, followed by a
+self `/who` entry for the Solo zone with short name `sebilis`.
+Across four keeper kills, the fixture verified all three rows showed Old Sebilis.
+Synthetic Mana Robe and its +2 tier each showed two drops across four kills.
+Synthetic Manna Robe showed one. These sample names illustrate the counting
+rules without establishing actual game drops or testing uploads.
+
+Both 1400 × 950 and 1024 × 700 layouts were visually checked. The latter
+produced the reviewed 1536 × 1050 PNG `1.0.26/sebilis-drops.png`, SHA-256
+`d6d216bc29c5214256d907bd1dbf58733f8a6fa53515f0cdd4fdd4308f62193f`.
+The native walkthrough loaded 1.0.26, switched to 1.0.25 and returned to
+1.0.26. Both archived images loaded without horizontal overflow and
+**Open Drops** opened the corresponding view.
+
 The 1.0.25 illustration shows the production **Drop observations** panel in
 a disposable, sandboxed Electron 43.8.3 profile with external requests blocked.
 The component fixture mounted `mountDropObservationSettings` with the app's

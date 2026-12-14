@@ -1,4 +1,4 @@
-import {loggedZoneName} from './zone-identity.js';
+import {loggedZoneName,sebilisZone} from './zone-identity.js';
 import {createWikiResolver,normalizeWikiIdentity} from './wiki-identity.js';
 
 export const CONSIDER_MAX_AGE_MS=6*60*60*1000;
@@ -10,12 +10,16 @@ const level=value=>Number.isSafeInteger(value)&&value>0&&value<=1000;
 // still prevents observations from two different instances being joined.
 export class LogContext {
     constructor({getPack=()=>({})}={}){this.getPack=getPack;this.reset();}
-    reset(){this.zone='';this.shortName='';this.instanceId='';this.instance='unknown';this.visit=0;this.anchorAt=0;this.latestAnchorAt=0;this.readings=new Map();}
+    reset(){this.zone='';this.reportedZone='';this.shortName='';this.instanceId='';this.instance='unknown';this.visit=0;this.anchorAt=0;this.latestAnchorAt=0;this.readings=new Map();}
     canonicalZone(value,shortName=''){return loggedZoneName(this.getPack()?.zones||[],value,shortName);}
     anchor(value,{shortName='',instanceId='',at=0,entered=false}={}){
         const zone=this.canonicalZone(value,shortName);if(!zone||at<this.latestAnchorAt)return false;
-        const changed=entered||normalizeWikiIdentity(zone)!==normalizeWikiIdentity(this.zone)||!!(instanceId&&this.instanceId&&instanceId!==this.instanceId);
-        if(changed){this.visit++;this.readings.clear();this.instance='unknown';this.instanceId='';this.anchorAt=at;}
+        const reported=sebilisZone(value),previous=sebilisZone(this.reportedZone);
+        const modeChanged=reported?.mode&&previous?.mode&&reported.mode!==previous.mode;
+        const changed=entered||normalizeWikiIdentity(zone)!==normalizeWikiIdentity(this.zone)||!!(instanceId&&this.instanceId&&instanceId!==this.instanceId)||!!modeChanged;
+        if(changed){this.visit++;this.readings.clear();this.instance='unknown';this.instanceId='';this.anchorAt=at;this.reportedZone='';}
+        // An unqualified self /who refresh within a visit must not erase its mode.
+        if(reported?.title===zone&&(reported.mode||!this.reportedZone))this.reportedZone=reported.label;
         this.zone=zone;this.shortName=text(shortName);this.instanceId=text(instanceId)||this.instanceId;this.latestAnchorAt=at;
         return changed;
     }
@@ -32,10 +36,12 @@ export class LogContext {
         if(!samples.length)return null;const latest=samples.at(-1),minimum=Math.min(...samples.map(sample=>sample.level)),maximum=Math.max(...samples.map(sample=>sample.level));
         return {schemaVersion:1,kind:'explicit-con-level',npc:text(name),zone:this.zone,instance:this.instance,instanceId:this.instanceId,visit:this.visit,at:latest.at,level:latest.level,minimum,maximum,samples:samples.length,value:minimum===maximum?minimum:`${minimum}-${maximum}`};
     }
-    snapshot(){return {schemaVersion:1,zone:this.zone,shortName:this.shortName,instance:this.instance,instanceId:this.instanceId,visit:this.visit,anchorAt:this.anchorAt,latestAnchorAt:this.latestAnchorAt,readings:[...this.readings.values()].flat()};}
+    snapshot(){return {schemaVersion:1,zone:this.zone,...(this.reportedZone?{reportedZone:this.reportedZone}:{}),shortName:this.shortName,instance:this.instance,instanceId:this.instanceId,visit:this.visit,anchorAt:this.anchorAt,latestAnchorAt:this.latestAnchorAt,readings:[...this.readings.values()].flat()};}
     restore(seed){
         this.reset();if(seed?.schemaVersion!==1||!text(seed.zone)||!Number.isSafeInteger(seed.visit)||seed.visit<1||!Number.isFinite(seed.anchorAt)||!Array.isArray(seed.readings)||seed.readings.length>MAX_TARGETS*MAX_SAMPLES)return false;
         this.zone=this.canonicalZone(text(seed.zone),text(seed.shortName));this.shortName=text(seed.shortName);this.instanceId=text(seed.instanceId);this.instance=['normal','raid'].includes(seed.instance)?seed.instance:'unknown';this.visit=seed.visit;this.anchorAt=seed.anchorAt;this.latestAnchorAt=Number.isFinite(seed.latestAnchorAt)&&seed.latestAnchorAt>=seed.anchorAt?seed.latestAnchorAt:seed.anchorAt;
+        const reported=sebilisZone(text(seed.reportedZone)||text(seed.zone));
+        if(reported?.title===this.zone)this.reportedZone=reported.label;
         for(const sample of seed.readings)this.consider(sample?.name,sample?.level,sample?.at);
         return true;
     }

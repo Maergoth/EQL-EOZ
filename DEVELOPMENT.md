@@ -700,6 +700,13 @@ schema validators and migration contract. This is a separate data API, not artic
 New reports use the base item, the canonical base zone where known and
 `instance: 'unknown'`. The ID still uses the original observed item spelling.
 Previously prepared batches retain their original payloads for exact retry.
+For Sebilis, `zoneTitle` identifies Old Sebilis while `zone` retains the
+logged label. `LogContext` keeps that label through a self `/who` refresh
+or a bounded prefix restore until the current visit changes. The collector
+omits a conflicting robe title so the logged base remains authoritative.
+If a poll fails before advancing the byte offset, restore the partial line,
+oversize discard state and cursor together. Reprocessing the same line can
+then reuse its outbox ID without collapsing equal lines in the same second.
 Both timers use the host's effective next attempt time. Allow one bounded
 batch per minute, including retries and saved reports after login or restart.
 Collection/upload consent, persisted backoff, batch identity and acknowledgments

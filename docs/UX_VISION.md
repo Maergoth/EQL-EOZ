@@ -1,5 +1,9 @@
 # Eye of Zomm — Product and UX Vision
 
+In `v1.0.26`, players can find Sebilis drops together under Old Sebilis
+even if the log used the longer zone name. A report keeps Solo or Group
+when logged. Players can still distinguish Mana Robe from Manna Robe.
+
 In `v1.0.25`, players can see new observations appear as pending while they
 play. Settings explains that up to 100 observations go out once a minute
 while signed in, so a large backlog may take several minutes to clear.

@@ -22,6 +22,14 @@ const gameZoneAliases = new Map(Object.entries({
 function cleanZoneName(value) {
     return String(value || '').replace(/\s+\d+\s*\([^)]*\)\s*$/, '').replace(/\s+/g, ' ').trim();
 }
+
+// The client reports the same zone under these exact names. A Solo or Group
+// suffix describes the visit. It never identifies a different zone or a raid.
+export function sebilisZone(value) {
+    const label=cleanZoneName(value);
+    const match=label.match(/^(?:(?:the )?ruins of sebilis|(?:old )?sebilis)(?:\s*-\s*(solo|group))?$/i);
+    return match ? {title:'Old Sebilis',label,mode:match[1]?.toLowerCase()||''} : null;
+}
 // Exact archive equivalences already present in the pinned viewer's client
 // file alias table. Prefer the requested ID whenever its archive is present.
 const archiveGroups=[['kerra','kerraridge'],['sky','airplane'],['oot','oceanoftears'],['newsebilis','newsebexp'],['westkarana','qey2hh1'],['northro','nro'],['southro','sro']];
@@ -29,7 +37,7 @@ export function viewerArchiveIds(value){const id=cleanZoneName(value).toLowerCas
 
 export function viewerZoneName(value) {
     const cleaned = cleanZoneName(value);
-    return gameZoneAliases.get(cleaned.toLowerCase()) || cleaned;
+    return gameZoneAliases.get(cleaned.toLowerCase()) || sebilisZone(cleaned)?.title || cleaned;
 }
 
 export function resolveZoneRecord(zones, value, {allowPartial=true}={}) {
@@ -54,7 +62,7 @@ export function resolveZoneRecord(zones, value, {allowPartial=true}={}) {
 // zone's archive ID has not reached the catalog yet.
 export function loggedZoneName(zones,value,shortName='') {
     const record=(shortName&&resolveZoneRecord(zones,shortName,{allowPartial:false}))||resolveZoneRecord(zones,value,{allowPartial:false});
-    return record?.name||cleanZoneName(value)||cleanZoneName(shortName);
+    return record?.name||sebilisZone(value)?.title||cleanZoneName(value)||cleanZoneName(shortName);
 }
 
 // A /who short name identifies the actual client archive. Retain it instead

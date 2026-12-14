@@ -2,6 +2,26 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.0.26",
+  "title": "Keep Sebilis drop reports together",
+  "changes": [
+    "Drops counts loot from The Ruins of Sebilis under Old Sebilis. If your log says Solo or Group, Eye of Zomm keeps that detail when sharing new reports.",
+    "New reports keep the spelling your log shows for Mana Robe and Manna Robe, even if the wiki links both names to one page."
+  ],
+  "steps": [
+    {
+      "title": "Check the zone and item name",
+      "image": "1.0.26/sebilis-drops",
+      "view": "drops",
+      "action": "Open Drops",
+      "copy": "Open Drops and look under Recent drops. Check the zone below each item name. The count on the right combines tiers of the same item from that source.",
+      "alt": "Three sample drops from a keeper in Old Sebilis. Synthetic Mana Robe and its +2 version show two drops. Synthetic Manna Robe shows one.",
+      "caption": "In this example, the two Mana Robe tiers share a count. The extra n in Manna Robe keeps that entry separate.",
+      "imageSha256": "d6d216bc29c5214256d907bd1dbf58733f8a6fa53515f0cdd4fdd4308f62193f"
+    }
+  ]
+},
+{
   "version": "1.0.25",
   "title": "Send drop reports once a minute",
   "changes": [

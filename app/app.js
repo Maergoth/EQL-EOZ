@@ -627,7 +627,9 @@ async function pollLog() {
         if(featureEnabled('dropObservations')&&observationPreference&&observationPending.length>=1000&&!await flushObservations()){schedulePoll(1000);return;}
         const data = await api(`/api/log?offset=${encodeURIComponent(logOffset)}`);
         if(sessionDraining)return;
-        if(data.stale){schedulePoll(0);return;}
+        if(data.stale||(!data.reset&&Number.isSafeInteger(data.startOffset)&&data.startOffset<logOffset)){
+            schedulePoll(0);return;
+        }
         if (!mapSourceContextMatches(requestSource)) { schedulePoll(0); return; }
         let changed = false;
         let sourceReplaced = false;
@@ -674,8 +676,17 @@ async function pollLog() {
                 incoming = firstNewline >= 0 ? incoming.slice(firstNewline + 1) : '';
             }
             if (incoming) {
-                const outcome = consumeText(incoming, !data.reset);
-                requiresFullRender ||= outcome.requiresFullRender;
+                // If a consumer fails, the next poll retries these same bytes.
+                // Restore framing and event sequence together so completed lines
+                // reuse their outbox IDs. Two equal lines still have distinct IDs.
+                const checkpoint={partialLine,discardingOversizedLogLine,observedLogCursor};
+                try {
+                    const outcome = consumeText(incoming, !data.reset);
+                    requiresFullRender ||= outcome.requiresFullRender;
+                } catch (error) {
+                    ({partialLine,discardingOversizedLogLine,observedLogCursor}=checkpoint);
+                    throw error;
+                }
             }
             changed = Boolean(incoming);
         }
@@ -745,7 +756,7 @@ function consumeText(text, allowTransientUi = true) {
         if(featureEnabled('dropObservations')&&observationPreference&&window.eyeOfZommObservations&&allowTransientUi&&freshTimerEvent&&['loot','kill'].includes(event?.type)){
             if(observationPack!==pack){observationPack=pack;observationResolver=createWikiResolver(pack);}
             const source=bridgeInfo?.logPath||'current-log',server=String(source).split(/[\\/]/).pop()?.match(/^eqlog_[^_]+_(.+)\.txt$/i)?.[1]||'';
-            const observation=collectDropObservation(event,{live:true,at:parser.currentLineAt,cursor:observationCursor,logId:source,sessionId:observationSession,server,zone:parser.zone,playerNames:[parser.character,...(parser.knownPlayerNames||[])].filter(Boolean).slice(0,200),pack,resolver:observationResolver,includeCharacterName:observationIncludeCharacterName,characterNameSupported:observationCharacterNameSupported,configuredCharacter:captureWorkspace.dropObservationIdentity?.(),detectedCharacter:parser.character});
+            const observation=collectDropObservation(event,{live:true,at:parser.currentLineAt,cursor:observationCursor,logId:source,sessionId:observationSession,server,zone:parser.logContext.reportedZone||parser.zone,playerNames:[parser.character,...(parser.knownPlayerNames||[])].filter(Boolean).slice(0,200),pack,resolver:observationResolver,includeCharacterName:observationIncludeCharacterName,characterNameSupported:observationCharacterNameSupported,configuredCharacter:captureWorkspace.dropObservationIdentity?.(),detectedCharacter:parser.character});
             if(observation)queueObservation(observation);
         }
         if(allowTransientUi&&freshTimerEvent&&['zone','profile'].includes(event?.type))void discoveryContributionFlow?.cancelWhere(request=>request.purpose==='spawn-location',{close:true});

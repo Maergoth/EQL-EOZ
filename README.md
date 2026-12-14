@@ -398,7 +398,10 @@ inside EoZ; logging into a separate browser does not sign the app in. Startup
 does not open a login popup. Network failures retain records and retry later.
 
 New reports use base item and zone names and leave the instance type
-unclassified. The wiki combines all ranks in each NPC's loot pool across
+unclassified. Drops groups The Ruins of Sebilis under Old Sebilis.
+When the log includes Solo or Group, new reports preserve that label.
+Mana Robe and Manna Robe keep their logged spellings.
+The wiki combines all ranks in each NPC's loot pool across
 difficulty and instance labels. Wiki percentages use the share of reported
 loot events. The local Drops view uses your session's matching kill count.
 

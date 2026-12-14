@@ -46,6 +46,33 @@ const reportedZone=(zone,zonePack)=>collectDropObservation(
     {...context(),zone,pack:zonePack},
     {now}
 );
+const sebilisPack={...pack,zones:[
+    {name:'Old Sebilis',aliases:['sebilis']},{name:'New Sebilis Expedition',aliases:['newsebexp']}
+]};
+for(const zone of ['Old Sebilis','Sebilis','Ruins of Sebilis','The Ruins of Sebilis','The Ruins of Sebilis - Solo','The Ruins of Sebilis - Group']){
+    const report=reportedZone(zone,sebilisPack);
+    assert.equal(report.zone,zone,'The observed zone label remains in the schema-1 report');
+    assert.equal(report.zoneTitle,'Old Sebilis');
+    assert.equal(report.instance,'unknown');
+    assert.equal(normalizeObservation(report,{now}).zone,zone);
+}
+assert.equal(reportedZone('New Sebilis Expedition',sebilisPack).zoneTitle,'New Sebilis Expedition');
+for(const zone of ['The Ruins of Sebilis - Raid','Ruins of Sebilis Annex','New Sebilis Expedition - Solo','Known Vale - Group']){
+    assert.equal(reportedZone(zone,sebilisPack).zone,zone,'Other zone names and suffixes remain distinct');
+}
+for(const [logged,other] of [['Mana Robe','Manna Robe'],['Manna Robe','Mana Robe']]){
+    const event={type:'loot',item:logged+' +2',source:'Known Guardian',sourceEvidence:{kind:'explicit-corpse'}};
+    const alias={...pack,items:[{name:logged,wikiTitle:other}]};
+    const report=collectDropObservation(event,{...context(),pack:alias},{now});
+    assert.equal(report.item,logged);
+    assert.equal(report.itemTitle,undefined,'A competing spelling cannot override the observed robe');
+    assert.equal(report.tier,2);
+    const exact={...pack,items:[{name:logged,wikiTitle:logged}]};
+    assert.equal(collectDropObservation(event,{...context(),pack:exact},{now}).itemTitle,logged);
+}
+const genuineAlias={...pack,items:[{name:'Other Ring',wikiTitle:'Original Ring'}]};
+assert.equal(collectDropObservation({type:'loot',item:'Other Ring',source:'Known Guardian',sourceEvidence:{kind:'explicit-corpse'}},
+    {...context(),pack:genuineAlias},{now}).itemTitle,'Original Ring','Other verified aliases still resolve');
 const redirectPack={...pack,wikiEntities:{...pack.wikiEntities,titles:['Known Vale','The Known Vale']}};
 const redirectLoot=reportedZone('The Known Vale 4 (Refined)',redirectPack);
 assert.equal(redirectLoot.zone,'Known Vale','A flat redirect title and numbered difficulty use the canonical zone record.');
