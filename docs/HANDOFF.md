@@ -1,5 +1,11 @@
 # Eye of Zomm contributor handoff
 
+For `v1.0.26`, run `node tests/log-zone-identity.mjs`,
+`node tests/drop-observations.mjs` and `node tests/map-sync-integration.mjs`
+when changing zone aliases or log retries. Preserve both the Old Sebilis
+zone title and the observed Solo or Group label. Keep the robe spellings
+separate while their in-game identities remain unconfirmed.
+
 For `v1.0.25`, preserve the one-minute interval in
 `desktop/drop-observation-host.cjs` when changing account or feature handling.
 Run `node tests/drop-observation-drain.mjs` to check both timers, the saved

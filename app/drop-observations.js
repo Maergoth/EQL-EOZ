@@ -1,6 +1,6 @@
 import {createWikiResolver,normalizeWikiIdentity,dropItemIdentity} from './wiki-identity.js';
 import {classifyNpcEvidence,isGeneratedPetName,isOwnedPetName} from './generated-pets.js';
-import {viewerZoneName} from './zone-identity.js';
+import {viewerZoneName,sebilisZone} from './zone-identity.js';
 
 // Correlation only: no raw source path, player name, chat or screen data leaves
 // this collector. Known/ignored/submitted wiki entities are intentionally kept.
@@ -31,9 +31,10 @@ export function collectDropObservation(event,context={}, {now=Date.now(),freshne
     if(!Number.isFinite(at)||at<0||now-at>freshnessMs||at-now>2000)return null;
     const players=new Set((context.playerNames||[]).map(normalizeWikiIdentity));players.add('you');players.add('yourself');
     const resolver=context.resolver||createWikiResolver(context.pack||{});
-    const zoneLabel=viewerZoneName(clean(context.zone||event.zone));
+    const reportedZone=clean(context.zone||event.zone),sebilis=sebilisZone(reportedZone);
+    const zoneLabel=viewerZoneName(reportedZone);
     const zoneMatch=resolveReportedZone(resolver,zoneLabel);
-    const zone=zoneMatch.records?.length&&zoneMatch.canonicalTitle?clean(zoneMatch.canonicalTitle):zoneLabel;
+    const zone=sebilis?sebilis.label:zoneMatch.records?.length&&zoneMatch.canonicalTitle?clean(zoneMatch.canonicalTitle):zoneLabel;
     const npcRaw=clean(event.type==='kill'?event.victim:event.source),observedItem=event.type==='loot'?clean(event.item):'';
     const {name:item,tier}=dropItemIdentity(observedItem);
     if(event.isPlayer===true||event.victimIsPlayer===true||event.targetType==='player'||event.isPet===true)return null;
@@ -56,8 +57,16 @@ export function collectDropObservation(event,context={}, {now=Date.now(),freshne
     // Keep the ID tied to the original event spelling, independent of the pooled item name.
     const result={id:'obs-'+dropObservationToken(JSON.stringify([sourceToken,sessionToken,at,sequence,event.type,npcRaw,observedItem,quantity])),kind:event.type,observedAt,zone,npc,item,quantity,instance:'unknown',sourceKind,sourceToken,sessionToken,sequence};
     const server=clean(context.server,80);if(server)result.server=server;
-    if(zoneMatch.membership==='present'&&zoneMatch.canonicalTitle)result.zoneTitle=clean(zoneMatch.canonicalTitle);
-    for(const [kind,name,key]of [['npc',npc,'npcTitle'],['item',item,'itemTitle']]){const resolved=resolver.resolve(kind,name);if(resolved.membership==='present'&&resolved.canonicalTitle)result[key]=clean(resolved.canonicalTitle);}
+    if(sebilis)result.zoneTitle=sebilis.title;
+    else if(zoneMatch.membership==='present'&&zoneMatch.canonicalTitle)result.zoneTitle=clean(zoneMatch.canonicalTitle);
+    for(const [kind,name,key]of [['npc',npc,'npcTitle'],['item',item,'itemTitle']]){
+        const resolved=resolver.resolve(kind,name);
+        if(resolved.membership!=='present'||!resolved.canonicalTitle)continue;
+        // Catalog redirects between these spellings have changed direction.
+        // Keep the observed base authoritative until both identities are verified.
+        if(kind==='item'&&/^mann?a robe$/i.test(name)&&normalizeWikiIdentity(resolved.canonicalTitle)!==normalizeWikiIdentity(name))continue;
+        result[key]=clean(resolved.canonicalTitle);
+    }
     if(tier!==null)result.tier=tier;
     const catalogVersion=clean(context.catalogVersion||context.pack?.meta?.manifestVersion||context.pack?.meta?.version,120);if(catalogVersion)result.catalogVersion=catalogVersion;
     const characterName=dropObservationCharacterName(context);if(characterName)result.characterName=characterName;

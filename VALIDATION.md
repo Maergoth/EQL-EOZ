@@ -1,4 +1,18 @@
-# Validation report — v1.0.25
+# Validation report — v1.0.26
+
+## 1.0.26 Sebilis reports
+
+Synthetic parser and collector checks covered the long and short zone
+names, Solo and Group, a self `/who`, restored visit state and New Sebilis
+Expedition. Both robe spellings retained their own observed base even with
+opposing catalog aliases. The renderer fixture interrupted collection
+after the first line of a two-line window. Its retry produced the same
+event ID and payload for the first line, a distinct ID for the second,
+and no new deliveries from a stale window.
+
+The Windows Electron fixture showed one Old Sebilis source and separate
+robe spellings at 1400 × 950 and 1024 × 700. All records were synthetic.
+These checks made no production submissions.
 
 ## 1.0.25 drop upload timing
 

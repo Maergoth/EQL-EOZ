@@ -1,5 +1,15 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## 1.0.26 Sebilis drops
+
+Run `v1.0.26` with a disposable profile and synthetic wiki. Enter
+The Ruins of Sebilis - Group, then use a self `/who` row for Old Sebilis.
+Log a Mana Robe +2 and a Manna Robe from the same synthetic keeper. Check
+that Drops shows both names under Old Sebilis with separate totals.
+Inspect the synthetic receiver for the Group label, the Old Sebilis title,
+and two base spellings. Enter New Sebilis Expedition and verify the
+previous zone label is cleared.
+
 ## 1.0.25 drop upload timing
 
 Confirm the running version is `v1.0.25`. Use a disposable profile and

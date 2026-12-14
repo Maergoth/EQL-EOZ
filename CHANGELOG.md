@@ -5,6 +5,11 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.0.26 - Keep Sebilis drop reports together
+
+- Drops counts Old Sebilis and The Ruins of Sebilis together. Shared reports keep the Solo or Group label when it appears in your log.
+- New reports keep the spelling you looted for Mana Robe and Manna Robe, even when the wiki catalog points one name at the other.
+
 ## 1.0.25 - Send drop reports once a minute
 
 - With drop sharing on, Eye of Zomm saves kills and loot as they happen. While you're signed in, it sends at most one batch of up to 100 observations per minute.

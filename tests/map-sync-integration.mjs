@@ -7,6 +7,8 @@ import { formatWorldLocationForGameMap, formatWorldLocationForPlayer } from '../
 import { resolveZoneRecord, viewerZoneName,viewerZoneTarget,loggedZoneName } from '../app/zone-identity.js';
 import {locationPollDelay} from '../app/movement-tracking.js';
 import {frameLogLines} from '../app/log-line-buffer.js';
+import {collectDropObservation} from '../app/drop-observations.js';
+import {createWikiResolver} from '../app/wiki-identity.js';
 import {featureEnabled as registryEnabled} from '../app/feature-registry.js';
 
 const source = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');
@@ -102,6 +104,40 @@ function sourceOwners(h){
         locationPollDelay:()=>100,schedulePoll:delay=>polls.push(delay),renderAll(){},renderLiveLocation(){},updateViewerFolderStatus(){}});
     vm.runInContext(between(source,'async function pollLog(', 'function consumeText(')+between(source,'async function applyLogSelection(', 'async function chooseEqFolder('),h.context);
     return polls;
+}
+
+// Interrupt a real renderer poll after its first delivery. The retry reuses
+// that observation ID, while the next identical line still counts separately.
+{
+    const h=harness(),observations=[];
+    sourceOwners(h);
+    const stamp='['+new Date().toISOString()+'] ';
+    const loot=stamp+'You have looted a Mana Robe from the corpse of a synthetic keeper!\r\n';
+    const replay={logPath:h.context.bridgeInfo.logPath,logExists:true,startOffset:250,
+        text:loot.slice(9)+loot+'[pending ',newOffset:250+loot.length*2};
+    Object.assign(h.context,{
+        logOffset:250,partialLine:loot.slice(0,9),observationSession:'synthetic-session',
+        observationPreference:true,observationPending:[],observationPack:null,observationResolver:null,
+        observationIncludeCharacterName:false,observationCharacterNameSupported:false,
+        window:{eyeOfZommObservations:{}},createWikiResolver,collectDropObservation,api:async()=>replay,
+        queueObservation:observation=>observations.push(observation)
+    });
+    h.parser.parse(stamp+'You have entered The Ruins of Sebilis - Group.');
+    h.parser.parse(stamp+'[50 WAR] Synthetic (Human) ZONE: Old Sebilis 55 (sebilis)');
+    h.context.captureWorkspace.consumeLog=()=>{throw Error('Interrupted after collecting the first line');};
+    await h.context.pollLog();
+    assert.equal(observations.length,1);
+    assert.equal(h.context.logOffset,250);
+    assert.equal(h.context.partialLine,loot.slice(0,9));
+    h.context.captureWorkspace.consumeLog=()=>{};
+    await h.context.pollLog();
+    assert.equal(observations.length,3);
+    assert.deepEqual(observations[0],observations[1],'An interrupted window uses the original outbox key and payload');
+    assert.notEqual(observations[1].id,observations[2].id,'Two identical lines in one second retain their distinct sequence');
+    assert.equal(observations[0].zoneTitle,'Old Sebilis');
+    assert.equal(observations[0].zone,'The Ruins of Sebilis - Group');
+    await h.context.pollLog();
+    assert.equal(observations.length,3,'A stale window cannot be counted again');
 }
 {
     const h=harness();h.context.features.map=false;

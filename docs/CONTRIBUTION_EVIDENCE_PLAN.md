@@ -351,6 +351,12 @@ spelling and cursor. Existing pending events and saved batches keep their
 original bytes, including ranked names. The wiki combines those reports with
 new ones when computing each base item's share of reported loot.
 
+For Old Sebilis and its verified aliases, send the readable label in `zone`
+and the canonical title in `zoneTitle`. The suffix Solo or Group describes
+the visit and leaves `instance` unknown. Guard Mana Robe and Manna Robe
+against cross-spelling catalog aliases. Retries of a failed log window
+preserve the source cursor, so an accepted line reuses its original ID.
+
 `desktop/drop-observation-sqlite.cjs` and its worker store minimal allowlisted
 events, stable IDs, SHA-256 payload hashes and acknowledged dedup receipts in a
 private SQLite database without lifetime count limits. Indexed queries prepare

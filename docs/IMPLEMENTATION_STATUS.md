@@ -1,5 +1,10 @@
 # Eye of Zomm implementation status
 
+In `v1.0.26`, Drops groups verified Sebilis names under Old Sebilis.
+New observations retain the reported visit label and base robe spelling.
+When a live log read fails partway through, the reader restores the
+line sequence so repeat deliveries use the same observation IDs.
+
 In `v1.0.25`, the drop uploader sends one batch per minute while eligible
 observations are pending. Wiki upload limits and longer retry delays
 can slow delivery. Wiki page edits run independently.
