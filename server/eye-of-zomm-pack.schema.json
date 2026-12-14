@@ -8,6 +8,23 @@
     "npcs",
     "items"
   ],
+  "if": { "required": [ "observedDrops" ] },
+  "then": {
+    "properties": {
+      "meta": {
+        "required": [ "observedDropsVersion", "counts" ],
+        "properties": { "counts": { "required": [ "observedDrops" ] } }
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "meta": {
+        "not": { "required": [ "observedDropsVersion" ] },
+        "properties": { "counts": { "not": { "required": [ "observedDrops" ] } } }
+      }
+    }
+  },
   "properties": {
     "meta": {
       "type": "object",
@@ -31,6 +48,19 @@
         },
         "sample": {
           "type": "boolean"
+        },
+        "observedDropsVersion": {
+          "const": 1
+        },
+        "counts": {
+          "type": "object",
+          "properties": {
+            "observedDrops": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Number of item rows summed across all NPCs and scopes."
+            }
+          }
         },
         "lootSourceCountsVersion": {
           "const": 2,
@@ -241,6 +271,17 @@
         }
       }
     },
+    "observedDrops": {
+      "type": "object",
+      "description": "Exact NPC name to cumulative public loot reports grouped by zone, difficulty and instance.",
+      "minProperties": 1,
+      "propertyNames": { "type": "string", "minLength": 1 },
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "items": { "$ref": "#/$defs/observedDropScope" }
+      }
+    },
     "lootSourceCounts": {
       "type": "object",
       "description": "Canonical item title to distinct global authored NPC loot sources, including statless items and public item redlinks. Incomplete records retain a lower bound only.",
@@ -282,6 +323,31 @@
         "questContext": { "type": "boolean" }
       },
       "description": "Current public authored Itempage metadata is literal, known and fully represented by the bounded rich card. Quest links are context, not proof of importance. Missing or incomplete proof cannot authorize a quiet routine decision."
+    },
+    "observedDropScope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "zone", "instance", "totalReports", "items" ],
+      "properties": {
+        "zone": { "type": "string", "minLength": 1 },
+        "instance": { "enum": [ "unknown", "normal", "raid" ] },
+        "difficulty": { "enum": [ "Solo", "Group" ] },
+        "totalReports": { "type": "integer", "minimum": 1 },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [ "item", "reports", "quantity" ],
+            "properties": {
+              "item": { "type": "string", "minLength": 1 },
+              "reports": { "type": "integer", "minimum": 1 },
+              "quantity": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      }
     },
     "lootSet": {
       "type": "object",
