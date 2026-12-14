@@ -4,6 +4,53 @@ These files build the **EQLWiki - Eye of Zomm** dataset directly from the produc
 
 No player/client requests are involved in this process, and the exporter itself makes **zero HTTP/API requests** back into EQLWiki.
 
+## Look up observed drops for a mob
+
+Read the [manifest](https://raw.githubusercontent.com/Maergoth/EQL-EOZ/dataset/manifest.json),
+verify the [gzip file](https://raw.githubusercontent.com/Maergoth/EQL-EOZ/dataset/eqlwiki-eye-of-zomm-data.json.gz)
+against its SHA-256, then decompress and parse the JSON. Full packs with
+`meta.observedDropsVersion === 1` include the public [Drop Database](https://eqlwiki.com/Special:DropDatabase)
+reports behind the grey loot entries. Older or limited packs can omit this
+section. Treat missing data as unknown.
+
+Each exact NPC name in `observedDrops` maps to a list of scopes. Each scope
+has a `zone`, an `instance` (`normal`, `raid` or `unknown`), an optional
+`difficulty` (`Solo` or `Group`), `totalReports` and an `items` list.
+Each item row gives the base name in `item`, the number of loot reports in
+`reports` and the number of units in `quantity`. The pack counts each item
+row in each scope once in `meta.counts.observedDrops`.
+
+To combine all scopes for one mob, sum the reports for each base item.
+
+```js
+function reportedLoot(pack, npc) {
+  if (pack.meta?.observedDropsVersion !== 1 || !pack.observedDrops) return null;
+  const scopes = Object.hasOwn(pack.observedDrops, npc) ? pack.observedDrops[npc] : [];
+  const totals = new Map();
+  for (const scope of scopes) {
+    for (const { item, reports } of scope.items) {
+      totals.set(item, (totals.get(item) ?? 0) + reports);
+    }
+  }
+  return totals;
+}
+
+const loot = reportedLoot(pack, "Trakanon");
+```
+
+Keep items even when they have no wiki page. For a combined list, match
+`items[].dropSources[].name` to the NPC for authored loot, then merge the
+observed items by base name. Show the authored entry once when both sources
+agree. The wiki groups some sets and hides universal drops on mob pages.
+The export retains individual items. Reports measure recorded loot events
+and cannot establish a drop chance per kill.
+
+For a current lookup, use the [Trakanon API example](https://eqlwiki.com/api.php?action=eqldrops&format=json&formatversion=2&pool=npc&npc=Trakanon&limit=500&origin=*).
+Replace `npc` with the URL-encoded exact name. Read `eqldrops.rows`, then
+increase `offset` by the page's row count while `eqldrops.hasMore` is true.
+Each request can return up to 500 items. Omit `pool=npc` for separate zones,
+difficulties and instances.
+
 ## Files
 
 EQLWiki's deployed producer lives in its application repository at
@@ -32,6 +79,11 @@ Copy the matching `NpcLootWikitext.php` to
 source mirrors; keep their dependency paths and versions together. The exporter
 check loads the mirrored parser and collector with synthetic data, without a
 MediaWiki installation or database.
+
+Full builds also require the wiki's installed `EQLClientData` extension with
+`CumulativeDropReader::exportObservedDrops()` and a ready cumulative drop
+projection. The extension stays in the wiki repository. An unavailable or
+empty drop table stops publication. Limited builds omit observed loot.
 
 Copy to `$HOME/bin/` and make executable:
 
