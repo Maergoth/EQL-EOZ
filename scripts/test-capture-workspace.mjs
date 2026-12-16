@@ -92,15 +92,18 @@ try{
         const click=async selector=>{
             if(selector.startsWith('[data-candidate-id=')){
                 const localSelector=selector.replace('data-candidate-id','data-review-gap');
-                const needsReview=await until(()=>execute(main,(row,local)=>document.querySelector(row)?'ready':document.querySelector(local)?'check':null,selector,localSelector),'candidate is available '+selector);
-                if(needsReview==='check'){
-                    await execute(main,local=>document.querySelector(local).click(),localSelector);
-                    await until(()=>execute(main,row=>{
-                        const target=document.querySelector(row);
-                        return target&&document.querySelector('[data-candidate-form]')?.dataset.reviewCandidateId===target.dataset.candidateId;
-                    },selector),'review opens the requested candidate '+selector);
-                    return;
-                }
+                // A live check can replace the provisional button between
+                // renderer calls. Resolve and click the current row together.
+                await until(()=>execute(main,(row,local)=>{
+                    const button=document.querySelector(row)||document.querySelector(local);
+                    if(!button||button.disabled)return false;
+                    button.click();return true;
+                },selector,localSelector),'candidate is available '+selector);
+                await until(()=>execute(main,row=>{
+                    const target=document.querySelector(row);
+                    return target&&document.querySelector('[data-candidate-form]')?.dataset.reviewCandidateId===target.dataset.candidateId;
+                },selector),'review opens the requested candidate '+selector);
+                return;
             }
             const characterAction=await execute(main,selector=>{const element=document.querySelector(selector);if(!element)throw Error(`Missing UI action: ${selector}`);if(selector==='[data-publish-plan]'){const reviewed=document.querySelector('[data-reviewed-plan]');if(!reviewed)throw Error('Missing final review confirmation');reviewed.checked=true;reviewed.dispatchEvent(new Event('change',{bubbles:true}));}const characterAction=Boolean(element.closest('#character-workspace')||element.matches('[data-character-catalog-add]'))&&!element.matches('[data-character-stop],[data-character-import]');element.click();return characterAction;},selector);if(characterAction)await settleCharacter();};
         const editCapturedValues=()=>execute(main,()=>{const details=[...document.querySelectorAll('[data-character-editor] details')].find(node=>node.querySelector(':scope > summary')?.textContent.includes('Edit captured values'));if(details&&!details.open)details.querySelector(':scope > summary').click();});
