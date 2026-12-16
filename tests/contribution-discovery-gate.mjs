@@ -92,7 +92,11 @@ for(const [instance,expected] of [['normal','missing'],['raid','missing'],['norm
             assert.equal((await review).state,expected);await tick();
             assert.deepEqual(reads,[item,npc]);assert.deepEqual(opened,[]);
             if(expected==='covered'){
-                assert.equal(editor(),null);assert(!row.isConnected);assert.match(notices.at(-1),/already covers/);return;
+                assert.equal(editor(),null);assert(!row.isConnected);assert.match(notices.at(-1),/already covers/);
+                assert.equal(saved(),undefined,'A covered drop leaves the active queue');
+                view.cancelSource();view.refresh();await tick();
+                assert.equal(document.querySelector('[data-contribution-row-id]'),null,'Clearing live proof does not restore a covered drop');
+                return;
             }
             if(expected==='unknown'){
                 assert.equal(editor(),null);assert(row.isConnected);assert(!saved().manual);
@@ -106,6 +110,64 @@ for(const [instance,expected] of [['normal','missing'],['raid','missing'],['norm
             assert(!saved().manual,'The chosen scope must still pass the live discovery gate');
         });
     }finally{verifier?.dispose();}
+}
+{
+    const item="Synthetic Student's Log",other='Synthetic Jade Visor',npc='A synthetic courier',zone='Synthetic Vale';
+    const checks=[],wikiForPack=pack=>{
+        pack.items.push({name:other,dropSources:[]});
+        return {verifyDiscovery:async()=>null,reviewDiscovery:request=>{
+            const promise=deferred();checks.push({request,...promise});return promise.promise;
+        }};
+    };
+    await workspace({seed:false,knownLoot:{item,npc},wikiForPack},async({dom,view,editor,notices,data})=>{
+        const at=Date.now(),document=dom.window.document;
+        for(const [cursor,name] of ['Illegible Scroll',item,other].entries()){
+            view.consumeLog({type:'loot',item:name,source:npc,sourceEvidence:{kind:'explicit-corpse'},at},{live:true,at,zone,cursor:cursor+1});
+        }
+        await tick();
+        const rows=[...document.querySelectorAll('[data-contribution-row-id]')];
+        assert.equal(rows.length,2);
+        const selected=name=>{
+            assert.deepEqual(rows.filter(row=>row.classList.contains('is-active')).map(row=>row.querySelector('strong').textContent),[name]);
+            assert.equal(document.querySelector('[data-observation-details] h2').textContent,name);
+            assert.equal(editor(),null,'Selecting an unclassified observation never grants edit permission');
+        };
+        rows[1].querySelector('strong').click();selected(other);
+        rows[0].click();selected(item);
+        assert.equal(checks.length,0,'Selection does not request a live check or assume an instance');
+        assert(JSON.parse(data.get('eql-eye-of-zomm-contributions-v1')).candidates.every(row=>row.instance==='unknown'));
+        rows[1].querySelector('[data-review-instance="normal"]').click();await tick();selected(other);
+        rows[0].querySelector('[data-select-observation]').click();selected(item);
+        document.querySelector('[data-observation-details] [data-review-instance="raid"]').click();await tick();
+        assert.deepEqual(checks.map(({request})=>[request.name,request.instance]),[[other,'normal'],[item,'raid']]);
+        checks[0].resolve({checkedAt:Date.now(),state:'unknown',reasons:[]});await tick();
+        selected(item);assert.equal(notices.length,0,'A delayed answer for another item does not take over the selection');
+        checks[1].resolve({checkedAt:Date.now(),state:'unknown',reasons:[]});await tick();selected(item);
+        rows[1].querySelector('small').click();selected(other);
+    });
+}
+{
+    const item='Synthetic Parcel',npc='A synthetic courier',zone='Synthetic Vale',visitId='a'.repeat(32);
+    const wikiForPack=pack=>{
+        pack.npcs[0].zone='Another Vale';
+        return {verifyDiscovery:async()=>null,reviewDiscovery:async()=>({checkedAt:Date.now(),state:'covered',reasons:[]})};
+    };
+    await workspace({seed:false,knownLoot:{item,npc},wikiForPack},async({dom,view,storage,pack,notices})=>{
+        const at=Date.now(),kill={type:'kill',victim:npc,at},context={live:true,at,zone,visitId,cursor:1};
+        const rows=()=>[...dom.window.document.querySelectorAll('[data-contribution-row-id]')];
+        view.consumeLog(kill,context);await tick();
+        assert.equal(rows().length,2);
+        rows().find(row=>row.querySelector('strong').textContent===npc).querySelector('[data-review-instance="normal"]').click();await tick();
+        assert.match(notices.at(-1),/already covers/);
+        assert.equal(rows().length,0,'Both views of the same covered population observation leave the list immediately');
+        view.cancelSource();view.refresh();await tick();assert.equal(rows().length,0);
+        const queue=createContributionQueue({storage,getPack:()=>pack});
+        assert.equal(queue.snapshot().length,0,'Restart keeps covered observations retired');
+        queue.consumeLog(kill,{...context,cursor:2});assert.equal(queue.snapshot().length,0,'Repeat in the same visit');
+        queue.consumeLog(kill,{...context,cursor:3,instance:'normal'});assert.equal(queue.snapshot().length,0,'Repeat in the checked scope');
+        queue.consumeLog(kill,{...context,cursor:4,instance:'raid',visitId:'b'.repeat(32)});
+        assert(queue.snapshot().some(row=>row.kind==='npc'),'A different instance remains reviewable');
+    });
 }
 {
     const item='Synthetic Gift',npc='A synthetic visitor',zone='Synthetic Vale',checks=[];

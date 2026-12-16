@@ -20,6 +20,11 @@ await feed(stamp()+'You have looted a Gap Blade from the corpse of a gap rat!\n'
 await feed(stamp()+'You have entered Synthetic Vale 4 (Refined).\n'+stamp()+'You have looted a Fresh Blade from the corpse of a fresh rat!\n');
 assert.equal(records.at(-1).subject.name,'Fresh Blade');assert.equal(records.at(-1).input.zone,'Synthetic Vale');assert.equal(records.at(-1).input.instance,'unknown','Numbered difficulty is neither a distinct source zone nor a raid signal');
 const ordinary=records.at(-1).visitId;
+const countBeforeCoin=records.length;
+await feed(stamp()+"You receive 4 platinum 2 gold 5 silver 2 copper from a synthetic rat's corpse.\n");
+assert.equal(records.length,countBeforeCoin,'Currency cannot authorize a native loot table edit');
+await feed(stamp()+"You have looted an Illegible Scroll from the corpse of a synthetic rat!\n");
+assert.equal(records.length,countBeforeCoin,'The shared scroll title cannot authorize a native loot table edit');
 await feed(stamp()+'You have entered Synthetic Vale (Raid).\n'+stamp()+'You have looted a Raid Blade from the corpse of a synthetic rat!\n');
 assert.equal(records.at(-1).input.zone,'Synthetic Vale');assert.equal(records.at(-1).input.instance,'raid');
 assert.equal(records.at(-1).relations.find(row=>row.type==='drop-source').instance,'raid');

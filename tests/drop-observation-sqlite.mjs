@@ -18,6 +18,22 @@ async function open(name){const directory=join(temporary,name),store=new SQLiteD
 async function close(store){await store.close();opened.delete(store);}
 const inspect=(store,fn)=>{const database=new DatabaseSync(store.file,{readOnly:true});try{return fn(database);}finally{database.close();}};
 try{
+    const oldCoins=new DropObservationStorage({directory:join(temporary,'coins'),now:()=>now,id:()=>`legacy-coin-${++serial}`});
+    const payout={item:'platinum 2 gold 5 silver 2 copper',itemTitle:'Platinum 2 gold 5 silver 2 copper',quantity:27};
+    await oldCoins.initialize();await oldCoins.append([event(1,payout)],user);
+    const frozenCoins=await oldCoins.prepareBatch(user,'old-version');
+    await oldCoins.append([event(2,payout)],user);await oldCoins.close();
+    let coins=await open('coins');
+    assert.deepEqual(await coins.prepareBatch(user,'new-version'),frozenCoins,'Previously issued retries are immutable');
+    await coins.acknowledge(frozenCoins,user,receipt(frozenCoins));
+    const normalized=await coins.prepareBatch(user,'new-version');
+    assert.equal(normalized.events[0].item,'Coin');assert.equal(normalized.events[0].quantity,1);
+    assert.equal(normalized.events[0].itemTitle,undefined);
+    await close(coins);coins=await open('coins');
+    assert.deepEqual(await coins.prepareBatch(user,'new-version'),normalized);
+    await coins.acknowledge(normalized,user,receipt(normalized));
+    assert.equal((await coins.append([event(2,payout)],user)).duplicates,1);
+    await close(coins);
     const first='a'.repeat(32),second='b'.repeat(32),marked='c'.repeat(32),third='d'.repeat(32);
     let visits=await open('visits');
     const kill=event(1,{kind:'kill',item:'',sourceKind:'kill-line',visitId:first});
