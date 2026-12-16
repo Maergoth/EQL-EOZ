@@ -76,7 +76,18 @@ async function flushObservations(){
     if(!window.eyeOfZommObservations)return false;
     clearTimeout(observationRetry);observationRetry=null;
     const task=(async()=>{
-        try{while(observationPending.length){const batch=observationPending.slice(0,100);const result=await window.eyeOfZommObservations.collect(batch);if(result?.featureDisabled)return false;if(result?.disabled){observationPreference=false;observationPending.splice(0);break;}observationPending.splice(0,batch.length);}observationWarning=false;return true;}
+        try{
+            while(observationPending.length){
+                const batch=observationPending.slice(0,100);
+                const result=await window.eyeOfZommObservations.collect(batch);
+                if(result?.featureDisabled)return false;
+                if(result?.disabled){observationPreference=false;observationPending.splice(0);break;}
+                observationPending.splice(0,batch.length);
+                // Reuse a decision after reopening the same ongoing visit.
+                for(const answer of result?.decisions||[])captureWorkspace.classifyVisit?.(answer);
+            }
+            observationWarning=false;return true;
+        }
         catch{if(!observationWarning){observationWarning=true;showNotice('Drop observations could not be saved yet. They will retry while the app stays open.',{tone:'warning'});}if(!observationRetry)observationRetry=setTimeout(()=>{observationRetry=null;void flushObservations();},30000);return false;}
     })();observationSending=task;const saved=await task;if(observationSending===task)observationSending=null;return saved&&observationPending.length?flushObservations():saved;
 }
@@ -753,14 +764,15 @@ function consumeText(text, allowTransientUi = true) {
         overlaySession.consume(event, { zone:parser.zone, character:parser.character, live:allowTransientUi && freshTimerEvent,
             text:line, at:parser.currentLineAt, logId:bridgeInfo?.logPath || 'current-log' });
         const observationCursor=++observedLogCursor;
+        let visitId;
         if(featureEnabled('dropObservations')&&observationPreference&&window.eyeOfZommObservations&&allowTransientUi&&freshTimerEvent&&['loot','kill'].includes(event?.type)){
             if(observationPack!==pack){observationPack=pack;observationResolver=createWikiResolver(pack);}
             const source=bridgeInfo?.logPath||'current-log',server=String(source).split(/[\\/]/).pop()?.match(/^eqlog_[^_]+_(.+)\.txt$/i)?.[1]||'';
-            const observation=collectDropObservation(event,{live:true,at:parser.currentLineAt,cursor:observationCursor,logId:source,sessionId:observationSession,server,zone:parser.logContext.reportedZone||parser.zone,playerNames:[parser.character,...(parser.knownPlayerNames||[])].filter(Boolean).slice(0,200),pack,resolver:observationResolver,includeCharacterName:observationIncludeCharacterName,characterNameSupported:observationCharacterNameSupported,configuredCharacter:captureWorkspace.dropObservationIdentity?.(),detectedCharacter:parser.character});
-            if(observation)queueObservation(observation);
+            const observation=collectDropObservation(event,{live:true,at:parser.currentLineAt,cursor:observationCursor,logId:source,sessionId:observationSession,logContext:parser.logContext,server,zone:parser.logContext.reportedZone||parser.zone,playerNames:[parser.character,...(parser.knownPlayerNames||[])].filter(Boolean).slice(0,200),pack,resolver:observationResolver,includeCharacterName:observationIncludeCharacterName,characterNameSupported:observationCharacterNameSupported,configuredCharacter:captureWorkspace.dropObservationIdentity?.(),detectedCharacter:parser.character});
+            if(observation){visitId=observation.visitId;queueObservation(observation);}
         }
         if(allowTransientUi&&freshTimerEvent&&['zone','profile'].includes(event?.type))void discoveryContributionFlow?.cancelWhere(request=>request.purpose==='spawn-location',{close:true});
-        const captureLogResult=featureEnabled('contributions')?captureWorkspace.consumeLog(event,{zone:parser.zone,live:allowTransientUi&&freshTimerEvent,
+        const captureLogResult=featureEnabled('contributions')?captureWorkspace.consumeLog(event,{zone:parser.zone,instance:parser.logContext?.instance,visitId,live:allowTransientUi&&freshTimerEvent,
             logId:bridgeInfo?.logPath||'current-log',at:parser.currentLineAt,cursor:observationCursor,
             logLine:line.slice(0,2048),playerNames:[parser.character,...(parser.knownPlayerNames||[])].filter(Boolean).slice(0,200)}):null;
         if(captureLogResult?.prompt)void discoveryContributionFlow?.cancelWhere(request=>request.purpose==='spawn-location'&&request.candidateId!==captureLogResult.prompt.candidateId,{close:true});
@@ -2791,14 +2803,16 @@ discoveryContributionFlow=createDiscoveryContributionFlow({
 const characterStorage=await createCharacterStorage({onWarning:message=>showNotice(message,{tone:'warning'})});
 captureWorkspace = mountCaptureWorkspace({features,preferenceStorage:preferences.storage,characterStorage,contributionStorage:characterStorage,getPack:()=>pack,getBasePack:()=>basePack,getProfile:()=>({...effectiveProfile(state()),character:state().character}),
     onReplay:(event,details,error)=>recordAppLog(`contribution.replay-${event}`,error,{stage:'contribution-replay',...details}),
-    getAppearance:()=>settings.appearance,notify:showNotice,navigate:view=>setView(view),
+    getAppearance:()=>settings.appearance,notify:showNotice,navigate:view=>setView(view),openWikiPage:title=>openExternal(wikiUrl(title)),
     onDiscoveryItem:(observation,match)=>discoveryContributionFlow.recordItem(observation,match),
     onDiscoveryLocation:location=>discoveryContributionFlow.recordLocation(location),
     onDiscoveryCapture:(request,result)=>discoveryContributionFlow.ready(request,result)});
 const stopLiveWikiEntries=window.eyeOfZommWiki?.onLiveEntriesChanged?.(acceptLiveWikiEntries);
 void window.eyeOfZommWiki?.liveEntries?.().then(acceptLiveWikiEntries).catch(()=>{});
 const observationSettings=document.createElement('section');observationSettings.className='observation-settings';document.getElementById('observation-settings').append(observationSettings);
-observationSettingsUi=mountDropObservationSettings({root:observationSettings,api:window.eyeOfZommObservations,login:()=>window.eyeOfZommWiki?.login(),isFeatureEnabled:()=>featureEnabled('dropObservations'),getConfiguredCharacter:()=>captureWorkspace.dropObservationIdentity?.(),getDetectedCharacter:()=>parser.character,notify:showNotice,onStatus:status=>{observationPreference=status.enabled;observationIncludeCharacterName=status.includeCharacterName===true;observationCharacterNameSupported=status.characterNameSupported===true;}});
+observationSettingsUi=mountDropObservationSettings({root:observationSettings,api:window.eyeOfZommObservations,login:()=>window.eyeOfZommWiki?.login(),isFeatureEnabled:()=>featureEnabled('dropObservations'),getConfiguredCharacter:()=>captureWorkspace.dropObservationIdentity?.(),getDetectedCharacter:()=>parser.character,notify:showNotice,
+    onDecision:answer=>captureWorkspace.classifyVisit?.(answer),
+    onStatus:status=>{observationPreference=status.enabled;observationIncludeCharacterName=status.includeCharacterName===true;observationCharacterNameSupported=status.characterNameSupported===true;}});
 const renderObservationStatus=()=>observationSettingsUi.refresh();
 const settingsNavigation=mountSettingsNavigation();
 const featureSettings=mountFeatureControls({root:$('#feature-settings'),api:featureApi,initial:featureState,beforeChange:patch=>captureWorkspace.prepareFeatureChange?.(patch),onChange:applyFeatureAvailability});

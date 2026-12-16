@@ -79,6 +79,17 @@ try{
         if(['eoz-blocked','permission'].includes(code))assert.equal(host.status().authenticated,true,'A restricted account is not presented as a login failure');
         failureCode=null;now=host.status().nextAttemptAt;if(!host.status().authenticated)await host.accountChanged({authenticated:true,user:owner});await host.tick();assert.equal(host.status().pending,0);
     }
+    const visitId='f'.repeat(32),beforeChoice=submitted.length;
+    await invoke(sender,'collect',{events:[{...event(98000),visitId},{...event(98001),visitId}]});
+    now=host.status().nextAttemptAt;await host.tick();assert.equal(submitted.length,beforeChoice,'No timed fallback for a held visit');
+    const waiting=await invoke(sender,'waiting-visits');assert.equal(waiting.length,1);
+    const answer={id:waiting[0].id,decision:'raid'};
+    await assert.rejects(invoke({...sender,senderFrame:{}},'decide-visit',answer));
+    feature=false;await assert.rejects(invoke(sender,'decide-visit',answer));feature=true;
+    assert.equal((await invoke(sender,'decide-visit',answer)).released,2);
+    assert(host.status().nextAttemptAt>=now+minute,'An answer cannot waive the minute floor');
+    now=host.status().nextAttemptAt;await host.tick();assert.equal(submitted.length,beforeChoice+1);
+    assert(submitted.at(-1).events.every(row=>row.instance==='raid'&&!('visitId' in row)));
     const anotherOwner={id:71,name:'Other Synthetic Observer'};await host.storage.append([event(92000)],anotherOwner);now+=3600000;await host.storage.requestSoon(0,{owner});const wrongAccountCalls=submitted.length;await host.tick();assert.equal(submitted.length,wrongAccountCalls);assert.equal(host.status().pending,1);assert.match(host.status().error,/original account/,'Pending records bound to a different account explain the required sign-in without rebinding');assert.equal(await host.storage.pendingForAccount(anotherOwner),1);
     await host.close();host=null;
     console.log(`Observation drain: 10,052 durable records in 101 bounded batches over ${cycles} simulated minutes; frozen retry/newest-first ordering, startup account gate, offline retry, opt-out, feature stop and paced login passed.`);

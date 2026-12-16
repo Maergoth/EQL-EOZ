@@ -128,9 +128,11 @@ remain unknown. Do not replay this historical file into automatic publication to
 recover old contributions. Any historical backfill needs its own explicit plan,
 deduplication, current public checks and reviewed content.
 
-The simulator, native witness and new observation reports leave instance scope
-unknown. The 1.0.20 automatic source workflow may append to an unambiguous
-ordinary loot list after live coverage checks; raid-designated or partitioned
-loot placement needs manual review. Difficulty, Solo and Group suffixes alone
-are not proof of the wiki's raid designation. Old frozen batches retain their
-original payload for exact retry.
+In 1.0.27, explicit terminal raid labels on zone entry establish raid scope
+and are removed from the display name. These spellings have synthetic test
+coverage. A self `/who` refresh preserves the visit. Difficulty, numeric
+instance IDs, Solo and Group alone leave normal versus raid unknown.
+The first eligible report for an unmarked visit requires a player decision.
+The native loot writer still requires fresh independent evidence and live
+coverage checks. With report collection on, only Normal permits its ordinary
+source check. Raid and partitioned loot placement require manual review.

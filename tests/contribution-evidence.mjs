@@ -12,6 +12,42 @@ let q=makeQueue();const parser=new EQLogParser();
 const feed=text=>{clock+=1000;const logLine=`[${new Date(clock).toISOString()}] ${text}`,event=parser.parse(logLine);return {event,context:{live:true,at:clock,logId:source,cursor:++cursor,zone:parser.zone,logLine}};};
 const consume=text=>{const {event,context}=feed(text);return q.consumeLog(event,context);};
 const find=name=>q.snapshot().find(candidate=>candidate.name===name);
+{
+    const queue=createContributionQueue({storage:null,getPack:()=>pack,now:()=>clock});
+    const loot={type:'loot',source:'A Vale Keeper',item:'Synthetic Gem',sourceEvidence:{kind:'explicit-corpse'}};
+    const context={live:true,zone:'Synthetic Vale',at:clock,logId:'test-source',cursor:101,visitId:'a'.repeat(32)};
+    queue.consumeLog(loot,context);
+    queue.consumeLog(loot,{...context,cursor:102,visitId:'b'.repeat(32)});
+    const gem=()=>queue.snapshot().find(row=>row.name===loot.item);
+    assert.equal(gem().sources.length,2);
+    assert(queue.classifyVisit({visitId:context.visitId,decision:'raid'}));
+    assert.deepEqual(gem().sources.map(row=>row.instance),['raid','unknown']);
+    assert.equal(gem().instance,'unknown','A choice cannot scope a second visit to the same zone');
+    queue.classifyVisit({visitId:'b'.repeat(32),decision:'normal'});
+    assert.deepEqual(gem().sources.map(row=>row.instance),['raid','normal']);
+    queue.consumeLog({...loot,item:'Another Synthetic Gem'},{...context,cursor:103});
+    assert.equal(queue.snapshot().find(row=>row.name==='Another Synthetic Gem').sources[0].instance,'raid');
+}
+
+{
+    const npc='Known Sentinel',item='Known Ring',zone='Known Vale',writes=[];
+    const catalog={...pack,items:[{name:item,dropSources:[{name:npc,zone,instanceType:'normal'}]}],npcs:[{name:npc,zone,instanceType:'normal'}]};
+    const queue=createContributionQueue({storage:{getItem:()=>null,setItem:(_,value)=>writes.push(JSON.parse(value))},getPack:()=>catalog,now:()=>clock});
+    const context={live:true,zone,at:clock,logId:'synthetic-known-kill',cursor:1};
+    const kill={type:'kill',victim:npc},loot={type:'loot',source:npc,item,sourceEvidence:{kind:'explicit-corpse'}};
+    assert.equal(queue.consumeLog(kill,context).candidate,null);
+    queue.consume({...logContributionObservation(kill,context,{now:clock}),sequence:42});
+    assert.equal(queue.consumeLog(loot,{...context,cursor:2}).candidate,null,'An ordinary cached drop does not need another suggestion just because the log omits raid status');
+    assert.deepEqual(queue.snapshot(),[]);
+    assert.equal(writes.length,0,'A routine kill, its journal copy and covered loot never flash a pending draft save');
+    const raid=queue.consumeLog(loot,{...context,cursor:3,instance:'raid'}).candidate;
+    assert.deepEqual(raid.reasons,['missing-source'],'Normal coverage cannot hide an explicit raid source');
+    assert.equal(writes.at(-1).cursor,42);
+    assert.equal(writes.at(-1).seenLogIds.length,3,'The next admitted draft carries the accumulated cursors and IDs');
+    const raidCatalog={...catalog,npcs:[...catalog.npcs,{name:npc,zone,instanceType:'raid'}]};
+    const split=createContributionQueue({storage:null,getPack:()=>raidCatalog,now:()=>clock});
+    assert.equal(split.consumeLog(loot,context).candidate?.instance,'unknown','A known raid variant leaves placement to the player');
+}
 
 assert.equal(contributionMembership(pack,'npc','Known Sentinel'),'present');
 assert.equal(contributionMembership(pack,'npc','a Known Sentinel'),'missing','A grammatical article is not silently removed from a real NPC title');

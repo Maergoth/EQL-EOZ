@@ -18,6 +18,12 @@ export function dropObservationToken(value){
     for(const char of String(value??'').slice(0,4096)){const x=char.charCodeAt(0);a=Math.imul(a^x,16777619);b=Math.imul(b^x,2246822519);c=Math.imul(c^x,3266489917);d=Math.imul(d^x,668265263);}
     return [a,b,c,d].map(value=>(value>>>0).toString(16).padStart(8,'0')).join('');
 }
+// Local only. A replay of the same selected log can recover its anchor.
+// Before an anchor exists, isolate each app session instead of guessing.
+export function dropObservationVisit(logId,sessionId,context){
+    const anchor=context?.anchorAt>0?[context.anchorAt,context.visit]:[sessionId,context?.visit||0];
+    return dropObservationToken(JSON.stringify([dropObservationToken(logId),context?.zone||'',...anchor]));
+}
 export function dropObservationCharacterName(context={}){
     if(context.includeCharacterName!==true||context.characterNameSupported!==true)return '';
     const name=context.configuredCharacter?.name,detected=context.detectedCharacter;
@@ -56,6 +62,10 @@ export function collectDropObservation(event,context={}, {now=Date.now(),freshne
     // Zone names and difficulty/visit numbers do not establish a raid source.
     // Keep the ID tied to the original event spelling, independent of the pooled item name.
     const result={id:'obs-'+dropObservationToken(JSON.stringify([sourceToken,sessionToken,at,sequence,event.type,npcRaw,observedItem,quantity])),kind:event.type,observedAt,zone,npc,item,quantity,instance:'unknown',sourceKind,sourceToken,sessionToken,sequence};
+    if(context.logContext){
+        result.visitId=dropObservationVisit(context.logId,context.sessionId,context.logContext);
+        if(context.logContext.instance==='raid')result.instance='raid';
+    }
     const server=clean(context.server,80);if(server)result.server=server;
     if(sebilis)result.zoneTitle=sebilis.title;
     else if(zoneMatch.membership==='present'&&zoneMatch.canonicalTitle)result.zoneTitle=clean(zoneMatch.canonicalTitle);

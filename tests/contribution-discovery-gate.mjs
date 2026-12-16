@@ -50,7 +50,7 @@ for(const mutate of [gate=>gate.clear(),()=>{pack={...pack,meta:{version:'synthe
 
 const original={FormData:globalThis.FormData,document:globalThis.document,window:globalThis.window,discovery:globalThis.eyeOfZommDiscovery};
 clock=Date.now();
-async function workspace({verify,wikiForPack=()=>({}),manual=false,seed=true,active=true,itemName='',instance='normal',knownLoot=null}={},run){
+async function workspace({verify,wikiForPack=()=>({}),manual=false,seed=true,active=true,itemName='',instance='normal',knownLoot=null,openWikiPage=null,onNotice=null}={},run){
     const dom=new JSDOM('<section class="view '+(active?'is-active':'')+'"><div id="contribution-workspace"></div></section><section class="view"><div id="character-workspace"></div></section><div id="capture-settings"></div>',{url:'http://127.0.0.1/',pretendToBeVisual:true});Object.assign(globalThis,{FormData:dom.window.FormData,document:dom.window.document,window:dom.window});
     const data=new Map(),storage={getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key)},pack={meta:{version:'synthetic-workspace',sample:false,wikiEntitiesComplete:true},items:[],npcs:[],zones:[{name:'Synthetic Vale'}],wikiEntities:{items:[],npcs:[],zones:['Synthetic Vale'],titles:['Synthetic Vale']}};
     if(knownLoot){pack.items.push({name:knownLoot.item,dropSources:[]});pack.npcs.push({name:knownLoot.npc,zone:'Synthetic Vale'});}
@@ -58,11 +58,77 @@ async function workspace({verify,wikiForPack=()=>({}),manual=false,seed=true,act
     globalThis.eyeOfZommDiscovery={show:async value=>{shows.push(value);return value;},action:async()=>({})};
     let sourceResult;
     const wiki={status:async()=>({authenticated:false}),blueprints:async()=>({eras:[]}),onStatus:()=>()=>{},onAutomaticSourceResult:callback=>{sourceResult=callback;return()=>{};},...(verify?{verifyDiscovery:verify}:{}),...wikiForPack(pack)};
-    const view=mountCaptureWorkspace({document:dom.window.document,storage,characterStorage:storage,contributionStorage:storage,wiki,capture:null,inventory:null,share:null,getPack:()=>pack,notify:message=>notices.push(message),navigate:value=>navigations.push(value)});
+    const view=mountCaptureWorkspace({document:dom.window.document,storage,characterStorage:storage,contributionStorage:storage,wiki,capture:null,inventory:null,share:null,getPack:()=>pack,openWikiPage,notify:(message,options)=>{notices.push(message);onNotice?.(options);},navigate:value=>navigations.push(value)});
     try{await run({dom,data,storage,pack,draft,view,shows,notices,navigations,sourceResult,rows:()=>[...dom.window.document.querySelectorAll('[data-candidate-id]')],editor:()=>dom.window.document.querySelector('[data-candidate-form]')});}finally{view.dispose();dom.window.close();Object.assign(globalThis,{FormData:original.FormData,document:original.document,window:original.window,eyeOfZommDiscovery:original.discovery});}
 }
 await workspace({},async({draft,view,rows,editor,navigations})=>{assert.equal(rows().length,0);assert.equal(editor(),null);view.openContribution(draft.id);assert.equal(editor(),null);assert.deepEqual(navigations,[],'A hidden legacy draft cannot be opened by its stale ID');});
 await workspace({manual:true},async({rows,editor})=>{assert.equal(rows().length,1);assert(editor(),'Manual new-page creation works without live admission API');});
+// Exercise the actual renderer -> verifier projection. The live log does
+// not supply the normal/raid classification used in hand-built API fixtures.
+for(const [instance,expected] of [['normal','missing'],['raid','missing'],['normal','covered'],['normal','unknown']]){
+    const item='Synthetic Journal Gem',npc='A synthetic watcher',zone='Synthetic Vale',reads=[],opened=[];
+    let verifier,review,notice;
+    const wikiForPack=pack=>{
+        const pages={
+            [item]:`{{Itempage|itemname=${item}|statsblock=HP: 5${expected==='unknown'?'':'|dropsfrom='}}}`,
+            [npc]:`{{Namedmobpage|name=${npc}|zone=[[${zone}]]|known_loot=${expected==='covered'?'{{:'+item+'}}':'None'}|common_loot=?}}`
+        };
+        verifier=new verifierModule.ContributionGapVerifier({getPack:()=>pack,fetchImpl:async url=>{
+            const title=new URL(url).searchParams.get('titles');reads.push(title);
+            const content=(instance==='raid'?'== Raid Instance ==\n':'')+pages[title];
+            return Response.json({query:{pages:[{title,ns:0,pageid:1,revisions:[{revid:11,slots:{main:{contentmodel:'wikitext',content}}}]}]}});
+        }});
+        return {verifyDiscovery:value=>verifier.check(value),reviewDiscovery:value=>review=verifier.check(value,{allowNetwork:true})};
+    };
+    try{
+        await workspace({seed:false,knownLoot:{item,npc},wikiForPack,openWikiPage:title=>opened.push(title),onNotice:options=>notice=options},async({dom,data,view,editor,notices})=>{
+            const at=Date.now(),document=dom.window.document;
+            view.consumeLog({type:'loot',item,source:npc,sourceEvidence:{kind:'explicit-corpse'},at},{live:true,at,zone,cursor:1});await tick();
+            const saved=()=>JSON.parse(data.get('eql-eye-of-zomm-contributions-v1')).candidates.find(row=>row.kind==='item');
+            assert.equal(saved().instance,'unknown');assert.equal(editor(),null);assert.deepEqual(reads,[]);
+            const row=document.querySelector('[data-contribution-row-id]');
+            assert(row.textContent.includes(npc)&&row.textContent.includes(zone),'Show which relationship is being checked');
+            row.querySelector(`[data-review-instance="${instance}"]`).click();await tick();
+            assert.equal((await review).state,expected);await tick();
+            assert.deepEqual(reads,[item,npc]);assert.deepEqual(opened,[]);
+            if(expected==='covered'){
+                assert.equal(editor(),null);assert(!row.isConnected);assert.match(notices.at(-1),/already covers/);return;
+            }
+            if(expected==='unknown'){
+                assert.equal(editor(),null);assert(row.isConnected);assert(!saved().manual);
+                assert.match(notices.at(-1),/no drop-source field/);assert.equal(notice.actionLabel,'View monster');
+                notice.onAction();assert.deepEqual(opened,[npc]);return;
+            }
+            assert.equal(editor().elements.raid.checked,instance==='raid');
+            assert(editor().querySelector('[data-source-instance]').textContent.includes(instance==='raid'?'Raid Zone':'Normal Zone'));
+            assert.equal(saved().instance,instance);assert.equal(saved().sources[0].instance,'unknown');
+            assert.equal(saved().relations.find(fact=>fact.type==='drop-source').instance,'unknown');
+            assert(!saved().manual,'The chosen scope must still pass the live discovery gate');
+        });
+    }finally{verifier?.dispose();}
+}
+{
+    const item='Synthetic Gift',npc='A synthetic visitor',zone='Synthetic Vale',checks=[];
+    const wikiForPack=pack=>{
+        pack.npcs[0].zone='Another Vale';
+        return {verifyDiscovery:async()=>null,reviewDiscovery:async request=>{
+            checks.push(request);
+            const confirmedRelations=request.relations.filter(row=>row.type==='zone-population');
+            return {checkedAt:new Date().toISOString(),state:request.instance==='raid'?'unknown':'missing',reasons:['missing-population'],confirmedRelations};
+        }};
+    };
+    await workspace({seed:false,knownLoot:{item,npc},wikiForPack},async({dom,view,editor})=>{
+        const at=Date.now();view.consumeLog({type:'kill',victim:npc,at},{live:true,at,zone,cursor:1});await tick();
+        const rows=[...dom.window.document.querySelectorAll('.contribution-scope-review')];
+        assert.equal(rows.length,2,'Both the monster and zone population checks need an instance');
+        const row=rows.find(node=>node.querySelector('strong').textContent===zone);
+        row.querySelector('[data-review-instance="raid"]').click();await tick();
+        assert.equal(editor(),null,'An inconclusive check never grants edit permission');
+        row.querySelector('[data-review-instance="normal"]').click();await tick();
+        assert.deepEqual(checks.map(check=>check.relations.find(fact=>fact.type==='zone-population').instance),['raid','normal']);
+        assert.equal(editor().querySelector('h2').textContent,zone);
+    });
+}
 {
     const loot={item:'Synthetic Dropped Blade',npc:'A synthetic keeper'},zone='Synthetic Vale';
     await workspace({seed:false,knownLoot:loot,verify:async()=>proof({state:'unknown',reasons:[]})},async({dom,data,view,sourceResult,rows,editor})=>{

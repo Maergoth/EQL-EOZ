@@ -55,6 +55,18 @@
     </aside>
 
     <main class="content">
+        <section id="observation-visits" class="observation-visits" hidden aria-label="Zone reports">
+            <div class="visit-question">
+                <strong data-visit-question aria-live="polite"></strong>
+                <small data-visit-time></small>
+            </div>
+            <div class="visit-actions">
+                <button class="secondary-button" data-visit-choice="normal">Normal</button>
+                <button class="secondary-button" data-visit-choice="raid">Raid</button>
+                <button class="secondary-button" data-visit-choice="unknown">Unsure</button>
+                <button class="text-button" data-visit-next>Next visit</button>
+            </div>
+        </section>
         <section class="view is-active" data-view-panel="overview">
             <div class="hero overview-hero">
                 <div>

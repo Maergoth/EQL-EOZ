@@ -1265,7 +1265,11 @@ async function bootstrap() {
         onIconRequest:(action,value)=>iconFinderHost.handle(action,value)});
     const sourceReceipt=result=>{if(windowRef&&!windowRef.isDestroyed())windowRef.webContents.send('eye-of-zomm:automatic-source-result',{
         ...result,itemTitle:result.item||'',npcTitle:result.npc||'',zoneTitle:result.zone||''});};
-    automaticLootSources=new AutomaticLootSources({client:wikiHost.client,isIgnored:(target,catalog)=>getContributionIgnores().isIgnored(target,catalog),onResult:sourceReceipt,onDeferred:sourceReceipt,onDecision:sourceReceipt});
+    automaticLootSources=new AutomaticLootSources({client:wikiHost.client,isIgnored:(target,catalog)=>getContributionIgnores().isIgnored(target,catalog),onResult:sourceReceipt,onDeferred:sourceReceipt,onDecision:sourceReceipt,
+        allowAutomaticVisit:async(visitId,user)=>{
+            if(!featureEnabled('dropObservations')||!observationHost?.storage.status().enabled)return true;
+            return Boolean(user&&visitId&&await observationHost.storage.visitDecision(visitId,user)==='normal');
+        }});
     automaticLogReader=new AutomaticLogReader({getPack:automaticWikiCatalog,onReset:()=>automaticLootSources.cancel(),
         onObservation:record=>automaticLootSources.observe(record)});
     iconFinderHost = new IconFinderHost({session:wikiHost.session,stateDir:path.join(userDataDir(),'wiki-icons'),nativeImage:electron.nativeImage});

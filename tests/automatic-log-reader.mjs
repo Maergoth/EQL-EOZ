@@ -19,6 +19,11 @@ const stale=now;now+=20000;await feed(`[${new Date(stale).toISOString()}] You ha
 await feed(stamp()+'You have looted a Gap Blade from the corpse of a gap rat!\n',{start:offset+100});assert.equal(records.length,2,'A discontinuity reseeds without fabricating an inherited zone');
 await feed(stamp()+'You have entered Synthetic Vale 4 (Refined).\n'+stamp()+'You have looted a Fresh Blade from the corpse of a fresh rat!\n');
 assert.equal(records.at(-1).subject.name,'Fresh Blade');assert.equal(records.at(-1).input.zone,'Synthetic Vale');assert.equal(records.at(-1).input.instance,'unknown','Numbered difficulty is neither a distinct source zone nor a raid signal');
+const ordinary=records.at(-1).visitId;
+await feed(stamp()+'You have entered Synthetic Vale (Raid).\n'+stamp()+'You have looted a Raid Blade from the corpse of a synthetic rat!\n');
+assert.equal(records.at(-1).input.zone,'Synthetic Vale');assert.equal(records.at(-1).input.instance,'raid');
+assert.equal(records.at(-1).relations.find(row=>row.type==='drop-source').instance,'raid');
+assert.notEqual(records.at(-1).visitId,ordinary);assert.equal(records.at(-1).visitId,records.at(-2).visitId);
 await feed(stamp()+'You have entered Synthetic Vale.\n',{reset:true,start:0,logPath:'C:/Other/eqlog_Other_server.txt'});assert.equal(resets.length,3,'Source changes reset inference context');
 await reader.ingest({logExists:false});assert.equal(resets.length,4,'A missing/disabled source cancels pending source updates immediately');assert.equal(reader.parser,null);
 for(const boundary of ['oversized-line','initial-tail-fragment']){

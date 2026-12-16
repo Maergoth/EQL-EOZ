@@ -8,7 +8,7 @@ const token=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{8,120}$/.test(value)
 const hash=value=>createHash('sha256').update(typeof value==='string'||Buffer.isBuffer(value)?value:JSON.stringify(value)).digest('hex');
 const parse=value=>JSON.parse(value),json=value=>JSON.stringify(value);
 let db,settings,initialError,chain=Promise.resolve();
-const blankCounts=()=>({pending:0,pendingWithCharacterName:0,conflicts:0,rejected:0});
+const blankCounts=()=>({pending:0,held:0,pendingWithCharacterName:0,conflicts:0,rejected:0});
 const initial=now=>({schemaVersion:1,enabled:true,includeCharacterName:false,lastAttemptAt:0,lastSuccessAt:0,nextAttemptAt:now,failures:0,acknowledged:0,lastError:null,notBeforeAt:0,budgetOwner:null,counts:blankCounts(),uploadWindowStartedAt:0,uploadWindowBatchIds:[]});
 const getMeta=key=>db.prepare('SELECT value FROM meta WHERE key=?').get(key)?.value??null;
 const setMeta=(key,value)=>db.prepare('INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,value);
@@ -28,7 +28,8 @@ function transaction(fn){
 function readCounts(){
     const counts=blankCounts();
     for(const row of db.prepare('SELECT status,COUNT(*) AS n,SUM(has_character_name) AS named FROM observations GROUP BY status').iterate()){
-        if(row.status==='pending'){counts.pending=row.n;counts.pendingWithCharacterName=row.named||0;}else if(row.status==='conflict')counts.conflicts=row.n;else if(row.status==='rejected')counts.rejected=row.n;
+        if(row.status==='held')counts.held=row.n;
+        if(row.status==='pending'||row.status==='held'){counts.pending+=row.n;counts.pendingWithCharacterName+=row.named||0;}else if(row.status==='conflict')counts.conflicts=row.n;else if(row.status==='rejected')counts.rejected=row.n;
     }
     return counts;
 }
@@ -39,8 +40,9 @@ function status(){
 async function safeFile(file){const stat=await fs.lstat(file).catch(error=>{if(error.code==='ENOENT')return null;throw error;});if(stat&&(!stat.isFile()||stat.isSymbolicLink()))throw Error('Unsafe private observation file.');return stat;}
 function insertRecord(record){
     const event=record.event,user=record.account===null?null:account(record.account);
-    db.prepare('INSERT INTO observations(id,hash,payload,observed_at,status,account_id,account_name,batch_id,has_character_name,code) VALUES(?,?,?,?,?,?,?,?,?,?)').run(event.id,record.hash,json(event),event.observedAt,record.status,user?.id??null,user?.name??null,record.batchId??null,Object.hasOwn(event,'characterName')?1:0,record.code??null);
-    if(record.status==='pending'){settings.counts.pending++;if(Object.hasOwn(event,'characterName'))settings.counts.pendingWithCharacterName++;}else if(record.status==='conflict')settings.counts.conflicts++;else if(record.status==='rejected')settings.counts.rejected++;
+    db.prepare('INSERT INTO observations(id,hash,payload,observed_at,status,account_id,account_name,batch_id,has_character_name,code,visit_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(event.id,record.hash,json(event),event.observedAt,record.status,user?.id??null,user?.name??null,record.batchId??null,Object.hasOwn(event,'characterName')?1:0,record.code??null,record.visitId??null);
+    if(record.status==='held')settings.counts.held++;
+    if(record.status==='pending'||record.status==='held'){settings.counts.pending++;if(Object.hasOwn(event,'characterName'))settings.counts.pendingWithCharacterName++;}else if(record.status==='conflict')settings.counts.conflicts++;else if(record.status==='rejected')settings.counts.rejected++;
 }
 function insertBatch(batch){
     const payload={schemaVersion:1,batchId:batch.batchId,clientVersion:batch.clientVersion,events:batch.events};
@@ -77,7 +79,7 @@ async function initialize(now){
     const existing=await safeFile(workerData.file);for(const suffix of ['-wal','-shm'])await safeFile(workerData.file+suffix);
     if(existing?.size){const file=await fs.open(workerData.file,'r');try{const prefix=Buffer.alloc(16);await file.read(prefix,0,16,0);if(prefix.toString('binary')!=='SQLite format 3\0')throw Error('The observation database header is corrupt.');}finally{await file.close();}}
     db=new DatabaseSync(workerData.file);db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');await fs.chmod(workerData.file,0o600);
-    const version=db.prepare('PRAGMA user_version').get().user_version;if(version!==0&&version!==1)throw Error('Unsupported observation database version.');
+    const version=db.prepare('PRAGMA user_version').get().user_version;if(![0,1,2].includes(version))throw Error('Unsupported observation database version.');
     db.exec(`CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS observations(id TEXT PRIMARY KEY,hash TEXT NOT NULL,payload TEXT NOT NULL,observed_at TEXT NOT NULL,status TEXT NOT NULL,account_id INTEGER,account_name TEXT,batch_id TEXT,has_character_name INTEGER NOT NULL DEFAULT 0,code TEXT);
         CREATE INDEX IF NOT EXISTS observation_pending ON observations(status,account_id,account_name,has_character_name,observed_at DESC,id);
@@ -91,13 +93,21 @@ async function initialize(now){
         CREATE TABLE IF NOT EXISTS quota_deadlines(account_id INTEGER NOT NULL,account_name TEXT NOT NULL,not_before_at INTEGER NOT NULL,PRIMARY KEY(account_id,account_name));
         CREATE TABLE IF NOT EXISTS batches(ordinal INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT UNIQUE NOT NULL,account_id INTEGER NOT NULL,account_name TEXT NOT NULL,client_version TEXT NOT NULL,payload TEXT NOT NULL,hash TEXT NOT NULL,event_count INTEGER NOT NULL,bytes INTEGER NOT NULL,has_character_name INTEGER NOT NULL DEFAULT 0);
         CREATE INDEX IF NOT EXISTS batch_owner ON batches(account_id,account_name,ordinal);
-        PRAGMA user_version=1;`);
+        CREATE TABLE IF NOT EXISTS observation_visits(id TEXT PRIMARY KEY,token TEXT NOT NULL,owner TEXT NOT NULL,zone TEXT NOT NULL,first_at TEXT NOT NULL,decision TEXT CHECK(decision IN ('normal','raid','unknown')));
+        CREATE UNIQUE INDEX IF NOT EXISTS observation_visit_token ON observation_visits(token,owner);
+        CREATE INDEX IF NOT EXISTS observation_visit_review ON observation_visits(owner,decision,first_at,id);`);
+    if(version<2)transaction(()=>{
+        if(!db.prepare('PRAGMA table_info(observations)').all().some(column=>column.name==='visit_id'))db.exec('ALTER TABLE observations ADD COLUMN visit_id TEXT');
+        db.exec('CREATE INDEX IF NOT EXISTS observation_by_visit ON observations(visit_id,status); PRAGMA user_version=2;');
+    });
     if(getMeta('activated')==='1'){
         const saved=parse(getMeta('settings')),counts=readCounts();settings={...initial(now),...saved};
-        if(Object.hasOwn(saved,'counts')){if(Object.keys(counts).some(key=>saved.counts?.[key]!==counts[key]))throw Error('Observation counters do not match their saved records.');}else settings.counts=counts;
+        if(Object.hasOwn(saved,'counts')&&Object.keys(counts).some(key=>(key==='held'?saved.counts?.held??0:saved.counts?.[key])!==counts[key]))throw Error('Observation counters do not match their saved records.');
+        settings.counts=counts;
         validateSettings(settings);saveSettings();
     }
     else await migrate(now);
+    db.prepare('DELETE FROM observation_visits WHERE decision IS NOT NULL AND first_at<? AND NOT EXISTS (SELECT 1 FROM observations WHERE visit_id=observation_visits.id)').run(new Date(now-7*24*HOUR).toISOString());
     if(db.prepare('PRAGMA quick_check(1)').get().quick_check!=='ok')throw Error('Observation database integrity could not be verified.');
 }
 function compatibleWhere(user,options={},unbatched=false){
@@ -113,13 +123,61 @@ function storedEvent(row,now){
     if(row.id!==normalized.id||row.hash!==hash(normalized)||row.hash!==hash(event)||row.observed_at!==normalized.observedAt||row.has_character_name!==(Object.hasOwn(event,'characterName')?1:0))throw Error('The saved observation payload could not be verified.');
     return event;
 }
+const ownerKey=user=>user?hash([user.id,user.name]):'';
+function findVisit(visitId,user){
+    return db.prepare("SELECT id,owner,decision FROM observation_visits WHERE token=? AND owner IN ('',?) ORDER BY owner DESC LIMIT 1").get(visitId,ownerKey(user));
+}
+function claimVisit(id,user){
+    if(!user)return;
+    db.prepare("UPDATE observation_visits SET owner=? WHERE id=? AND owner=''").run(ownerKey(user),id);
+    db.prepare("UPDATE observations SET account_id=?,account_name=? WHERE visit_id=? AND account_id IS NULL AND batch_id IS NULL AND status IN ('held','pending')").run(user.id,user.name,id);
+}
+function visitFor(event,visitId,user){
+    if(visitId===undefined)return null; // Pre-visit records have no reliable boundary.
+    if(typeof visitId!=='string'||!/^[a-f0-9]{32}$/.test(visitId))throw Error('Invalid observation visit.');
+    const prior=findVisit(visitId,user),decision=event.instance==='unknown'?null:event.instance;
+    if(prior){
+        if(decision&&prior.decision!==decision)throw Error('Contradictory observation visit.');
+        if(!prior.owner&&user)claimVisit(prior.id,user);
+        return prior;
+    }
+    const id=randomUUID();
+    db.prepare('INSERT INTO observation_visits(id,token,owner,zone,first_at,decision) VALUES(?,?,?,?,?,?)').run(id,visitId,ownerKey(user),event.zone,event.observedAt,decision);
+    return {id,decision,created:true};
+}
+function waitingVisits(owner){
+    const user=owner===null?null:account(owner);
+    return db.prepare(`SELECT id,zone,first_at AS firstAt FROM observation_visits WHERE owner IN ('',?) AND decision IS NULL ORDER BY first_at,id LIMIT 50`).all(ownerKey(user));
+}
+function decideVisit(value){
+    const user=value.owner===null?null:account(value.owner),{id,decision}=value;
+    if(!token(id)||!['normal','raid','unknown'].includes(decision))throw Error('Choose Normal, Raid or Unsure.');
+    return transaction(()=>{
+        const visit=db.prepare("SELECT token FROM observation_visits WHERE id=? AND owner IN ('',?) AND decision IS NULL").get(id,ownerKey(user));
+        if(!settings.enabled||!visit)throw Error('That visit is no longer waiting for review.');
+        if(user&&!db.prepare('SELECT 1 FROM observation_visits WHERE token=? AND owner=?').get(visit.token,ownerKey(user)))claimVisit(id,user);
+        db.prepare('UPDATE observation_visits SET decision=? WHERE id=?').run(decision,id);
+        const released=Number(db.prepare("UPDATE observations SET status='pending' WHERE visit_id=? AND status='held' AND batch_id IS NULL").run(id).changes);
+        if(!released)throw Error('No reports are waiting for this visit.');
+        settings.counts.held-=released;
+        return {visitId:visit.token,decision,released};
+    });
+}
+// Preserve the original event and its deduplication hash even after a player
+// answers. Verify the same projection against the frozen batch on every retry.
+function uploadEvent(row,now){
+    const event=storedEvent(row,now);
+    if(row.visit_id===null)return event;
+    const decision=db.prepare('SELECT decision FROM observation_visits WHERE id=?').get(row.visit_id)?.decision;
+    if(!['normal','raid','unknown'].includes(decision)||event.instance!=='unknown'&&event.instance!==decision)throw Error('Unverified observation visit.');
+    return {...event,instance:decision};
+}
 function boundBatch(saved,user,now){
     const batch=parse(saved.payload),keys=['schemaVersion','batchId','clientVersion','events'];
     if(!object(batch)||Object.keys(batch).some(key=>!keys.includes(key))||batch.schemaVersion!==1||batch.batchId!==saved.id||!token(batch.batchId)||typeof batch.clientVersion!=='string'||batch.clientVersion.length>80||batch.clientVersion!==saved.client_version||!Array.isArray(batch.events)||!batch.events.length||batch.events.length>100||saved.account_id!==user.id||saved.account_name!==user.name||saved.bytes!==Buffer.byteLength(saved.payload)||saved.bytes>262144||saved.hash!==hash(batch.events)||saved.has_character_name!==(batch.events.some(event=>Object.hasOwn(event,'characterName'))?1:0))throw Error('The saved observation batch binding could not be verified.');
     const expected=new Map();for(const event of batch.events){const normalized=normalizeObservation(event,{now});if(expected.has(event.id)||hash(event)!==hash(normalized))throw Error('The saved observation batch binding could not be verified.');expected.set(event.id,hash(event));}
-    const records=db.prepare('SELECT id,hash,payload,observed_at,status,account_id,account_name,has_character_name FROM observations WHERE batch_id=? LIMIT 101').all(batch.batchId);
-    if(saved.event_count!==expected.size||records.length!==expected.size||records.some(row=>!expected.has(row.id)||row.hash!==expected.get(row.id)||row.status!=='pending'||row.account_id!==user.id||row.account_name!==user.name))throw Error('The saved observation batch binding could not be verified.');
-    for(const row of records)storedEvent(row,now);
+    const records=db.prepare('SELECT id,hash,payload,observed_at,status,account_id,account_name,has_character_name,visit_id FROM observations WHERE batch_id=? LIMIT 101').all(batch.batchId);
+    if(saved.event_count!==expected.size||records.length!==expected.size||records.some(row=>!expected.has(row.id)||hash(uploadEvent(row,now))!==expected.get(row.id)||row.status!=='pending'||row.account_id!==user.id||row.account_name!==user.name))throw Error('The saved observation batch binding could not be verified.');
     return {batch,records};
 }
 function prepareBatch(value,now){
@@ -129,13 +187,16 @@ function prepareBatch(value,now){
         const previous=db.prepare(`SELECT * FROM batches WHERE account_id=? AND account_name=? AND event_count<=? AND bytes<=?${options.characterNameSupported===false?' AND has_character_name=0':''} ORDER BY ordinal LIMIT 1`).get(user.id,user.name,maximum,maxBytes);if(previous)return boundBatch(previous,user,now).batch;
         // Read two indexed bounded streams, then merge their heads. A single
         // OR/account filter can otherwise scan another account's whole queue.
-        const fields='id,hash,payload,observed_at,has_character_name',names=options.characterNameSupported===false?' AND has_character_name=0':'';
+        const fields='id,hash,payload,observed_at,has_character_name,visit_id',names=options.characterNameSupported===false?' AND has_character_name=0':'';
         const owned=db.prepare(`SELECT ${fields} FROM observations WHERE status='pending' AND account_id=? AND account_name=? AND batch_id IS NULL${names} ORDER BY observed_at DESC,id ASC LIMIT ?`).all(user.id,user.name,maximum);
         const unbound=db.prepare(`SELECT ${fields} FROM observations WHERE status='pending' AND account_id IS NULL AND account_name IS NULL AND batch_id IS NULL${names} ORDER BY observed_at DESC,id ASC LIMIT ?`).all(maximum);
         const candidates=[...owned,...unbound].sort((a,b)=>a.observed_at>b.observed_at?-1:a.observed_at<b.observed_at?1:a.id<b.id?-1:a.id>b.id?1:0).slice(0,maximum);
         if(!candidates.length)return null;
         const events=[],records=[],batchId=value.batchId;let bytes=Buffer.byteLength(json({schemaVersion:1,batchId,clientVersion:version,events:[]}));
-        for(const row of candidates){const event=storedEvent(row,now),extra=Buffer.byteLength(json(event))+(events.length?1:0);if(bytes+extra>maxBytes)break;events.push(event);records.push(row.id);bytes+=extra;}
+        for(const row of candidates){
+            if(row.visit_id!==candidates[0].visit_id)continue;
+            const event=uploadEvent(row,now),extra=Buffer.byteLength(json(event))+(events.length?1:0);if(bytes+extra>maxBytes)break;events.push(event);records.push(row.id);bytes+=extra;
+        }
         if(!events.length)throw Error('Observation does not fit the advertised batch size.');
         insertBatch({batchId,clientVersion:version,account:user,events,hash:hash(events)});
         const bind=db.prepare('UPDATE observations SET account_id=?,account_name=?,batch_id=? WHERE id=? AND batch_id IS NULL');for(const id of records)if(Number(bind.run(user.id,user.name,batchId,id).changes)!==1)throw Error('Observation batch binding changed.');
@@ -168,10 +229,24 @@ async function action(name,value,now){
     if(name==='close'){db.close();db=null;return null;}
     if(name==='configure')return transaction(()=>{const patch=typeof value==='boolean'?{enabled:value}:value;if(!object(patch)||!Object.keys(patch).length||Object.keys(patch).some(key=>!['enabled','includeCharacterName'].includes(key)||typeof patch[key]!=='boolean'))throw Error('Choose valid observation preferences.');Object.assign(settings,patch);return {enabled:settings.enabled,includeCharacterName:settings.includeCharacterName};});
     if(name==='append'){
-        if(!Array.isArray(value?.events)||!value.events.length||value.events.length>100)throw Error('Collect one to 100 observations.');const events=value.events.map(event=>normalizeObservation(event,{now})),owner=value.owner===null?null:account(value.owner);
+        if(!Array.isArray(value?.events)||!value.events.length||value.events.length>100)throw Error('Collect one to 100 observations.');
+        const events=value.events.map(({visitId,...raw})=>({visitId,event:normalizeObservation(raw,{now})})),owner=value.owner===null?null:account(value.owner);
         return transaction(()=>{if(!settings.enabled)return {stored:0,duplicates:0,conflicts:0,disabled:true};let stored=0,duplicates=0,conflicts=0;
-            for(const event of events){const fingerprint=hash(event),prior=db.prepare('SELECT hash FROM observations WHERE id=? UNION ALL SELECT hash FROM receipts WHERE id=? LIMIT 1').get(event.id,event.id);if(prior){if(prior.hash===fingerprint)duplicates++;else conflicts++;continue;}insertRecord({event,hash:fingerprint,status:'pending',account:owner,batchId:null});stored++;}return {stored,duplicates,conflicts};});
+            let newVisit=false;
+            const decisions=new Map();
+            for(const {event,visitId} of events){
+                const fingerprint=hash(event),prior=db.prepare('SELECT hash FROM observations WHERE id=? UNION ALL SELECT hash FROM receipts WHERE id=? LIMIT 1').get(event.id,event.id);
+                if(prior){if(prior.hash===fingerprint)duplicates++;else conflicts++;continue;}
+                const visit=visitFor(event,visitId,owner);
+                if(visit?.created&&visit.decision===null)newVisit=true;
+                if(event.instance==='unknown'&&['normal','raid'].includes(visit?.decision))decisions.set(visitId,visit.decision);
+                insertRecord({event,hash:fingerprint,status:visit?.decision===null?'held':'pending',account:owner,batchId:null,visitId:visit?.id});stored++;
+            }
+            return {stored,duplicates,conflicts,...(newVisit?{newVisit}:{}),...(decisions.size?{decisions:[...decisions].map(([visitId,decision])=>({visitId,decision}))}:{})};});
     }
+    if(name==='waitingVisits')return waitingVisits(value.owner);
+    if(name==='visitDecision')return findVisit(value.visitId,account(value.owner))?.decision??null;
+    if(name==='decideVisit')return decideVisit(value);
     if(name==='pendingForAccount'){
         const user=account(value?.owner),names=value.options?.characterNameSupported===false?' AND has_character_name=0':'';
         if(value.options?.existsOnly)return Number(Boolean(db.prepare(`SELECT 1 FROM observations WHERE status='pending' AND account_id=? AND account_name=?${names} LIMIT 1`).get(user.id,user.name)||db.prepare(`SELECT 1 FROM observations WHERE status='pending' AND account_id IS NULL AND account_name IS NULL${names} LIMIT 1`).get()));

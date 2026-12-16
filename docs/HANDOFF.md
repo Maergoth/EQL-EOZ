@@ -1,5 +1,18 @@
 # Eye of Zomm contributor handoff
 
+For `v1.0.27`, run `node tests/contribution-evidence.mjs` and
+`node tests/contribution-discovery-gate.mjs` when changing the discovery
+queue. Keep the player's review choice separate from the original observation
+and the independent drop report. See [live checks](CONTRIBUTION_GAP_VERIFICATION.md).
+
+For visit decisions run the drop-observation-sqlite, drop-observation-drain,
+drop-observation-settings, automatic-log-reader and automatic-loot-sources
+tests under `tests/`. SQLite schema 2 adds local visit metadata. Older
+events lack reliable visit boundaries and keep their original delivery rules.
+New unclassified visits stay held until the player chooses. Unsure maps to
+the existing schema-1 value `unknown`. Verify original event hashes and
+the selected instance on retries. Keep local visit IDs out of wiki payloads.
+
 For `v1.0.26`, run `node tests/log-zone-identity.mjs`,
 `node tests/drop-observations.mjs` and `node tests/map-sync-integration.mjs`
 when changing zone aliases or log retries. Preserve both the Old Sebilis

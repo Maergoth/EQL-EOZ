@@ -4,7 +4,7 @@ import {contributionEraForCandidate,publicationEraAtTime} from './contribution-e
 import { mountContributionChoicePickers, readContributionChoicePicker } from './contribution-choice-picker.js';
 import { createContributionQueue } from './contribution-queue.js';
 import { createContributionIgnoreMatcher } from './contribution-ignore-identity.js';
-import { contributionQueueControls } from './contribution-queue-controls.js';
+import { contributionQueueControls, contributionReviewControls } from './contribution-queue-controls.js';
 import {createContributionMatchLookup,mountContributionLiveMatches} from './contribution-live-matches.js';
 import { createContributionDiscoveryGate } from './contribution-discovery-gate.js';
 import { CHARACTER_SLOTS, createCharacterModel, characterObservationInput, characterSlotCompatibility, characterStatLabel, characterEquipmentEligibility, characterLooseCandidates, characterBaseItemName, safeCharacterIcon } from './character-model.js';
@@ -93,7 +93,7 @@ export function parseEditedStats(text){
 }
 
 export function mountCaptureWorkspace({document=globalThis.document,storage=globalThis.localStorage,preferenceStorage=storage,characterStorage=storage,
-    characterRepository=globalThis.eyeOfZommCharacterRepository,
+    characterRepository=globalThis.eyeOfZommCharacterRepository,openWikiPage=null,
     capture=globalThis.eyeOfZommCapture,wiki=globalThis.eyeOfZommWiki,share=globalThis.eyeOfZommShare,inventory=globalThis.eyeOfZommInventory,achievements=globalThis.eyeOfZommAchievements,navigate=()=>{},contributionStorage=storage,
     features={},getPack=()=>({}),getBasePack=getPack,getProfile=()=>({}),getAppearance=()=>({}),notify=()=>{},onDiscoveryItem=()=>false,onDiscoveryLocation=()=>false,onDiscoveryCapture=()=>{},onReplay=()=>{}}={}){
     const root=document.getElementById('contribution-workspace'),characterRoot=document.getElementById('character-workspace'),settingsRoot=document.getElementById('capture-settings');
@@ -377,7 +377,7 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         let previous=null;
         for(const c of candidates){
             const info=contributionQueueInfo(c),markup=c.provisional
-                ? contributionQueueControls(c,{canIgnore:typeof wiki?.ignoreContributionEntity==='function',disabled:publishing})+`<button type="button" class="contribution-row-select" data-review-gap="${escape(c.id)}"><strong>${escape(c.name)}</strong><small>Local observation · Check live wiki</small></button>`
+                ? contributionQueueControls(c,{canIgnore:typeof wiki?.ignoreContributionEntity==='function',disabled:publishing})+contributionReviewControls(c)
                 : `${contributionQueueControls(c,{canIgnore:typeof wiki?.ignoreContributionEntity==='function',disabled:publishing})}<button type="button" class="contribution-row-select" data-candidate-id="${escape(c.id)}"><strong>${escape(c.name)}</strong><small class="contribution-queue-type">${escape(info.kind)} <span aria-hidden="true">›</span> ${info.pageType}</small>${info.labels.length?`<span class="contribution-gap-tags">${info.labels.map(label=>`<span>${escape(label)}</span>`).join('')}</span>`:''}${['submitted','partial','needs-attention'].includes(c.status)?`<small>${escape(c.status==='submitted'?'Submitted':c.status==='partial'?'Partly submitted':'Needs attention')}</small>`:''}</button>${contributionDestinationHintsMarkup(c,{compact:true,pack:getPack()})}`;
             let view=queueRowViews.get(c.id);
             if(!view){const node=document.createElement('article');node.className='contribution-row';node.dataset.contributionRowId=c.id;node.innerHTML=markup;view={node,markup};queueRowViews.set(c.id,view);}
@@ -385,7 +385,7 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
             if(view.node.classList.contains('is-active')!==(c.id===selectedId))view.node.classList.toggle('is-active',c.id===selectedId);
             const before=previous?previous.nextSibling:list.firstChild;if(before!==view.node)list.insertBefore(view.node,before);previous=view.node;
         }
-        if(!candidates.length){let empty=list.querySelector(':scope > .empty-state');if(!empty){empty=document.createElement('p');empty.className='empty-state';list.append(empty);}const text=all.length?'No entries match these filters. Check a gap type above to show it.':'New discoveries from logs and screen reads appear here.';if(empty.textContent!==text)empty.textContent=text;}
+        if(!candidates.length){let empty=list.querySelector(':scope > .empty-state');if(!empty){empty=document.createElement('p');empty.className='empty-state';list.append(empty);}const text=all.length?'No entries match these filters. Check a gap type above to show it.':'New discoveries from your game log appear here.';if(empty.textContent!==text)empty.textContent=text;}
         if(restoreFocus&&document.activeElement!==focused){const target=focused.isConnected?focused:[...list.querySelectorAll('[data-candidate-id]')].find(button=>button.dataset.candidateId===selectedId);target?.focus({preventScroll:true});}
         for(const {node,top,left} of scrolls){if(node.scrollTop!==top)node.scrollTop=top;if(node.scrollLeft!==left)node.scrollLeft=left;}
         updateQueueNavigation(candidates);
@@ -449,7 +449,7 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         if(onlyChanged&&signature===renderedCandidateSignature){renderReviewState();return;}
         renderedCandidateSignature=signature;
         itemBaseUi?.dispose();itemBaseUi=null;contributionIcons?.dispose();contributionIcons=null;contributionChoices?.dispose();contributionChoices=null;
-        if(!candidate){liveMatchesView?.dispose();liveMatchesView=null;host.innerHTML='<p class="empty-state">Choose a discovery or add a page to review.</p>';return;}
+        if(!candidate){liveMatchesView?.dispose();liveMatchesView=null;host.innerHTML='<p class="empty-state">Choose a discovery to review. For an item you were given, use <strong>Add a page manually</strong> and enter its details. Screen Reading fills drafts from loot messages or item links in chat.</p>';return;}
         const summary=contributionUpdateSummary(candidate),isNewZone=candidate.kind==='zone'&&!summary.updating,candidateEra=contributionEraForCandidate(candidate,{legacy:true}),displayEra=summary.updating?candidateEra:publicationEraAtTime();
         const fields=isNewZone?zoneCreationFields(candidate.fields):candidate.kind==='item'?withDefaultItemStatLines(candidate.fields):{...candidate.fields};
         const keys=candidate.kind==='npc'?['notable','level','race','class','location','respawnTime','AC','HP','special','knownLoot']:candidate.kind==='zone'?['whoName','knownNPCs','knownLoot']:candidate.kind==='spell'?['castTime','duration','effect','mana']:['classes','slots','races','iconId','effectName','effectType','effectCastTime','effectLevel'];
@@ -1206,7 +1206,7 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         }finally{setPublishing(false);}
     }
     listen($('[data-contribution-filters]'),'change',event=>{const input=event.target.closest('[data-gap-filter]');if(!input||publishing)return;saveCandidate();enabledGaps=input.checked?[...new Set([...enabledGaps,input.dataset.gapFilter])]:enabledGaps.filter(key=>key!==input.dataset.gapFilter);try{preferenceStorage?.setItem(filterKey,JSON.stringify(enabledGaps));}catch{}const visible=queueRows();if(!visible.some(candidate=>candidate.id===selectedId))selectedId=visible[0]?.id||'';matches=null;invalidatePlan();renderQueue();renderCandidate();});
-    listen(root,'click',event=>{const check=event.target.closest('[data-review-gap]');if(check){if(!publishing&&!busy)void act(()=>reviewObservation(check.dataset.reviewGap));return;}const dismiss=event.target.closest('[data-dismiss-discovery]'),forever=event.target.closest('[data-ignore-forever]');if(dismiss||forever){event.preventDefault();event.stopPropagation();if(forever)void act(()=>ignoreForever(forever.dataset.ignoreForever));else dismissDiscovery(dismiss.dataset.dismissDiscovery);return;}const row=event.target.closest('[data-candidate-id]');if(row&&!publishing){matches=null;selectContribution(row.dataset.candidateId);}});
+    listen(root,'click',event=>{const check=event.target.closest('[data-review-gap]');if(check){if(!publishing&&!busy)void act(()=>reviewObservation(check.dataset.reviewGap,check.dataset.reviewInstance));return;}const dismiss=event.target.closest('[data-dismiss-discovery]'),forever=event.target.closest('[data-ignore-forever]');if(dismiss||forever){event.preventDefault();event.stopPropagation();if(forever)void act(()=>ignoreForever(forever.dataset.ignoreForever));else dismissDiscovery(dismiss.dataset.dismissDiscovery);return;}const row=event.target.closest('[data-candidate-id]');if(row&&!publishing){matches=null;selectContribution(row.dataset.candidateId);}});
     listen($('[data-process-contribution-queue]'),'click',()=>{
         if(publishing||busy)return;
         void act(async()=>{
@@ -1440,20 +1440,33 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         if(disposed||epoch!==spawnPromptEpoch||!latest||signature!==discoveryGate.signature(latest)||entityIgnored({kind:'npc',name:latest.name})||!(localSpawnCandidate(latest)||discoveryGate.project(latest,{request:false})))return;
         notify('Spawn location saved for '+captured.name+'. Review it in Contribute.',{tone:'success'});
     }
-    async function reviewObservation(id){
-        const candidate=queue.snapshot().find(value=>value.id===id);
+    async function reviewObservation(id,instance){
+        let candidate=queue.snapshot().find(value=>value.id===id);
         if(!candidate||!enabled('contributions')||entityIgnored({kind:candidate.kind,name:candidate.title||candidate.name}))return;
         if(reviewLease?.editingDestination&&reviewLease.id===id&&!candidate.title?.trim())return;
+        if(['normal','raid'].includes(instance)&&candidate.instance!==instance){
+            candidate=queue.update(id,{instance,planId:null,matchesReviewed:false});
+            if(selectedId===id)invalidatePlan();
+        }
         const previous=selectedId,signature=discoveryGate.signature(candidate);
         const response=await discoveryGate.check(candidate,{interactive:true});
         const latest=queue.snapshot().find(value=>value.id===id);
-        if(disposed||!enabled('contributions')||!discoveryListActive()||!latest||selectedId!==previous&&selectedId!==id||signature!==discoveryGate.signature(latest))return;
+        if(disposed||!enabled('contributions')||!discoveryListActive()||!latest||signature!==discoveryGate.signature(latest))return;
+        // A covered verdict may already have retired the selected row.
+        if(response?.state==='covered'){notify('The wiki already covers this observation.');return;}
+        if(selectedId!==previous&&selectedId!==id)return;
         if(discoveryGate.project(latest,{request:false})){
             if(reviewLease?.editingDestination&&reviewLease.id===id)reviewLease=null;
             if(selectedId===id){renderCandidate({onlyChanged:true});renderReviewState();}
             else selectContribution(id);
         }
-        else notify(response?.state==='covered'?'The wiki already covers this observation.':'The wiki could not confirm this observation. Your local draft is saved.');
+        else if(response?.state==='unknown'&&response.sourceReview?.npcTitle){
+            const {npcTitle,reason}=response.sourceReview;
+            const explanation=reason==='missing-item-source-field'?'The item page has no drop-source field EoZ can check.':'EoZ could not verify this drop from the wiki’s source lists.';
+            notify(`${explanation} Your draft is saved. Check the loot listed for ${npcTitle}.`,{
+                feature:'contributions',duration:15000,actionLabel:'View monster',onAction:openWikiPage?()=>openWikiPage(npcTitle):null
+            });
+        }else notify('EoZ could not verify this observation. Your draft is saved. Try the live check again later.');
     }
     function openContribution(id){
         const show=()=>{if(selectContribution(id)){navigate('contribute');loadWiki();return true;}return false;};
@@ -1495,5 +1508,9 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         if(result.locationCaptured){let handled=false;try{handled=onDiscoveryLocation(result.locationCaptured,{...context,at:event.at||context?.at})===true;}catch(error){warning(error.message||'The discovery location could not be updated.');}if(!handled)void globalThis.eyeOfZommDiscovery?.action('dismiss',{id:'spawn-'+result.locationCaptured.candidateId}).catch(()=>{});spawnArmedId='';if(selectedId===result.locationCaptured.candidateId)renderCandidate();void notifySavedLocation(result.locationCaptured).catch(()=>{});}
         if(capture&&['loot','kill','zone','profile'].includes(event.type))void capture.observeLog({event,context}).catch(()=>{});
         return result;
+    },classifyVisit(answer){
+        if(disposed||!enabled('contributions')||!queue.classifyVisit(answer))return;
+        resetDiscoveryChecks();
+        if(discoveryListActive()){renderQueue();renderCandidate({onlyChanged:true});}else hiddenDraftsChanged=true;
     },cancelSource(){cancelAutomaticContribution();resetDiscoveryChecks();discoveryLogSource='';contributionReaderEpoch++;contributionReaderSuppressed=true;discoveryRequests.clear();void stopOwnedDiscoveryCapture().catch(()=>{});renderDiscoveryCapture();},openContribution,ignoreContribution(id){cancelAutomaticContribution();queue.remove(id);if(selectedId===id)selectedId=queueRows()[0]?.id||'';invalidatePlan();renderQueue();renderCandidate();},suppression:(kind,name,options)=>entityIgnored({kind,name})?{suppressed:true,reason:'permanent-ignore'}:queue.suppression?.(kind,name,options)||{suppressed:false},suppress:(kind,name,options)=>queue.suppress?.(kind,name,options),reconcile:options=>queue.reconcile?.(options),refresh(){if(!enabled('character')&&!enabled('contributions')){renderCapture();return;}if(enabled('contributions'))renderQueue();if(hiddenDraftsChanged&&discoveryListActive()){hiddenDraftsChanged=false;renderCandidate({onlyChanged:true});}else if(!selected())renderCandidate({onlyChanged:true});else renderReviewState();refreshContributionReader();if(!characterVisible())stopInventoryWatch();if(root.closest('.view.is-active')||characterRoot.closest('.view.is-active'))loadWiki();if(!enabled('character'))return;characterCatalog.refresh();const wasSeeded=profileSeeded;seedProfile();const catalogChanged=!publishing&&reconcileCharacterCatalog();if(catalogChanged||!wasSeeded&&profileSeeded){shareImage=null;renderCharacter({preserveEditor:$('[data-character-editor]',characterRoot).contains(document.activeElement),preserveSlots:$('[data-character-slots]',characterRoot).contains(document.activeElement),preserveStats:$('[data-character-stats]',characterRoot).contains(document.activeElement)});}},dispose(){cancelAutomaticContribution();reviewLease=null;disposed=true;screenshotPicker.dispose();inventoryPager?.dispose();repositoryClient?.dispose();liveMatchesView?.dispose();liveMatchesLookup.dispose();discoveryGate.dispose();spawnPromptEpoch++;contributionIconCrop=null;discoveryRequests.clear();void stopOwnedDiscoveryCapture().catch(()=>{});discoveryPicker.remove();stopInventoryWatch();closeArea();itemBaseUi?.dispose();contributionIcons?.dispose();contributionChoices?.dispose();characterCatalog.dispose();augmentCatalog?.dispose();cancelPendingItemTooltip();clearTimeout(tooltipTimer);unsubscribers.forEach(remove=>remove?.());areaDialog.remove();dialog.remove();augmentDialog.remove();itemTooltip.remove();}};
 }

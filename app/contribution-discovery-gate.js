@@ -4,6 +4,13 @@ const gapReasons=new Set(['missing-page','missing-population','missing-source','
 const clean=value=>String(value??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,240);
 const relationKeys=['type','name','npc','item','zone','instance','evidence'];
 const relation=value=>Object.fromEntries(relationKeys.filter(key=>typeof value?.[key]==='string').map(key=>[key,clean(value[key])]));
+// The player can choose a scope for review. Keep the original log facts
+// unclassified in storage and never override a directly scoped observation.
+function reviewRelation(value,instance){
+    const fact=relation(value);
+    if((!fact.instance||fact.instance==='unknown')&&['normal','raid'].includes(instance))fact.instance=instance;
+    return fact;
+}
 const relationKey=value=>JSON.stringify(relationKeys.map(key=>normalizeWikiIdentity(value?.[key]||'')));
 export const contributionReviewPreserved=candidate=>candidate?.manual===true||Boolean(candidate?.planId&&['partial','submitted'].includes(candidate.status));
 
@@ -16,7 +23,7 @@ export function createContributionDiscoveryGate({verify=null,review=verify,getPa
     function projection(candidate){
         const reasons=[...new Set((candidate.reasons||[]).filter(reason=>gapReasons.has(reason)))];
         if(!reasons.length&&candidate.reasons?.includes('catalog-unknown'))reasons.push('missing-page');
-        return {id:clean(candidate.id),kind:clean(candidate.kind),name:clean(candidate.title||candidate.name),zone:clean(candidate.zone),instance:clean(candidate.instance||'unknown'),reasons,relations:(candidate.relations||[]).slice(-20).map(relation)};
+        return {id:clean(candidate.id),kind:clean(candidate.kind),name:clean(candidate.title||candidate.name),zone:clean(candidate.zone),instance:clean(candidate.instance||'unknown'),reasons,relations:(candidate.relations||[]).slice(-20).map(value=>reviewRelation(value,candidate.instance))};
     }
     const key=value=>JSON.stringify(value);
     function schedule(){
@@ -63,7 +70,7 @@ export function createContributionDiscoveryGate({verify=null,review=verify,getPa
         const result=found.result;if(result.state!=='missing')return null;
         const confirmed=new Set(result.confirmedRelations.map(relationKey));
         const primary=new Set([candidate.name,candidate.title,result.canonicalTitle].filter(Boolean).map(normalizeWikiIdentity));
-        const relations=(candidate.relations||[]).filter(value=>confirmed.has(relationKey(value))&&(candidate.kind==='item'?value.type==='drop-source'&&primary.has(normalizeWikiIdentity(value.item||candidate.name)):candidate.kind==='npc'?primary.has(normalizeWikiIdentity(value.npc||value.name)):primary.has(normalizeWikiIdentity(value.zone))));
+        const relations=(candidate.relations||[]).filter(value=>confirmed.has(relationKey(reviewRelation(value,candidate.instance)))&&(candidate.kind==='item'?value.type==='drop-source'&&primary.has(normalizeWikiIdentity(value.item||candidate.name)):candidate.kind==='npc'?primary.has(normalizeWikiIdentity(value.npc||value.name)):primary.has(normalizeWikiIdentity(value.zone))));
         const reasons=result.reasons.filter(reason=>reason==='missing-source'?relations.some(value=>value.type==='drop-source'):reason==='missing-population'?relations.some(value=>['mob-zone','zone-population'].includes(value.type)):true);
         if(!reasons.length)return null;
         const matches=(source,value)=>normalizeWikiIdentity(source.npc||source.name)===normalizeWikiIdentity(value.name||value.npc)&&normalizeWikiIdentity(source.zone)===normalizeWikiIdentity(value.zone)&&(source.instance||'unknown')===(value.instance||'unknown');

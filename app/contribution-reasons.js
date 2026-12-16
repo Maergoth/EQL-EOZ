@@ -36,6 +36,12 @@ export function contributionReasons(candidate, resolver, {pack}={}) {
     const sourceMissing=(item,npc,zone,observed)=>{
         const coverage=cachedContributionCoverage(pack||{},{item,npc,zone,instance:observed.instance},{resolver});
         if(coverage.state==='covered')return false;
+        // Unmarked entries leave the visit unclassified. A known
+        // ordinary drop needs no new suggestion unless the catalog also
+        // identifies a raid variant. This is only a positive local filter.
+        if(candidate.manual!==true&&observed.instance==='unknown'&&
+            !resolver.resolve('npc',npc).records.some(record=>instance(record)==='raid'&&(!record.zone||same(resolver,'zone',record.zone,zone)))&&
+            cachedContributionCoverage(pack||{},{item,npc,zone,instance:'normal'},{resolver}).state==='covered')return false;
         if(candidate.manual!==true&&(skipAutomaticSourceBackfill(pack,item,{resolver})||skipBroadAutomaticSourceBackfill(pack,item,{coverage,resolver})))return false;
         // New monsters keep their discovery task; an item source is not an
         // authorization to publish a redlink or create a monster implicitly.

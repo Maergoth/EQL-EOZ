@@ -28,6 +28,12 @@ function fixture(){
  return{engine,client,pages,writes,receipts,deferred,setGlobalCount:value=>{globalCount=value;},setUser:value=>{currentUser=value;},setLookup:value=>{lookupOverride=value;},setBeforeSubmit:value=>{beforeSubmit=value;}};
 }
 let f=fixture(),first=record();assert.equal((await f.engine.observe(first)).accepted,true);assert.equal(f.receipts.length,1,JSON.stringify(f.deferred));assert.equal(f.writes.length,1);
+{
+ const held=fixture();held.engine.allowAutomaticVisit=async(visitId,account)=>visitId==='normal'&&account.id===user.id;
+ for(const visitId of ['held','raid','unsure'])await held.engine.observe({...record(),visitId});
+ assert.equal(held.writes.length,0,'Unanswered, raid and unsure visits cannot trigger ordinary wiki edits');
+ await held.engine.observe({...record(),visitId:'normal'});assert.equal(held.writes.length,1);
+}
 assert.equal(f.writes[0].title,'Forest Warden');assert.equal(f.pages.get('Example Gauntlets').content,itemSource,'No reciprocal item DropsFrom mirror is authored');assert.equal(f.pages.get('Synthetic Vale').content,zone,'Source authoring does not require a zone summary write');assert.match(f.pages.get('Forest Warden').content,/Original Relic/);assert.match(f.pages.get('Forest Warden').content,/Example Gauntlets/);assert.match(f.pages.get('Forest Warden').content,/HP=12000/);assert.doesNotMatch(f.pages.get('Forest Warden').content,/Category:Synthetic Vale/,'Population is an independent fact');
 await f.engine.observe(first);await f.engine.observe(record());assert.equal(f.writes.length,1,'Repeated observations never copy the reciprocal item field');await f.engine.observe(record({source:'Cave Warden'}));assert.equal(f.receipts.length,2);assert.equal(f.writes.length,2);
 f=fixture();f.pages.get('Forest Warden').content+='\r\n\r\n \t';await f.engine.observe(record());assert.equal(f.receipts.length,1,'Tracking and exact source validator use the same canonicalization around trailing source whitespace');assert(hasEoZPageCategory(f.writes[0].text));

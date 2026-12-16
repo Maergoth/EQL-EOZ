@@ -22,6 +22,36 @@ confirming a specific fact for a proposed edit use separate states. Only the
 confirmed subset can become a verified automatic contribution. Preserve original
 drafts and manual work when a review expires or fails.
 
+Zone entry with an explicit raid suffix establishes raid context. When
+the entry has no such label, the optional observation queue holds new reports
+by visit. A Normal or Raid answer also scopes matching, unedited local draft
+facts for a fresh check. It cannot change another visit's facts, edit a
+prepared plan or authorize publication. Unsure releases only the reports.
+
+During local discovery of a source with unknown instance,
+`contribution-reasons.js` can suppress an already documented ordinary drop
+when the catalog has no matching raid monster variant. That positive filter
+cannot certify an absence or alter a drop report. An explicit raid observation
+still requires raid coverage.
+
+For an unclassified source or population suggestion, the queue offers a
+normal or raid check. The choice updates the draft's instance. The discovery
+gate applies it to unclassified facts for the request and compares the same
+projection when matching returned proof. Stored relations and source rows keep
+their original instance. Explicitly classified facts retain their own scope.
+Changing the choice invalidates the previous check. The choice grants no
+manual or automatic publishing permission.
+
+An unknown verdict can include `sourceReview` when both pages were read but
+the source lists could not be checked. It contains the validated `npcTitle`
+and a bounded reason (`missing-item-source-field` or `unsupported-lists`).
+Only clicking **View monster** opens the public page. This hint supplies no
+relationship proof and never promotes a draft to manual review.
+
+Routine log events with no draft changes keep their cursor and deduplication
+IDs in memory until the next draft save. The journal still checkpoints ordered
+replay by page. This avoids a pending-save message on every known kill.
+
 Ordinary checks have no network capability. An explicit review calls
 `check(input, {allowNetwork:true})` through the trusted review action. These
 anonymous GETs use a fixed wiki API origin and omit session cookies.

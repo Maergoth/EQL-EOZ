@@ -1,4 +1,31 @@
-# Validation report — v1.0.26
+# Validation report — v1.0.27
+
+## 1.0.27 Contribution review
+
+Synthetic log entries covered explicit raid markers, numeric difficulty,
+same-zone re-entry and self `/who` refresh. SQLite and host tests covered
+held reports across restart, per-account decisions, all three choices,
+bounded batches, unchanged retries and release of other eligible visits.
+The native loot writer skipped unanswered, raid and unsure visits.
+The schema-1 upgrade kept prepared retries byte-for-byte equivalent and
+separate from held records. The SQLite worker in Electron also passed
+legacy backup, restart, and account-isolation checks in a disposable profile.
+
+Synthetic loot events against the December 12 catalog reproduced redundant
+suggestions for Dirty Goblin Parchment and Fine Steel Rapier. Both documented
+sources stayed out of the corrected queue. Mounted tests with a synthetic
+wiki covered normal and raid gaps, an existing source, a missing source
+field, and retrying a population check with another instance. The original
+source observations remained unclassified.
+
+An isolated Windows Electron fixture verified keyboard activation at the
+focused control and layout at 480, 820 and 1120 pixels. Fourteen known kills
+left focus and the draft write count unchanged. No live game session or
+production wiki submission was used.
+
+The 245 source checks passed locally. Focused reruns covered the final
+decision reuse and upgrade cases. Native Windows checks also covered
+discovery stability, the Parse view, and both release walkthrough steps.
 
 ## 1.0.26 Sebilis reports
 

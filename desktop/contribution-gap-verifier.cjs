@@ -150,7 +150,14 @@ class ContributionGapVerifier{
                 const liveRelation={...relation,item:itemPage.title,npc:npcPage.title};
                 const live=coverage.liveContributionCoverage(pack,liveRelation,{itemPage,npcPage,resolver});
                 if(live.state==='covered')continue;
-                if(live.state!=='uncovered'){uncertain.add('missing-source');continue;}
+                if(live.state!=='uncovered'){
+                    // Both titles were validated. Offer the authored loot
+                    // page for inspection without certifying an absent edge.
+                    if(live.state==='unsupported'||live.state==='broad'){
+                        result.sourceReview??={npcTitle:npcPage.title,reason:live.reason==='missing-item-source-field'?'missing-item-source-field':'unsupported-lists'};
+                    }
+                    uncertain.add('missing-source');continue;
+                }
                 // Absence cannot borrow a stale finite-set snapshot. Prove
                 // every selected reference is currently a direct Itempage;
                 // collections/unknown expansions stay hidden for review.
@@ -172,6 +179,7 @@ class ContributionGapVerifier{
         }
         if(this.disposed||generation!==this.generation)return unknown(this.now());
         result.state=missing.size?'missing':uncertain.size?'unknown':'covered';result.reasons=[...missing];result.unknownReasons=[...uncertain];
+        if(result.state!=='unknown')delete result.sourceReview;
         result.confirmedRelations=[...new Map(confirmed.map(r=>[JSON.stringify(r),r])).values()].slice(0,MAX_FACTS);
         if(missing.size){
             // Retained source can prove a positive fact, but yesterday's empty

@@ -1,7 +1,7 @@
 'use strict';
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const modules=Promise.all(['parser.js','contribution-evidence.js','zone-identity.js','log-line-buffer.js'].map(name=>import(pathToFileURL(path.join(__dirname,'..','app',name)).href)));
+const modules=Promise.all(['parser.js','contribution-evidence.js','zone-identity.js','log-line-buffer.js','drop-observations.js'].map(name=>import(pathToFileURL(path.join(__dirname,'..','app',name)).href)));
 
 // Witness actual bytes read from the configured log. Renderer observe-log IPC
 // remains useful for local drafts, but cannot authorize automatic wiki edits.
@@ -20,7 +20,7 @@ class AutomaticLogReader {
         if(typeof window.logPath!=='string'||typeof window.text!=='string'||window.text.length>3*1024*1024||
             !Number.isSafeInteger(window.startOffset)||!Number.isSafeInteger(window.newOffset)||window.startOffset<0||window.newOffset<window.startOffset)return;
         const beforeModules=this.revision;
-        const [{EQLogParser},{logContributionObservation},{loggedZoneName},{frameLogLines}]=await modules;
+        const [{EQLogParser},{logContributionObservation},{loggedZoneName},{frameLogLines},{dropObservationVisit}]=await modules;
         if(this.disposed||this.revision!==beforeModules)return;
         const reset=!this.parser||this.source!==window.logPath||window.reset===true||window.startOffset>this.offset;
         if(!reset&&window.startOffset<this.offset)return;
@@ -47,10 +47,10 @@ class AutomaticLogReader {
             const at=Date.parse(line.match(/^\[([^\]]+)\]/)?.[1]||'');
             if(!Number.isFinite(at)||this.now()-at>10000||at-this.now()>2000)continue;
             const zone=loggedZoneName(pack.zones||[],this.parser.zone,this.parser.zoneShortName);
-            // Zone names and /who instance IDs do not establish normal or raid difficulty.
-            const record=logContributionObservation(event,{live:true,at,zone,logId:this.source,cursor:this.cursor,
+            const record=logContributionObservation(event,{live:true,at,zone,instance:this.parser.logContext.instance,logId:this.source,cursor:this.cursor,
                 logLine:line,playerNames:[this.parser.character,...this.parser.knownPlayerNames].filter(Boolean)}, {now:this.now()});
             if(record){
+                if(this.parser.logContext.anchorAt>0)record.visitId=dropObservationVisit(this.source,null,this.parser.logContext);
                 // Do not wait for network writes on the log-serving HTTP path.
                 try{Promise.resolve(this.onObservation({...record,parser:{name:'native-eq-log',version:1}})).catch(()=>{});}catch{}
             }

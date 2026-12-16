@@ -15,6 +15,7 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
     let candidates=[],archive=[],automaticSourceReceipts=[],automaticSourceDecisions=[],sequence=0,cursor=0,replayCursor=0,catalogCache=null,lastReconciled=null,lastLog=null,armed=null,readBlocked=false,migrated=false;const ignored=new Set(),seenLogIds=new Set(),registry=new Map();
     let automaticPause=null,saveWarning='',unsavedChanges=false,manualCapacityWarning=false,workRevision=0,processedRevision=-1,processedCatalog=null;
     let evictedDiscoveries=0;
+    const visitChoices=new Map();
     const encode=value=>new TextEncoder().encode(value).length;
     const serialized=(overrides={})=>JSON.stringify({schemaVersion:1,sequence,cursor,replayCursor,candidates,archive,automaticSourceReceipts,automaticSourceDecisions,registry:[...registry.values()].slice(-2000),ignored:[...ignored].slice(-2000),seenLogIds:[...seenLogIds].slice(-2000),...overrides});
     function prepareSave(overrides){
@@ -196,9 +197,10 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
         const evidence=clean(relation.evidence,40),location=relation.type==='spawn-location'?relation.location:undefined;
         const item=relation.type==='drop-source'?itemIdentity(relation.item||observation?.subject?.kind==='item'&&observation.subject.name||'').name:'';
         const instance=['normal','raid'].includes(relation.instance)?relation.instance:'unknown';
-        const normalized={type:relation.type,name,zone,instance,evidence,confirmed:false,...(item?{item}:{}),...(location?{location}: {})};
-        const key=JSON.stringify([normalized.type,contributionNameKey(name),contributionNameKey(zone),instance,evidence,item,location]);
-        candidate.relations??=[];let existing=candidate.relations.find(value=>JSON.stringify([value.type,contributionNameKey(value.name),contributionNameKey(value.zone),value.instance||'unknown',value.evidence,value.item||'',value.location])===key);
+        const visitId=instance==='unknown'?observation?.input?.visitId:undefined;
+        const normalized={type:relation.type,name,zone,instance,evidence,confirmed:false,...(visitId?{visitId}:{}),...(item?{item}:{}),...(location?{location}: {})};
+        const key=JSON.stringify([normalized.type,contributionNameKey(name),contributionNameKey(zone),instance,evidence,item,location,visitId]);
+        candidate.relations??=[];let existing=candidate.relations.find(value=>JSON.stringify([value.type,contributionNameKey(value.name),contributionNameKey(value.zone),value.instance||'unknown',value.evidence,value.item||'',value.location,value.visitId])===key);
         const id=clean(relation.eventId||observation?.id),at=clean(relation.at||observation?.capturedAt,50);
         if(!existing){if(candidate.relations.length>=100){const index=candidate.relations.findIndex(value=>value.confirmed!==true&&value.edited!==true);if(index<0)return;candidate.relations.splice(index,1);}existing={...normalized,firstAt:at,lastAt:at,evidenceIds:[]};candidate.relations.push(existing);}
         if(at){if(!existing.firstAt||at<existing.firstAt)existing.firstAt=at;if(!existing.lastAt||at>existing.lastAt)existing.lastAt=at;}
@@ -238,11 +240,13 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
             else if(!candidate.fields[key]?.confirmed&&!(key==='level'&&candidate.fields[key]?.edited===true))candidate.fields[key]={...candidate.fields[key],value,confirmed:false};}
         if(evidence?.levelEvidence&&Object.hasOwn(fields,'level')&&candidate.fields.level?.confirmed!==true&&candidate.fields.level?.edited!==true)candidate.fields.level={...candidate.fields.level,source:'same-zone-consider',provenance:structuredClone(evidence.levelEvidence)};
         if(evidence&&!candidate.evidence.some(e=>e.id===evidence.id)){const text=evidence.evidence?.text||(evidence.kind==='game-log'?`Observed ${clean(evidence.subject?.kind)}: ${clean(evidence.subject?.name)}${(Array.isArray(evidence.relations)?evidence.relations:[]).filter(relation=>relation.type==='drop-source').map(relation=>`\nReported source: ${clean(relation.name)} in ${clean(relation.zone)} (${clean(relation.evidence)})`).join('')}`:'');candidate.evidence.push({id:clean(evidence.id),at:clean(evidence.capturedAt),kind:clean(evidence.kind),text:clean(text,6000),...(evidence.kind==='game-log'?{event:clean(evidence.input?.event,40),logLine:contributionLogLine(evidence.evidence?.logLine),...(evidence.input?.itemLinkFormat==='plain-tiered-chat'?{itemLinkFormat:'plain-tiered-chat'}:{})}:{}),confidence:Math.min(100,Number(evidence.confidence??evidence.fields?.[0]?.confidence)||0)});const logProof=candidate.evidence.findLast(entry=>entry.kind==='game-log');candidate.evidence=candidate.evidence.slice(-6);if(logProof&&!candidate.evidence.some(entry=>entry.kind==='game-log'))candidate.evidence=[logProof,...candidate.evidence.slice(-5)];}
-        for(const relation of (Array.isArray(relations)?relations:[]).filter(r=>r?.type==='drop-source'))if(!candidate.sources.some(s=>contributionNameKey(s.npc)===contributionNameKey(relation.name)&&contributionNameKey(s.zone)===contributionNameKey(relation.zone)&&s.sourceEvidence===relation.evidence&&(s.instance||'unknown')===(relation.instance||'unknown'))){
+        const visitId=instance==='unknown'?evidence?.input?.visitId:undefined;
+        for(const relation of (Array.isArray(relations)?relations:[]).filter(r=>r?.type==='drop-source'))if(!candidate.sources.some(s=>contributionNameKey(s.npc)===contributionNameKey(relation.name)&&contributionNameKey(s.zone)===contributionNameKey(relation.zone)&&s.sourceEvidence===relation.evidence&&(s.instance||'unknown')===(relation.instance||'unknown')&&s.visitId===visitId)){
             if(automatic&&candidate.sources.length>=100)return pauseAutomatic('sources');
-            candidate.sources.push({npc:clean(relation.name),zone:clean(relation.zone),instance:relation.instance||'unknown',confirmed:false,sourceEvidence:clean(relation.evidence)});
+            candidate.sources.push({npc:clean(relation.name),zone:clean(relation.zone),instance:relation.instance||'unknown',confirmed:false,sourceEvidence:clean(relation.evidence),...(visitId?{visitId}:{})});
         }
         for(const relation of (Array.isArray(relations)?relations:[]).slice(0,100))rememberRelation(candidate,relation,evidence);
+        if(evidence?.input?.visitId&&candidate.instance!==instance&&!protectedDraft(candidate))candidate.instance='unknown';
         if(kind==='item'&&evidence)collectTierZeroEvidence(candidate,evidence,{now:now()});
         if(candidate.tierZeroEvidence?.length&&!candidate.baseVerification)candidate.reasons=[...new Set([...candidate.reasons,'tier0-verification'])];
         // A published or currently covered source is no longer review work.
@@ -290,9 +294,13 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
         return structuredClone(candidate);
     }
     function consume(observation,{replaying=false}={}){
-        // Ordered replay saves its progress once per page, including pages
-        // whose observations produce no review work.
-        const saveObservation=()=>{if(!replaying)save(observation?.kind==='game-log');};
+        // A known kill or drop can arrive directly and again via the journal.
+        // Carry its cursor and deduplication IDs into the next draft save, as
+        // for movement. Ordered replay checkpoints each page independently.
+        const decision=visitChoices.get(observation?.input?.visitId);
+        if(decision&&observation.input.instance==='unknown')observation={...observation,input:{...observation.input,instance:decision},
+            relations:(observation.relations||[]).map(fact=>fact.instance==='unknown'?{...fact,instance:decision}:fact)};
+        const saveObservation=()=>{if(!replaying&&observation?.kind!=='game-log')save();};
         cursor=Math.max(cursor,Number(observation?.sequence)||0);
         const kind=observation?.subject?.kind==='monster'?'npc':observation?.subject?.kind;
         if(observation?.owner==='character'||!['item','npc','zone'].includes(kind)){saveObservation();return null;}
@@ -483,6 +491,24 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
         tierZeroReview(id,options={}){return tierZeroVerificationPreview(candidates.find(value=>value.id===id),{...options,now:now()});},
         confirmTierZero(id,options={}){const candidate=candidates.find(value=>value.id===id);if(!candidate)throw Error('This contribution no longer exists.');const patch=confirmTierZeroVerification(candidate,{...options,now:now()});Object.assign(candidate,patch);candidate.planId=null;candidate.status='needs-review';candidate.reasons=contributionReasons(candidate,resolver(),{pack:pack()}).reasons;save();return structuredClone(candidate);},
         add,consume,consumeLog,
+        classifyVisit({visitId,decision}){
+            if(!/^[a-f0-9]{32}$/.test(visitId)||!['normal','raid'].includes(decision)||visitChoices.get(visitId)===decision)return false;
+            visitChoices.set(visitId,decision);
+            if(visitChoices.size>64)visitChoices.delete(visitChoices.keys().next().value);
+            let changed=false;
+            for(const candidate of candidates){
+                if(protectedDraft(candidate)||isDraftInUse(candidate.id))continue;
+                const facts=[...candidate.sources,...candidate.relations];
+                const waiting=facts.filter(fact=>fact.visitId===visitId&&fact.instance==='unknown');
+                if(!waiting.length)continue;
+                for(const fact of waiting){fact.instance=decision;delete fact.visitId;}
+                if(candidate.instance==='unknown'&&facts.every(fact=>fact.instance===decision))candidate.instance=decision;
+                candidate.reasons=contributionReasons(candidate,resolver(),{pack:pack()}).reasons;
+                changed=true;
+            }
+            if(changed){workRevision++;save();}
+            return changed;
+        },
         sourceItemHints(candidate){
             if(candidate?.kind!=='npc'||!candidate.zone||!['normal','raid'].includes(candidate.instance))return [];
             const names=new Set([candidate.name,candidate.title].filter(Boolean).map(name=>contributionNameKey(resolver().resolve('npc',name).canonicalTitle||name))),zone=contributionNameKey(candidate.zone),titles=new Map();

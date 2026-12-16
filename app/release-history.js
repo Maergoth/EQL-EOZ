@@ -2,6 +2,38 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.0.27",
+  "title": "Review drop sources and zone populations",
+  "changes": [
+    "EoZ groups kill and loot reports by zone visit. If the log gives no raid label, choose Normal, Raid, or Unsure once for the visit. Reports wait on your computer until you answer.",
+    "Choose Normal zone or Raid instance when a log leaves the instance unclear. If EoZ cannot check the source lists, View monster opens the monster’s wiki page.",
+    "The queue skips documented ordinary drops when there is no matching raid variant. Routine kills that leave drafts unchanged no longer flash a save message.",
+    "Contribute explains how to add an item you were given, even if it never appeared in your loot log."
+  ],
+  "steps": [
+    {
+      "title": "Label a whole zone visit",
+      "image": "1.0.27/zone-visit",
+      "view": "contribute",
+      "action": "Open Contribute",
+      "copy": "With drop observations enabled, the first kill or loot report can bring up this question. Use the time to identify the visit. Choose Normal or Raid, or use Unsure to share without assigning either label.",
+      "alt": "A question asking whether Silverwood Keep was a raid instance, with Normal, Raid and Unsure buttons.",
+      "caption": "Signed-in uploads resume automatically after you answer. A later trip to the same zone gets its own choice.",
+      "imageSha256": "22653be86a9cfde46ecb8cc375ffa01b53fbab8f443f6f1a8ef68082d9f78910"
+    },
+    {
+      "title": "Check a draft with an unknown instance",
+      "image": "1.0.27/check-source",
+      "view": "contribute",
+      "action": "Open Contribute",
+      "copy": "In Contribute to Wiki, find the monster and zone in the discovery queue. Choose Normal zone or Raid instance to check the wiki. If the source is missing, the editor opens for review.",
+      "alt": "A Sealed Letter drop from a forest courier in Silverwood Keep, with Normal zone and Raid instance buttons below it.",
+      "caption": "For an item you were given without a loot message, choose Add a page manually and enter the item details.",
+      "imageSha256": "61f5b9baff0c0dc84ac0f2ce5f742ab2967923bf46e1935412d130a74d52272a"
+    }
+  ]
+},
+{
   "version": "1.0.26",
   "title": "Keep Sebilis drop reports together",
   "changes": [

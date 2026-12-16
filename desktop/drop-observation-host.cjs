@@ -50,10 +50,25 @@ class DropObservationHost{
     async handle(event,action,value){if(!this.allowed(event))throw Error('Observation actions are available only in the main app.');await this.ready;if(!this.allowed(event))throw Error('The main app changed before observation collection.');
         if(action==='status'){if(value!==undefined&&value!==null)throw Error('Invalid observation status request.');return this.status();}
         if(action==='configure'){if(!value||typeof value!=='object'||Array.isArray(value)||!Object.keys(value).length||Object.keys(value).some(key=>!['enabled','includeCharacterName'].includes(key)||typeof value[key]!=='boolean'))throw Error('Invalid observation preference.');if(Object.hasOwn(value,'enabled'))this.epoch++;await this.storage.configure(value);if(value.enabled){await this.storage.requestSoon(0,{afterLogin:true,owner:this.owner});this.scheduleNext();}this.error=null;this.publishStatus();return this.status();}
+        if(action==='waiting-visits'||action==='decide-visit'){
+            await this.startupAccountReady;
+            const epoch=this.epoch,current=()=>this.allowed(event)&&this.epoch===epoch&&this.isFeatureEnabled()&&this.storage.status().enabled;
+            if(!current())throw Error('Observation collection is paused.');
+            if(action==='waiting-visits'){
+                const visits=await this.storage.waitingVisits(this.owner);
+                return current()?visits:[];
+            }
+            if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==2||typeof value.id!=='string'||typeof value.decision!=='string')throw Error('Invalid visit choice.');
+            const result=await this.storage.decideVisit(value.id,value.decision,this.owner);
+            if(!current())return null;
+            await this.storage.requestSoon(0,{owner:this.owner});
+            this.scheduleNext();this.publishStatus();
+            return current()?result:null;
+        }
         if(action==='collect'){
             if(!this.isFeatureEnabled())return {featureDisabled:true,status:this.status()};if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==1||!Array.isArray(value.events))throw Error('Invalid observation collection.');
             await this.startupAccountReady;if(!this.allowed(event))throw Error('The main app changed before observation collection.');if(!this.isFeatureEnabled())return {featureDisabled:true,status:this.status()};
-            try{const result=await this.storage.append(value.events,this.owner);this.error=null;if(result.stored){await this.storage.requestSoon(UPLOAD_INTERVAL_MS,{owner:this.owner});this.scheduleNext();}return{...result,status:this.status()};}catch(error){this.error='Observations could not be saved. Pending observations were preserved.';throw error;}
+            try{const result=await this.storage.append(value.events,this.owner);this.error=null;if(result.stored){await this.storage.requestSoon(UPLOAD_INTERVAL_MS,{owner:this.owner});this.scheduleNext();}if(result.newVisit)this.publishStatus();return{...result,status:this.status()};}catch(error){this.error='Observations could not be saved. Pending observations were preserved.';throw error;}
         }
         throw Error('Unknown observation action.');
     }
@@ -87,7 +102,7 @@ class DropObservationHost{
             // every log event into another upload attempt.
             try{
                 await this.storage.beginAttempt();if(!current())return;
-                if(!this.storage.status().pending){await this.storage.recordAttempt({success:true});return;}
+                if(!this.storage.status().pending||this.storage.status().pending===this.storage.status().held){await this.storage.recordAttempt({success:true});return;}
                 const status=await this.client.status();if(!current())return;
                 if(!status.authenticated){this.owner=null;this.characterNameSupported=false;throw Error('authentication');}
                 if(status.blocked){this.owner=account(status.user);this.characterNameSupported=false;throw Object.assign(Error('blocked'),{code:'eoz-blocked'});}
@@ -119,7 +134,7 @@ class DropObservationHost{
                 }
                 if(current()){
                     const remaining=await this.storage.pendingForAccount(owner,{characterNameSupported:this.characterNameSupported,existsOnly:true});if(!current())return;
-                    const ownPending=!remaining&&this.storage.status().pending?await this.storage.pendingForAccount(owner,{characterNameSupported:true,existsOnly:true}):true;if(!current())return;
+                    const ownPending=!remaining&&this.storage.status().pending>(this.storage.status().held||0)?await this.storage.pendingForAccount(owner,{characterNameSupported:true,existsOnly:true}):true;if(!current())return;
                     this.error=!ownPending?'Pending observations belong to another wiki account. Sign out in Contribute to Wiki and sign back in with the original account; the records are retained.':!this.characterNameSupported&&this.storage.status().pendingWithCharacterName?'The wiki does not currently support public character names. Named observations are retained unchanged.':quotaAt?'The wiki hourly upload allowance is in use. Remaining observations will continue automatically.':null;
                     const delayMs=batch||remaining?Math.max(UPLOAD_INTERVAL_MS,quotaAt-this.now()):3600000;
                     await this.storage.recordAttempt({success:true,delayMs});

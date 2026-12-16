@@ -1,5 +1,12 @@
 # Eye of Zomm implementation status
 
+In `v1.0.27`, players can choose an instance for live source and population
+checks. The matching proof applies only to that choice. Routine log events
+with no draft changes defer saving their cursor until the next draft save.
+Automatic reports use one visit per batch. Unclassified visits remain on
+disk until a Normal, Raid or Unsure choice. Explicit raid entries bypass
+the question. The existing wiki observation format is unchanged.
+
 In `v1.0.26`, Drops groups verified Sebilis names under Old Sebilis.
 New observations retain the reported visit label and base robe spelling.
 When a live log read fails partway through, the reader restores the

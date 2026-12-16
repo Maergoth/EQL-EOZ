@@ -1,5 +1,11 @@
 # Eye of Zomm — Product and UX Vision
 
+In `v1.0.27`, players can see which monster and zone a suggestion concerns
+and choose the correct instance for a live check. Known kills should leave
+the queue steady while the player reviews a draft.
+One nonmodal question covers a whole unmarked zone visit, with a timestamp
+to distinguish later trips. Ignoring it leaves the reports saved locally.
+
 In `v1.0.26`, players can find Sebilis drops together under Old Sebilis
 even if the log used the longer zone name. A report keeps Solo or Group
 when logged. Players can still distinguish Mana Robe from Manna Robe.
