@@ -41,6 +41,11 @@ const difficultyLoot=collectDropObservation(
 assert.equal(difficultyLoot.zone,'Known Vale');
 assert.equal(difficultyLoot.zoneTitle,'Known Vale');
 assert.equal(difficultyLoot.instance,'unknown','Automatic reports do not label difficulty or a caller-supplied instance as raid.');
+const anchored={...context(),logContext:{visit:1,anchorAt:now,instance:'raid'}};
+const reported=collectDropObservation({type:'kill',victim:'Known Guardian'},anchored,{now});
+assert.equal(reported.instance,'raid');assert.match(reported.visitId,/^[0-9a-f]{32}$/);
+const nextVisit=collectDropObservation({type:'kill',victim:'Known Guardian'},{...anchored,logContext:{visit:2,anchorAt:now,instance:'unknown'}},{now});
+assert.notEqual(nextVisit.visitId,reported.visitId);assert.equal(nextVisit.instance,'unknown');
 const reportedZone=(zone,zonePack)=>collectDropObservation(
     {type:'loot',item:'Known Ring',source:'The Known Guardian',sourceEvidence:{kind:'explicit-corpse'}},
     {...context(),zone,pack:zonePack},

@@ -12,6 +12,13 @@ html,body{margin:0;height:100%;min-height:0;background:
  linear-gradient(180deg,#0a0d14,#06090e 58%,#05070b);color:var(--text)}
 button,input,select{font:inherit}
 textarea{font:inherit}
+.observation-visits:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;padding:12px 16px;margin-bottom:14px;background:var(--panel2);border:1px solid var(--line);border-radius:10px}
+.visit-question{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
+.visit-question strong{color:var(--gold2)}
+.visit-question small{display:block;margin-top:4px;color:var(--muted)}
+.visit-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.content:has(.observation-visits:not([hidden])):has(.map-view.is-active){display:flex;flex-direction:column}
+.content:has(.observation-visits:not([hidden])) .map-view.is-active{height:auto;flex:1}
 .map-loot-pane[hidden]{display:none}
 #map-viewer-error:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px}
 #map-viewer-error-message{flex:1 1 240px;margin:0}

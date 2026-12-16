@@ -5,6 +5,13 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.0.27 - Review drop sources and zone populations
+
+- Kill and loot reports now travel together by zone visit. EoZ recognizes explicit raid entry labels. Otherwise it holds reports locally until you choose **Normal**, **Raid**, or **Unsure**. Unsure shares the visit with the instance marked unknown.
+- Choose **Normal zone** or **Raid instance** to check a drop source or zone population when the log leaves the instance unclear. If EoZ cannot interpret the source lists, **View monster** opens the loot page for review.
+- Skip suggestions for documented ordinary drops when there is no matching raid variant. Routine kills that leave drafts unchanged no longer flash a save message.
+- Contribute explains how to add an item you were given. Examining an item can fill a draft from loot or a recorded chat link.
+
 ## 1.0.26 - Keep Sebilis drop reports together
 
 - Drops counts Old Sebilis and The Ruins of Sebilis together. Shared reports keep the Solo or Group label when it appears in your log.

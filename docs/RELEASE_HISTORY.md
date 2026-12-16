@@ -1,5 +1,25 @@
 # Browsable release history
 
+The 1.0.27 visit question uses the same isolated Electron fixture as the
+source review below. The 480-pixel window with 150% text supplied the
+668 × 359 capture `1.0.27/zone-visit.png`, SHA-256
+`22653be86a9cfde46ecb8cc375ffa01b53fbab8f443f6f1a8ef68082d9f78910`. The controls also fit at
+820 and 1400 pixels. Choosing Raid returned the expected visit decision.
+The release viewer loaded 1.0.27, switched to 1.0.26, and returned to
+1.0.27. Both new images loaded. Next, Previous, and Open Contribute worked.
+
+The second 1.0.27 illustration shows **Contribute to Wiki** with a synthetic
+Sealed Letter drop. A private Windows Electron fixture mounted the actual
+capture workspace with the app styles in a disposable profile. External
+requests were blocked. Fourteen routine kills left the selection and draft
+write count unchanged. Enter opened the verified source in the synthetic
+wiki fixture. The normal and raid buttons fit at 1400, 820 and 480 pixels
+with 125%, 100% and 150% text respectively.
+
+The 1400-pixel view supplied the reviewed 542 × 374 control capture
+`1.0.27/check-source.png`, SHA-256
+`61f5b9baff0c0dc84ac0f2ce5f742ab2967923bf46e1935412d130a74d52272a`.
+
 The 1.0.26 illustration shows **Drops → Recent drops** in the production
 Windows Electron app. A private variant of
 `scripts/test-feature-controls-workspace.mjs` used a disposable profile,

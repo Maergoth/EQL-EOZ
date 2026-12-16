@@ -12,7 +12,8 @@ const sameUser=(a,b)=>a?.id===b?.id&&a?.name===b?.name;
 const errorText=error=>String(error?.message||'The drop source needs review.').replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,400);
 
 class AutomaticLootSources{
-    constructor({client,isIgnored=async()=>false,onResult=()=>{},onDeferred=()=>{},onDecision=()=>{},now=Date.now}={}){
+    constructor({client,isIgnored=async()=>false,onResult=()=>{},onDeferred=()=>{},onDecision=()=>{},allowAutomaticVisit=null,now=Date.now}={}){
+        this.allowAutomaticVisit=allowAutomaticVisit;
         if(!client)throw Error('Automatic loot sources require the native wiki client.');
         this.client=client;this.isIgnored=isIgnored;this.onResult=onResult;this.onDeferred=onDeferred;this.onDecision=onDecision;this.now=now;
         this.chain=Promise.resolve();this.pending=0;this.epoch=0;this.disposed=false;
@@ -71,6 +72,10 @@ class AutomaticLootSources{
             this.kills.set(keyFor(record.subject.name),{source:input.logId,at,cursor:input.cursor});if(this.kills.size>MAX_RECENT)this.kills.delete(this.kills.keys().next().value);return{accepted:true};
         }
         if(record.subject?.kind!=='item')return{accepted:false};
+        // A zone answer never constitutes proof for a wiki edit. It can only
+        // veto the usual fresh native evidence and live coverage checks.
+        if(observedInstance==='unknown'&&this.allowAutomaticVisit&&!await this.allowAutomaticVisit(record.visitId,this.account))return {accepted:false};
+        current();
         const itemName=contributionTitle(itemExaltationBaseIdentity(record.subject.name));
         const catalog=await this.client.getItemCatalog?.();current();
         if(await this.isIgnored({kind:'item',name:record.subject.name},catalog))return{accepted:false,ignored:true};

@@ -20,6 +20,15 @@ assert.equal(loggedZoneName(zones,'Synthetic Known Vale Annex','unknown_short'),
 assert.equal(loggedZoneName([...zones,{name:'Synthetic Uncharted Vale',aliases:['syntheticshort']}],'Synthetic Uncharted Vale','syntheticshort'),'Synthetic Uncharted Vale','A later catalog refresh preserves the same display identity');
 const restarted=new EQLogParser();restarted.setCharacterFromFilename('C:/Synthetic/eqlog_Syntheticplayer_server.txt');const replayed=restarted.parse('[Sun Oct 25 06:07:56 2026] [50 WAR] Syntheticplayer (Human) ZONE: Synthetic Uncharted Vale (syntheticshort)');assert.equal(loggedZoneName(zones,replayed.zone,replayed.zoneShortName),'Synthetic Uncharted Vale','A restarted selected-log parser can establish the readable identity from /who alone');
 event=apply('[Sun Oct 25 06:09:10 2026] You have entered Known Vale.');assert.equal(event.zone,'Synthetic Known Vale');
+for(const suffix of [' (Raid)',' - Raid',' 3 (Raid)',' - Raid 3 (Fused)',' (Raid Instance)']){
+    event=apply('[Sun Oct 25 06:09:11 2026] You have entered Known Vale'+suffix+'.');
+    assert.equal(event.zone,'Synthetic Known Vale');assert.equal(parser.logContext.instance,'raid');
+}
+const raidVisit=parser.logContext.visit;
+apply('[Sun Oct 25 06:09:12 2026] [50 WAR] Syntheticplayer (Human) ZONE: Known Vale 1595 (known)');
+assert.equal(parser.logContext.visit,raidVisit);assert.equal(parser.logContext.instance,'raid');
+apply('[Sun Oct 25 06:09:13 2026] You have entered Known Vale 3 (Refined).');
+assert.equal(parser.logContext.visit,raidVisit+1);assert.equal(parser.logContext.instance,'unknown');
 const sebilisPack={zones:[{name:'Old Sebilis',aliases:['sebilis']},{name:'New Sebilis Expedition',aliases:['newsebexp']}]};
 const sebilis=new EQLogParser({getPack:()=>sebilisPack});
 sebilis.setCharacterFromFilename('eqlog_Syntheticplayer_server.txt');

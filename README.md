@@ -276,11 +276,19 @@ Read more: [walkthrough](docs/CHARACTER_WALKTHROUGH.md) ·
 ## Contribute to Wiki
 
 Review discoveries or manually add missing facts in **Contribute to Wiki**.
-A discovery is a suggestion based on your installed GitHub dataset. An editor
-may already have added that item, source, or location to the wiki. Choose the
-live check for the suggestion you want to work on. Preview checks the current
-destination before publishing. Browsing, collecting evidence, and keeping the
-Discoveries screen open use local data.
+EoZ compares fresh log events with your installed wiki dataset. Entering a
+zone can suggest a missing zone page. A kill can suggest a new monster or a
+missing zone population entry. Loot can suggest a missing item or drop source.
+Most kills need no article edit. You can check **pending** and **delivered**
+report counts separately in **Settings → Updates and wiki → Drop observations**.
+
+Choose **Check live wiki** for a discovery. When the log leaves the instance
+unclear, choose **Normal zone** or **Raid instance** to check the listed facts
+for the instance you visited. The editor opens for confirmed gaps. An existing
+fact can disappear from the list. An inconclusive check keeps your draft for
+another attempt. If EoZ cannot interpret the source lists, choose **View
+monster** to inspect the loot on the wiki. **Preview** checks the current
+destination before publishing.
 
 The queue saves drafts locally. As space runs low, it clears obsolete suggestions
 and replaces the oldest untouched discoveries from logs. Edited drafts and
@@ -289,9 +297,13 @@ its status explains when to use **Process queue** or **Clear completed local
 drafts**. Clearing completed local copies keeps your wiki pages and submission
 history. Optional drop observations have their own automatic upload and retry path.
 
-For an item prompt, open its complete examine window. With Screen Reading
-enabled, fresh matching readings can fill unedited fields and stage a
-screenshot. A screenshot alone does not establish a new discovery.
+For a gift or quest reward with no loot message, choose **Add a page manually
+→ Item**, enter its name, and choose **Add for review** to enter details
+yourself. Alternatively, a game log that preserves an actual item link in
+chat can trigger a missing-item prompt. For that prompt or a loot discovery,
+enable **Screen Reading** and open the complete examine window. A fresh match
+can fill unedited fields and stage a screenshot. Opening an examine or lore
+window alone never creates a draft.
 Unknown-monster prompts can request your next `/loc`; stand at the spawn
 before typing it. Chat item mentions do not establish a drop source.
 
@@ -302,13 +314,17 @@ Unknown values stay blank. The local **Icon Finder** can match an icon crop
 without uploading it. **Preview** shows the page plan; confirm review before
 **Publish**. Signed-in automatic paths can also create an eligible freshly read
 item or append verified live loot sources to an unambiguous ordinary loot list.
+When collecting drop observations, only fresh loot after a **Normal** choice
+can trigger that ordinary source update. Earlier drops remain available for
+review when a draft exists.
 Use manual review for raid loot and for pages with ambiguous loot sections.
 **Review drop source** opens the captured draft when an instance choice is needed.
 Reopening historical logs does not publish their old observations.
 
 ![Structured item fields with synthetic readings, EoZ 1.0.0](app/assets/whats-new/1.0.0/item-fields.png)
 
-**×** dismisses a task; **∞×** ignores its entity until restored in
+**×** dismisses a task without sending it or canceling a drop report.
+**∞×** ignores its entity until restored in
 **Contribution History**. History lists this device's submissions for the
 current wiki account, including partial/unconfirmed results and saved-page
 links. It does not retry publication. EoZ-created/edited pages carry the
@@ -397,8 +413,17 @@ Use **Settings → Updates and wiki → Drop observations → Log in to wiki**
 inside EoZ; logging into a separate browser does not sign the app in. Startup
 does not open a login popup. Network failures retain records and retry later.
 
-New reports use base item and zone names and leave the instance type
-unclassified. Drops groups The Ruins of Sebilis under Old Sebilis.
+New reports are grouped by **zone visit**. EoZ recognizes explicit entry
+labels such as `(Raid)`. For an unmarked visit, the first eligible kill or
+loot report brings up **Was this a raid instance?** Use the time to identify
+the visit. **Normal** and **Raid** label all its reports, including later
+kills and loot. **Unsure** lets EoZ send them with the instance marked unknown.
+Leaving the question unanswered keeps them on your computer, even after a
+restart. **Next visit** lets you answer another question first. Once you
+answer, uploads resume automatically when signed in. A new visit to the
+same zone gets its own choice. Large visits may take several batches.
+
+New reports use base item and zone names. Drops groups The Ruins of Sebilis under Old Sebilis.
 When the log includes Solo or Group, new reports preserve that label.
 Mana Robe and Manna Robe keep their logged spellings.
 The wiki combines all ranks in each NPC's loot pool across

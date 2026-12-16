@@ -13,11 +13,15 @@ export class LogContext {
     reset(){this.zone='';this.reportedZone='';this.shortName='';this.instanceId='';this.instance='unknown';this.visit=0;this.anchorAt=0;this.latestAnchorAt=0;this.readings=new Map();}
     canonicalZone(value,shortName=''){return loggedZoneName(this.getPack()?.zones||[],value,shortName);}
     anchor(value,{shortName='',instanceId='',at=0,entered=false}={}){
+        // Only explicit entry labels establish a raid. A numeric /who ID,
+        // ordinary difficulty suffix or zone name alone cannot do that.
+        const raid=entered&&text(value).match(/^(.+?)(?:\s+(?:\d+\s*)?\(raid(?: instance)?\)|\s+-\s+raid(?: instance)?)(?:\s+\d+\s*\([^)]*\))?$/i);
+        if(raid)value=raid[1];
         const zone=this.canonicalZone(value,shortName);if(!zone||at<this.latestAnchorAt)return false;
         const reported=sebilisZone(value),previous=sebilisZone(this.reportedZone);
         const modeChanged=reported?.mode&&previous?.mode&&reported.mode!==previous.mode;
         const changed=entered||normalizeWikiIdentity(zone)!==normalizeWikiIdentity(this.zone)||!!(instanceId&&this.instanceId&&instanceId!==this.instanceId)||!!modeChanged;
-        if(changed){this.visit++;this.readings.clear();this.instance='unknown';this.instanceId='';this.anchorAt=at;this.reportedZone='';}
+        if(changed){this.visit++;this.readings.clear();this.instance=raid?'raid':'unknown';this.instanceId='';this.anchorAt=at;this.reportedZone='';}
         // An unqualified self /who refresh within a visit must not erase its mode.
         if(reported?.title===zone&&(reported.mode||!this.reportedZone))this.reportedZone=reported.label;
         this.zone=zone;this.shortName=text(shortName);this.instanceId=text(instanceId)||this.instanceId;this.latestAnchorAt=at;

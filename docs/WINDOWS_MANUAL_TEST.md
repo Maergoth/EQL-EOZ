@@ -1,5 +1,23 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## 1.0.27 Contribution review
+
+With a synthetic receiver, enter a zone and log a kill and loot. Wait
+through an upload interval and restart. Check that both reports wait for
+the answer. Re-enter the zone. Use **Next visit** to choose **Raid** for
+one and **Normal** for the other. Confirm distinct batches and no extra
+prompts for later kills in the same visit. Repeat with **Unsure** and
+verify `unknown`. An explicit `(Raid)` entry should need no question.
+
+Run `v1.0.27` with a disposable profile and synthetic wiki. Loot a known
+item from a new source with no instance label. Check the monster and zone
+in Discoveries, then use Enter to select **Normal zone**. Confirm the editor
+opens for a verified gap. Repeat with a separate raid fixture and verify
+the form shows **Raid Zone**. With no item source field and no matching
+monster loot, confirm **View monster** opens the correct page and the draft
+stays saved. Repeated known kills should leave focus and unchanged drafts
+alone. In What's new, switch to 1.0.26 and back, then open Contribute.
+
 ## 1.0.26 Sebilis drops
 
 Run `v1.0.26` with a disposable profile and synthetic wiki. Enter

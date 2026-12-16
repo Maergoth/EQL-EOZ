@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
+import {readFileSync} from 'node:fs';
 import {mountDropObservationSettings} from '../app/drop-observation-settings.js';
 
-const dom=new JSDOM('<section id="settings"></section>'),root=dom.window.document.querySelector('section');
+const dom=new JSDOM(readFileSync(new URL('../app/index.html',import.meta.url),'utf8')),root=dom.window.document.getElementById('observation-settings');
 let status={enabled:true,includeCharacterName:false,characterNameSupported:false,authenticated:false,pending:120,acknowledged:30},identity={name:'Synthetic Character',server:'Synthetic'},detected='Synthetic Character',feature=true,listener,unsubscribed=false,cleared=false,logins=0;
 const patches=[],warnings=[],next=()=>new Promise(resolve=>setImmediate(resolve));
 const api={status:async()=>({...status}),configure:async patch=>{patches.push(patch);Object.assign(status,patch);return{...status};},onStatus:callback=>{listener=callback;return()=>{unsubscribed=true;};}};
@@ -36,7 +37,23 @@ restoreStatus({...status,includeCharacterName:false,uploading:false});await stal
 assert.equal(control('character-name').checked,true,'Late status requests cannot replace newer native preferences');
 assert.match(control('status').textContent,/Uploading in the background/);
 
-feature=false;listener({...status,authenticated:false});
+const review=dom.window.document.getElementById('observation-visits'),decisions=[];
+let held=['<Synthetic Vale>','Other Vale','Third Vale'].map((zone,i)=>({id:'visit-'+i,zone,firstAt:new Date(1000000+i*60000).toISOString()}));
+api.waitingVisits=async()=>held;
+api.decideVisit=async(id,decision)=>{decisions.push([id,decision]);held=held.filter(value=>value.id!==id);return {decision};};
+listener({...status,enabled:true,held:3});await next();
+assert.equal(review.hidden,false);assert.match(review.textContent,/Was <Synthetic Vale> a raid instance/);
+assert.equal(review.querySelector('synthetic'),null);
+review.querySelector('[data-visit-next]').click();assert.match(review.textContent,/Other Vale/);
+for(const choice of ['raid','normal','unknown']){
+    const button=review.querySelector('[data-visit-choice="'+choice+'"]');
+    button.focus();listener({...status,enabled:true,held:held.length});await next();
+    assert.equal(dom.window.document.activeElement,button);
+    button.click();button.click();await next();
+}
+assert.deepEqual(decisions,[['visit-1','raid'],['visit-0','normal'],['visit-2','unknown']]);
+assert.equal(review.hidden,true);
+feature=false;listener({...status,authenticated:false,held:3});assert.equal(review.hidden,true);
 assert.equal(control('enabled').disabled,true);assert.equal(control('character-name').disabled,true);assert.equal(control('login').disabled,true);
 assert.match(control('status').textContent,/disabled in Features/);
 assert.deepEqual(warnings,[]);
