@@ -1,5 +1,9 @@
 # Eye of Zomm — Product and UX Vision
 
+In `v1.0.28`, players can compare a plain +11 item with one that has an
+Amplification Exaltation. Show the checkbox at +11 and keep the item's
+penalty behavior tied to the catalog entry.
+
 In `v1.0.27`, players can see which monster and zone a suggestion concerns
 and choose the correct instance for a live check. Known kills should leave
 the queue steady while the player reviews a draft.

@@ -1,5 +1,14 @@
 # Browsable release history
 
+The 1.0.28 illustration uses the Character catalog component and app styles
+in a hidden Windows Electron window with a disposable profile and external
+requests blocked. The synthetic Glassthorn Band has `amplifyNegatives` set.
+At +11, checking Amplified changed HP from −52 to −57 and AC from 42 to 46.
+The catalog fit at widths of 480, 820 and 1400 pixels. Adding the selected
+item preserved the flag and the Amplification choice. The 821 × 651 capture
+`1.0.28/amplified.png` has SHA-256
+`ac19b0835c7682ee0560d2856c4fdc3c3c6c4379088e3e5031a8f449512c7d99`.
+
 The 1.0.27 visit question uses the same isolated Electron fixture as the
 source review below. The 480-pixel window with 150% text supplied the
 668 × 359 capture `1.0.27/zone-visit.png`, SHA-256

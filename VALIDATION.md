@@ -1,4 +1,16 @@
-# Validation report — v1.0.27
+# Validation report — v1.0.28
+
+## 1.0.28 Item previews and contributions
+
+The production wiki parser passed 191 Itembox and 101 reader checks with
+unsaved overlays. The staging pages and scripts matched both +11 readings
+for Engineer's Ring and the +10 and two +11 readings for Wu's Fist of Mastery.
+The native Windows capture workspace, using an isolated profile and synthetic
+wiki, checked the hidden control at +10 and 210 HP versus 230 HP at +11.
+The illustrated catalog example used a synthetic negative stat.
+
+These checks cover the same-item Amplification model. The bonus from a
+different donor has no independent in-game measurement.
 
 ## 1.0.27 Contribution review
 

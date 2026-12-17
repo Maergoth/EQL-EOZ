@@ -252,7 +252,14 @@ try{
             assert.equal(await execute(main,id=>document.querySelectorAll(`[data-loose-inventory] [data-character-card="${id}"]`).length,catalogCopies[0].id),1,'Unequip restores exactly the same physical card');await change('[data-card-equip-slot]','finger1','change');await click('[data-card-equip]');
             await execute(main,()=>{document.querySelector('[data-character-workbench]').open=true;document.querySelector('[data-character-catalog]').closest('details').open=true;});
             await change('[data-character-catalog-query]','Synthetic Catalog Ring');await change('[data-character-catalog-tier]','10');
+            assert(await execute(main,()=>!document.querySelector('[data-character-amp]').getClientRects().length));
+            await change('[data-character-catalog-tier]','11');
             assert.equal(await execute(main,()=>Boolean(document.querySelector('[data-character-catalog-fraction]'))),false);assert.match(await execute(main,()=>document.querySelector('[data-character-catalog-preview]').textContent),/maximum/);
+            const previewHP=()=>execute(main,()=>[...document.querySelectorAll('.character-catalog-stats>div')].find(row=>row.querySelector('dt').textContent==='HP').querySelector('dd').textContent);
+            assert.match(await previewHP(),/^210\s/);
+            await click('[data-character-amp]');
+            assert.match(await previewHP(),/^230\s/);
+            await click('[data-character-amp]');
             await change('[data-character-catalog-tier]','3');main.setSize(1280,960);
             for(const size of [13,20]){await font(size);await click('[data-view="character"]');await execute(main,()=>document.querySelector('[data-character-catalog]').scrollIntoView({block:'start'}));await screenshot(`character-catalog-font-${size}`,'character');}
             main.setSize(1024,900);for(const size of [13,20]){await font(size);await click('[data-view="character"]');await frameCharacter('.character-sheet');const compact=await execute(main,()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,contentTop:document.querySelector('.content').getBoundingClientRect().top,sheetTop:document.querySelector('.character-sheet').getBoundingClientRect().top,board:[...document.querySelectorAll('[data-character-slots] [data-slot-id]')].map(element=>{const r=element.getBoundingClientRect();return{left:r.left,right:r.right,width:r.width};})}));assert(compact.scroll<=compact.width+2&&compact.board.length===24&&compact.board.every(r=>r.width>0&&r.left>=-1&&r.right<=compact.width+1),`Compact inventory fits at ${size}px: ${JSON.stringify(compact)}`);assert(compact.sheetTop>=compact.contentTop-1,'The reviewed board screenshot starts within the content viewport');assert.equal(await execute(main,()=>Boolean(document.querySelector('[data-character-stat-summary]'))),true);await screenshot(`character-compact-1024-font-${size}`,'character');}

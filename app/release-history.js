@@ -2,6 +2,27 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.0.28",
+  "title": "Preview +11 items and Amplification",
+  "changes": [
+    "Move the item slider to +11 and check Amplified when the Amplification Exaltation slot is filled. Other augments can also cause the game to show Augmented.",
+    "Item previews now use the wiki’s mote calculations for penalties. Bracer of the Feeble loses more HP as its rank rises.",
+    "When contributing an item, mark stronger penalties only after checking how they change with motes."
+  ],
+  "steps": [
+    {
+      "title": "Compare a +11 item with and without Amplification",
+      "image": "1.0.28/amplified",
+      "view": "character",
+      "action": "Open Character",
+      "copy": "Open Search the wiki item catalog, find an item and move the slider to 11. Toggle Amplified to compare the two versions before adding the item to inventory.",
+      "alt": "A sample ring at tier 11 with Amplified checked. Its HP penalty has grown from 25 to 57 and its armor class has risen from 20 to 46.",
+      "caption": "This example item has stronger penalties. Its base HP is −25, its +11 HP is −52, and Amplification takes it to −57.",
+      "imageSha256": "ac19b0835c7682ee0560d2856c4fdc3c3c6c4379088e3e5031a8f449512c7d99"
+    }
+  ]
+},
+{
   "version": "1.0.27",
   "title": "Review drop sources and zone populations",
   "changes": [

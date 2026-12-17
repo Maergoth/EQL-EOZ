@@ -1,5 +1,9 @@
 # Eye of Zomm contributor handoff
 
+For `v1.0.28`, run `npm run check:item-scaling`, `node tests/wiki-item-scaling.mjs`
+and `npm run test:capture-workspace` after changing the item preview. Verify a
+flagged penalty, a default penalty and the separate Amplification checkbox.
+
 For `v1.0.27`, run `node tests/contribution-evidence.mjs` and
 `node tests/contribution-discovery-gate.mjs` when changing the discovery
 queue. Keep the player's review choice separate from the original observation

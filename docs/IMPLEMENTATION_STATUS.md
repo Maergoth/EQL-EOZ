@@ -1,5 +1,9 @@
 # Eye of Zomm implementation status
 
+In `v1.0.28`, wiki rules revision 5 drives catalog previews and base recovery.
+The catalog carries `amplifyNegatives` per item. Only a +11 preview or
+a filled Amplification slot on a +11 inventory import sets `amplified`.
+
 In `v1.0.27`, players can choose an instance for live source and population
 checks. The matching proof applies only to that choice. Routine log events
 with no draft changes defer saving their cursor until the next draft save.

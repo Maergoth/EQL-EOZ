@@ -5,6 +5,12 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.0.28 - Preview +11 items and Amplification
+
+- Move the item slider to +11 and check **Amplified** to preview a filled Amplification Exaltation slot. The game can show **Augmented** for other slots too.
+- The catalog, Character, map and loot previews now use the wiki’s mote calculations. A −25 penalty at +5 becomes −37 on items with `Neg=yes` and −13 by default.
+- Item contributions can flag stronger penalties. Inventory imports recognize the filled Amplification slot on a +11 item.
+
 ## 1.0.27 - Review drop sources and zone populations
 
 - Kill and loot reports now travel together by zone visit. EoZ recognizes explicit raid entry labels. Otherwise it holds reports locally until you choose **Normal**, **Raid**, or **Unsure**. Unsure shares the visit with the instance marked unknown.

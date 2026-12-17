@@ -134,8 +134,17 @@ For Kunark, choose **Kunark** in **Items → Through era** to include the availa
 Kunark catalog entries. Updates preserve your saved era choice.
 
 Hover or keyboard-focus an item for its wiki-style card and linked effects.
-Move the tier slider to compare previews: changed values are green and base
+Move the tier slider to compare previews. Changed values are green and base
 comparisons are muted. Previews never change recorded Character totals.
+
+At **+11**, check **Amplified** if the Amplification Exaltation slot is filled.
+Other slots can also make the item say **Augmented**. The preview assumes the
+same item supplied the Exaltation.
+
+Some items, including [Bracer of the Feeble](https://eqlwiki.com/Bracer_of_the_Feeble),
+gain stronger penalties with motes. For these items the wiki uses `Neg=yes`.
+When contributing, enter base stats and mark stronger penalties only after
+confirming the effect. An omitted flag defaults to reducing penalties.
 
 ![Shared item card with synthetic NPC and loot data, EoZ 0.9.10](app/assets/whats-new/0.9.10/shared-wiki-itembox-main.png)
 

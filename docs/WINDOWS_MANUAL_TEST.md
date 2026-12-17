@@ -1,5 +1,13 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## 1.0.28 Item previews
+
+In `v1.0.28`, sync the wiki catalog. Open Character and find Bracer of the
+Feeble. With base HP −45, check for −67 at +5, −94 at +11 and −103 with
+Amplified checked. Return to +10 and check that the toggle disappears.
+Compare a captured item's original values and the recorded Character totals
+before and after previewing.
+
 ## 1.0.27 Contribution review
 
 With a synthetic receiver, enter a zone and log a kill and loot. Wait
