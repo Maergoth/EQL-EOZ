@@ -12,9 +12,9 @@ for (const [name, slots, base] of [
     ['Listed Range without a recognized slot', [], 25]
 ]) {
     const item = { name, slots, stats:{ RANGE:base, DMG:10, COLD_DMG:4, WT:0.1 } };
-    for (const rank of [0, 1, 5, 10]) {
+    for (const rank of [0, 1, 5, 10, 11]) {
         const scaled = scaledItemStats(item, rank);
-        assert.equal(scaled.RANGE, base + rank * 10, `${name}: Range at rank ${rank}`);
+        assert.equal(scaled.RANGE, base ? base + rank * 10 : 0, `${name}: Range at rank ${rank}`);
         assert.equal(scaled.COLD_DMG, 4, `${name}: elemental damage remains static`);
         assert.equal(scaled.WT, 0.1, `${name}: minimum weight remains static`);
     }
@@ -22,7 +22,7 @@ for (const [name, slots, base] of [
 }
 
 assert.equal(scaleItemStat('RANGE', 150, 2, { fraction:3 }), 170, 'fractions do not add Range');
-assert.equal(scaleItemStat('RANGE', 150, 11), 250, 'Range honors the rank-10 cap');
+assert.equal(scaleItemStat('RANGE', 150, 12), 260, 'Range honors the rank-11 cap');
 assert.equal(scaleItemStat('RANGE', -5, 2, { isAmmo:true }), -5, 'a negative Range stays unchanged');
 assert.equal(Object.hasOwn(scaledItemStats({ stats:{ STR:5 } }, 2), 'RANGE'), false, 'no Range is invented');
 assert.equal(scaleItemStat('WT', 2.5, 10), 0.3, 'rank-ten weight rounds 2.5 up to the displayed 0.3');
@@ -32,7 +32,7 @@ assert.equal(scaleItemStat('WT', 2.5, 8), 0.7, 'Binary floating noise cannot rai
 // from rounding them to nearest, including nonzero fractional progress.
 for(const [key,base,rank,fraction,expected]of [
     ['AC',14,6,5,22],['HP',50,5,4,75],['HP',50,4,4,71],
-    ['HP',11,1,1,12],['STR',10,5,4,15],['STA',-14,6,5,-5]
+    ['HP',11,1,1,12],['STR',10,5,4,15],['STA',-14,6,5,-6]
 ])assert.equal(scaleItemStat(key,base,rank,{fraction}),expected,`${key} ${base} at ${rank}+${fraction}: shared primary rounding`);
 
 const weapon={slots:['PRIMARY','SECONDARY'],classes:['ROG'],stats:{DMG:12,STR:5,DEX:5,COLD_DMG:4},displayLines:['Skill: Piercing Atk Delay: 19']},original=structuredClone(weapon);
@@ -76,20 +76,29 @@ assert.equal(Object.hasOwn(scaledItemStats({stats:{STR:3,HASTE:2,ATK:2,DMG:13,BA
 assert.equal(Object.hasOwn(scaledItemStats({stats:{HP:12,Mana:null}},5),'SV_CORRUPTION'),false,'Unknown newly eligible fields do not establish a second qualifier');
 assert.equal(Object.hasOwn(scaledItemStats({stats:{HP:12,HP_REGEN:null}},5),'SV_CORRUPTION'),false,'Unknown regeneration cannot establish a second qualifier');
 assert.equal(Object.hasOwn(scaledItemStats({stats:{HP_REGEN:2,HPREGEN:2}},5),'SV_CORRUPTION'),false,'Aliases of the same regeneration field count once');
-for(const base of [0,1,7,25,-3,-25,null])for(let rank=0;rank<=10;rank++)for(const fraction of [0,Math.max(0,2**rank-1)]){
-    const expected=scaleItemStat('SV_FIRE',base,rank,{fraction});
-    assert.equal(scaledItemStats({stats:{SV_CORRUPTION:base}},rank,{fraction}).SV_CORRUPTION,expected,'Intrinsic Void uses the ordinary resist formula without requiring other stats');
+for(const base of [0,1,7,25,-3,-25,null])for(let rank=0;rank<=11;rank++)for(const fraction of [0,Math.max(0,2**rank-1)]){
+    const expected=base>0?base+rank:base;
+    assert.equal(scaledItemStats({stats:{SV_CORRUPTION:base}},rank,{fraction}).SV_CORRUPTION,expected,'Intrinsic Void uses the flat formula without requiring other stats');
     assert.equal(scaledItemStats({stats:{AC:2,HP:12,SV_CORRUPTION:base}},rank,{fraction}).SV_CORRUPTION,expected,'An intrinsic Void value receives its rank gain exactly once');
 }
 for(const explicit of [0,null])assert.equal(scaledItemStats({stats:{AC:2,HP:12,SV_CORRUPTION:explicit}},5).SV_CORRUPTION,explicit,'Explicit zero and unknown Void suppress generation');
 for(const alias of ['SV Void','SV_VOID','SVVOID','SV Corruption','SV_CORRUPTION','SVCORRUPTION','resistCorruption']){
-    assert.equal(scaleItemStat(alias,25,5,{fraction:31}),scaleItemStat('SV_FIRE',25,5,{fraction:31}),`${alias}: intrinsic Void matches the other resists, including fractional progress`);
+    assert.equal(scaleItemStat(alias,25,5,{fraction:31}),30,`${alias}: intrinsic Void uses whole ranks`);
 }
 assert.equal(scaledItemStats({stats:{SV_CORRUPTION:7}},10,{fraction:1023}).SV_CORRUPTION,17,'Intrinsic Void respects the rank cap');
 assert.equal(itemEffectiveLevel(10,1023),10,'The cap has no fractional progress');
 assert.equal(scaleItemStat('WT',1,10,{fraction:1023}),.1,'Weight uses the same normalized capped state and mathematical ceiling as the wiki');
 assert.equal(scaleItemStat('WT',1,4,{fraction:9999}),scaleItemStat('WT',1,4,{fraction:15}),'Weight rejects excess fractional progress consistently');
 
+const penalty={stats:{HP:-25,STR:-4,HASTE:-5,SV_FIRE:-25}};
+assert.deepEqual(scaledItemStats(penalty,5),{HP:-13,STR:0,HASTE:-5,SV_FIRE:-13});
+assert.deepEqual(scaledItemStats({...penalty,amplifyNegatives:true},5),{HP:-37,STR:-9,HASTE:-5,SV_FIRE:-37});
+assert.equal(scaledItemStats({stats:{MP:-45},amplifyNegatives:true},1,{fraction:1}).MP,-52);
+assert.equal(itemEffectiveLevel(11,512),11);
+const fist={slots:['PRIMARY','SECONDARY'],stats:{DMG:16,DELAY:22,DMG_BONUS:13,WT:0.5}};
+assert.deepEqual(scaledItemStats(fist,11),{DMG:33,DELAY:22,DMG_BONUS:13,WT:0.1,ACCURACY:27.5});
+assert.deepEqual(scaledItemStats(fist,11,{amplified:true}),{DMG:36,DELAY:22,DMG_BONUS:13,WT:0.1,ACCURACY:27.5,SV_CORRUPTION:2});
+assert.deepEqual(scaledItemStats(fist,10,{amplified:true}),scaledItemStats(fist,10));
 const bundled=getItemScalingRules(),beforeIdentity=getItemScalingIdentity(),copy=structuredClone(bundled);
 assert.equal(getItemScalingRevision(),bundled.revision);assert(Object.isFrozen(bundled));assert(Object.isFrozen(bundled.primary));
 assert.throws(()=>{bundled.primary.divisor=20;},TypeError,'Bundled coefficients cannot be mutated');

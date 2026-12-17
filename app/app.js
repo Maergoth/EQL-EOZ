@@ -156,6 +156,7 @@ let settings = Object.assign({
     era: '',
     currentZoneOnly: true,
     itemTier: 0,
+    itemAmplified: false,
     itemAnyClass: false,
     encounterGapSeconds: 15,
     intelMyClassOnly: true,
@@ -857,7 +858,7 @@ function overlayItemSummary(item, budget) {
         displayLines:(Array.isArray(item.displayLines) ? item.displayLines : []).slice(0,32).map(value => String(value).slice(0,400)),
         details:characterCatalogDetails(item),
         notes:String(item.notes || '').slice(0,1200), baseStats:boundedStats(catalogBaseStats(item)),
-        stats:boundedStats(scaledItemStats(item,settings.itemTier)), tier:Number(settings.itemTier) || 0 };
+        stats:boundedStats(scaledItemStats(item,settings.itemTier,{amplified:settings.itemAmplified===true})), tier:Number(settings.itemTier) || 0 };
 }
 const mapDataLoader = createMapDataLoader({ getManifest:() => api('/api/eq-files'),
     readText:async path => { const response = await fetch(`/api/eq-file?path=${encodeURIComponent(path)}`); if (!response.ok) throw new Error('The local map could not be read.'); return response.text(); },
@@ -883,8 +884,8 @@ function overlaySessionSnapshot() {
     const selected = focusedIntelTarget && zoneKey(focusedIntelTarget.zone) === zoneKey(s.zone) ? focusedIntelTarget : null;
     const navigation = activeRoute?.status === 'ready' && zoneKey(activeRoute.zone) === zoneKey(s.zone) ? viewerApi()?.overlayNavigation?.() : null;
     return { character:s.character, zone:s.zone, crawl, logStatus:bridgeInfo?.logExists ? 'Following selected log' : 'Waiting for log',
-        parse:featureEnabled('combat')?compactParseSnapshot(s):null, intel:{ npcs, zone:s.zone, crawlEnabled:crawl.enabled, myClassOnly:Boolean(settings.intelMyClassOnly), itemTier:Number(settings.itemTier) || 0, canRoute,
-            packVersion:pack.meta?.manifestVersion || pack.meta?.version || '', profileKey:JSON.stringify([profile.classes.slice().sort(),settings.itemTier,settings.era]),
+        parse:featureEnabled('combat')?compactParseSnapshot(s):null, intel:{ npcs, zone:s.zone, crawlEnabled:crawl.enabled, myClassOnly:Boolean(settings.intelMyClassOnly), itemTier:Number(settings.itemTier) || 0, itemAmplified:settings.itemAmplified===true, canRoute,
+            packVersion:pack.meta?.manifestVersion || pack.meta?.version || '', profileKey:JSON.stringify([profile.classes.slice().sort(),settings.itemTier,settings.itemAmplified,settings.era]),
             focusedNpcId:selected?.id || '', focusSequence:intelFocusSequence },
         map:{ zone:s.zone, viewerZone:viewerZoneTarget(pack.zones,s.zone,parser.zoneShortName), dataVersion:mapDataRevision, location:s.location, selectedNpcId:selected?.id || '', selectedNpcName:selected?.name || '',
             focus:overlayMapFocus && overlayMapFocus.dataVersion === mapDataRevision && zoneKey(overlayMapFocus.zone) === zoneKey(s.zone) ? overlayMapFocus : null,
@@ -909,8 +910,9 @@ async function handleOverlayCommand({ action, panel, payload = {} }) {
         return npc;
     };
     if (action === 'session:item-tier') {
-        if (!Number.isInteger(payload.tier) || payload.tier < 0 || payload.tier > 10) throw new Error('Choose an item level from Base to 10.');
+        if (!Number.isInteger(payload.tier) || payload.tier < 0 || payload.tier > 11) throw new Error('Choose an item level from Base to 11.');
         settings.itemTier = payload.tier;
+        if (typeof payload.amplified==='boolean') settings.itemAmplified=payload.amplified;
         prefs.save(settings); renderAll(); refreshItemTooltip(); return;
     }
     if (action === 'session:class-filter') {
@@ -1048,10 +1050,11 @@ function renderMapLootPane(s,profile) {
         Number(itemMatchesProfile(b,profile))-Number(itemMatchesProfile(a,profile)) || String(a.name).localeCompare(String(b.name)));
     const location = wikiLocationToWorld(npc.loc);
     const markup = `<div class="map-loot-heading"><div><span class="eyebrow">${raidVariant(npc)?'RAID ZONE':'NORMAL ZONE'}</span><h2>${esc(npc.name)}</h2><p class="sub">${npc.avgLevel?`Level ${esc(npc.avgLevel)} · `:''}${drops.length} known drops</p></div><button type="button" class="text-button" data-close-map-loot aria-label="Close loot pane">✕</button></div>
-        <div class="map-loot-controls"><label>Item tier <input type="range" min="0" max="10" step="1" value="${mapLootTier}" data-map-loot-tier><output>${mapLootTier?`Tier ${mapLootTier}`:'Base'}</output></label>
+        <div class="map-loot-controls"><label>Item tier <input type="range" min="0" max="11" step="1" value="${mapLootTier}" data-map-loot-tier><output>${mapLootTier?`Tier ${mapLootTier}`:'Base'}</output></label>
+        <label ${mapLootTier===11?'':'hidden'}><input type="checkbox" data-map-amplified ${settings.itemAmplified===true?'checked':''}> Amplified</label>
         <div class="card-actions"><button type="button" class="mini-button" data-map-loot-route>Route</button>${location?`<button type="button" class="mini-button" data-map-loot-waypoint>Copy /waypoint</button>`:''}<a class="mini-button" href="${wikiUrl(npc.wikiTitle||npc.name)}" target="_blank" rel="noopener">Monster wiki</a></div></div>
         <div class="map-loot-items">${drops.map(item => {
-            const stats = scaledItemStats(item,mapLootTier),baseStats=catalogBaseStats(item);
+            const stats = scaledItemStats(item,mapLootTier,{amplified:settings.itemAmplified===true}),baseStats=catalogBaseStats(item);
             return `<article class="data-card map-loot-item" data-item-tooltip-source="map-loot:${esc(item.wikiTitle||item.name)}"><div class="item-card-heading">${itemIconHtml(item)}<div><h3 ${itemHoverAttrs(item)}>${esc(item.name)}</h3><div class="sub">${esc((item.slots||[]).join(' · ')||'Unknown slot')}</div></div></div>
                 <div class="pill-row">${(item.classes||[]).map(c=>`<span class="pill">${esc(c)}</span>`).join('')}${item.era?`<span class="pill">${esc(item.era)}</span>`:''}</div>
                 <div class="stats">${Object.entries(stats).map(([key,value])=>`<div class="stat ${isItemStatModified(baseStats[key],value,mapLootTier)?'is-scaled':''}"><span>${esc(key.replace(/_/g,' '))}</span><strong>${formatNum(value)}</strong></div>`).join('')||'<span class="sub">Stats have not been recorded on the wiki.</span>'}</div>
@@ -1065,7 +1068,11 @@ function renderMapLootPane(s,profile) {
             const command=waypointCommandForWorldLocation(location);
             if (command && await writeClipboardText(command)) showNotice(`Copied ${command}`,{tone:'success'});
         });
+        host.querySelector('[data-map-amplified]').onchange = event => {
+            settings.itemAmplified=event.target.checked; prefs.save(settings);renderMapLootPane(state(),effectiveProfile(state()));
+        };
         host.querySelector('[data-map-loot-tier]').oninput = event => {
+            host.querySelector('[data-map-amplified]').parentElement.hidden=Number(event.target.value)!==11;
             event.target.nextElementSibling.textContent=Number(event.target.value)?`Tier ${event.target.value}`:'Base';
         };
         host.querySelector('[data-map-loot-tier]').onchange = event => {
@@ -1371,7 +1378,7 @@ function renderDropLog(s) {
 
 function tooltipHtml(item,target) {
     const tier = target?.closest('#map-loot-pane') ? mapLootTier : Number(settings.itemTier) || 0;
-    return catalogItemboxMarkup(item,{stats:scaledItemStats(item,tier),baseStats:catalogBaseStats(item),tier,icon:itemIconSource(item),showSources:true});
+    return catalogItemboxMarkup(item,{stats:scaledItemStats(item,tier,{amplified:settings.itemAmplified===true}),baseStats:catalogBaseStats(item),tier,icon:itemIconSource(item),showSources:true});
 }
 
 function positionTooltip(event) {
@@ -1506,7 +1513,7 @@ function renderItems(s, profile) {
     const rankingLabel = sortMode === 'recommended' ? ' · useful gear and named drops first' : ' · sorted by name';
     $('#item-context').innerHTML = `${total.toLocaleString()} item${total === 1 ? '' : 's'} for <strong>${esc(classLabel)}</strong> ${scopeLabel} through <strong>${esc(settings.era)}</strong>${slotLabel}${query ? ` matching “${esc($('#item-search').value.trim())}”` : ''}${rankingLabel}.`;
     let markup = visible.map(item => {
-        const stats = scaledItemStats(item, tier),baseStats=catalogBaseStats(item);
+        const stats = scaledItemStats(item,tier,{amplified:settings.itemAmplified===true}),baseStats=catalogBaseStats(item);
         const statHtml = Object.entries(stats).map(([key,val]) => `<div class="stat ${isItemStatModified(baseStats[key],val,tier)?'is-scaled':''}"><span>${esc(key.replace(/_/g,' '))}</span><strong>${formatNum(val)}</strong></div>`).join('');
         return `<article class="data-card" data-item-tooltip-source="${esc(`item:${item.wikiTitle || item.name}`)}">
             <div class="card-top">
@@ -1776,6 +1783,8 @@ function renderAll() {
     $('#map-subtitle').textContent = mapReadinessMessage(s);
     $('#manual-level').value = settings.manualLevel || '';
     $('#item-tier').value = settings.itemTier || 0;
+    $('#item-amplified-label').hidden=Number(settings.itemTier)!==11;
+    $('#item-amplified').checked=settings.itemAmplified===true;
     $('#item-tier-value').textContent = settings.itemTier ? `Tier ${settings.itemTier}` : 'Base';
     $('#item-slot').value = settings.itemSlot || '';
     $('#item-sort').value = settings.itemSort || 'recommended';
@@ -2527,7 +2536,15 @@ function wireUi() {
         const s = state();
         renderItems(s, effectiveProfile(s));
     });
+    $('#item-amplified').addEventListener('change', e => {
+        settings.itemAmplified=e.target.checked;
+        prefs.save(settings);
+        const s=state();
+        renderItems(s,effectiveProfile(s));
+        refreshItemTooltip();
+    });
     $('#item-tier').addEventListener('input', e => {
+        $('#item-amplified-label').hidden=Number(e.target.value)!==11;
         settings.itemTier = Number(e.target.value) || 0;
         prefs.save(settings);
         $('#item-tier-value').textContent = settings.itemTier ? `Tier ${settings.itemTier}` : 'Base';

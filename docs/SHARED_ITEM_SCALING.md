@@ -65,30 +65,40 @@ if its formula identity changed. Existing ambiguity/review guards remain;
 aligned weight rounding does not independently certify its inverse. Character
 totals still come solely from the recorded character sheet.
 
-Rules revision 2, bundled with 0.9.14, floors the total for positive primary
-stats above ten: `floor(base + base × effectiveRank / 10)`. Small positive
-primary stats still add whole ranks; negative penalties retain their existing
-rounding. Screenshot regressions cover HP 50 → 75 at rank 5 plus 4/32,
-AC 14 → 22 at rank 6 plus 5/64, and HP 50 → 71 at rank 4 plus 4/16.
-The inverse searches this same forward engine, including fractional progress;
-it does not use a separate inverse formula. The revision change invalidates
-pending recovery reviews made with the older rounded-primary rules.
-The same revision expands Void eligibility to AC, HP, Mana, Endurance and their
-three regeneration fields in addition to attributes and ordinary saves. Two
-distinct qualifying base fields still earn one Void per whole rank. Aliases
-count once; unknown fields do not qualify. Weapon damage, Backstab, Haste,
-Attack, delay and weight stay outside that whitelist.
+## Penalties, rank 11 and Amplification
 
-Rules revision 4 also handles items with an intrinsic Void/Corruption resist.
-A listed base uses the same primary-stat formula as Fire, Cold and the other
-ordinary resists: base Void 7 becomes 12 at rank 5; base 25 becomes 37.
-Larger bases use the same fractional progress and flooring, and negative values
-use the same penalty reduction. This works even when Void is the item's only
-numeric stat and does not add the conditional generated bonus a second time.
-Explicit zero stays zero; an unknown value remains unknown. When the base field
-is absent, the existing two-stat qualification and generated whole-rank bonus
-still apply. The rank-ten cap applies. The wiki and app use the same rule and
-preserve the actual recorded examine values and character totals.
+Rules revision 5 follows [the wiki's documented calculations and measured examples](https://github.com/Maergoth/EQLWiki/blob/1b4fffa3aebae787eea2ceb8797be0aa55e5f133/extensions/ItemLevelSlider/README.md#L36).
+For a single Itempage with `Neg=yes`, the pack and live overlay expose
+`amplifyNegatives: true`. The name is case-sensitive. A blank or absent
+field, `Neg=no` and older packs default to reduction. Do not derive it
+from the item name, date, era or the presence of a penalty.
+
+For attributes, AC, HP, mana, endurance and the five ordinary resists,
+magnitudes up to 10 move by one per full rank. Larger values use the floor
+of the magnitude times `log2(2^rank + fraction) / 10` for the change.
+At +5, −25 becomes −37 with `Neg=yes` and −13 otherwise. Damage uses the
+same logarithmic progress. Backstab retains linear fractional progress.
+Positive Range gains 10 per full rank. Negative haste and regeneration stay fixed.
+
+Only ranks 1 through 9 have fractional states. +10 and +11 are consecutive
+whole ranks. At +11 the **Amplified** checkbox models a filled Amplification
+Exaltation slot. The physical inventory export uses a nonempty Exaltation
+in source slot 11. A +11 name and the general Augmented label alone cannot
+establish this. A preview never rescales a recorded examine or Character total.
+
+With `amplified: true`, the engine adds the floor of 20% of the host's
+base magnitude to DMG, Backstab and the primary fields above. Growing
+penalties keep their sign. Shrinking penalties and ammo-only items skip
+this addition. The host-base assumption comes from same-item examples.
+Two distinct positive primary or regen fields grant one generated Void
+point per whole rank. Amplification adds two generated points even without
+qualifiers. An explicit Void value suppresses generation and gains one per
+whole rank if positive. Other explicit values, including unknown, stay fixed.
+
+The paired +11 readings for Engineer's Ring show AC 42 to 46, HP 16 to 17,
+attributes 16 to 17, mana and endurance 42 to 46, and Void 11 to 13.
+Wu's Fist of Mastery goes from DMG 32 at +10 to 33 or 36 at +11.
+Both +11 states show 27.5% Accuracy. Only the amplified fist shows Void 2.
 
 Void captured from a ranked item still does not independently establish a base:
 the reading may contain the conditional generated resist or other modifiers.

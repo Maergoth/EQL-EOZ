@@ -33,8 +33,13 @@ for(const key of ['AC','DMG','RANGE','HP_REGEN'])for(const tier of [0,1,4,9,10])
         if(result.status==='exact')assert.equal(expected.length,1);
     }
 }
+for(const [tier,observed,amplified] of [[5,-37,false],[11,-52,false],[11,-57,true]]){
+    const context={tier,fraction:0,amplifyNegatives:true,amplified,augmentStatus:'excluded'};
+    assert(isItemBaseCandidate('HP',-25,observed,context));
+    assert.equal(isItemBaseCandidate('HP',-25,observed,{...context,amplifyNegatives:false}),false);
+}
 const highFraction={tier:9,fraction:511,augmentStatus:'none'},zero=recoverItemBaseStat('AC',0,highFraction);
-assert(zero.ranges.length>=2,'near-cap negative penalties have disjoint zero ranges');assert.equal(contains(zero,-10),false);assert.equal(contains(zero,-11),true);
+assert.equal(zero.ranges.length,1,'near-cap large penalties retain at least one point until +10');assert.equal(contains(zero,-10),false);assert.equal(contains(zero,-11),false);
 assert.equal(zero.value,null);assert.equal(zero.status,'range');
 const cap=recoverItemBaseStat('HP',0,{tier:10,fraction:0,augmentStatus:'none'});
 assert.equal(cap.status,'range');assert(cap.ranges[0].clippedLow,'zero at the cap has an unbounded negative tail beyond the declared finite domain');assert.equal(cap.candidates.length,16);assert(cap.sampleTruncated);assert(cap.candidateCount>1e9);

@@ -131,7 +131,7 @@ function sessionCommand(action, payload) {
     if(value.id!==undefined&&(typeof value.id!=='string'||value.id.length>512))throw new Error('Invalid NPC identity.');
     if (action === 'session:map-data' && (typeof value.zone !== 'string' || value.zone.length > 160)) throw new Error('Invalid map zone.');
     if (action === 'session:class-filter' && (value.panel !== 'intel' || typeof value.enabled !== 'boolean')) throw new Error('Invalid class filter.');
-    if(action==='session:item-tier'&&(!Number.isInteger(value.tier)||value.tier<0||value.tier>10))throw new Error('Invalid item tier.');
+    if(action==='session:item-tier'&&(!Number.isInteger(value.tier)||value.tier<0||value.tier>11||value.amplified!==undefined&&(value.tier!==11||typeof value.amplified!=='boolean')))throw new Error('Invalid item tier.');
     if(action==='session:crawl-mode'&&(typeof value.enabled!=='boolean'||Object.keys(value).some(key=>key!=='enabled')))throw new Error('Invalid Crawl mode.');
     return value;
 }

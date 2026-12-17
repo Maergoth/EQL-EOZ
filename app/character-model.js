@@ -31,17 +31,17 @@ const atTime = value => Number.isSafeInteger(value) && value >= 0 && value <= 8.
 const journalSequence = value => Number.isSafeInteger(value) && value > 0 ? value : null;
 const list = value => Array.isArray(value) ? value : [];
 const has = (object,key) => Object.prototype.hasOwnProperty.call(object || {},key);
-const fullTier = value => Number.isInteger(value) && value >= 0 && value <= 10 ? value : null;
-const tierFraction = (value,tier) => tier === null || numeric(value) === null ? null : Math.max(0,Math.min(2 ** tier - 1,Math.floor(numeric(value))));
+const fullTier = value => Number.isInteger(value) && value >= 0 && value <= 11 ? value : null;
+const tierFraction = (value,tier) => tier === null || numeric(value) === null ? null : tier >= 10 ? 0 : Math.max(0,Math.min(2 ** tier - 1,Math.floor(numeric(value))));
 const keyFor = value => clean(value,32).toUpperCase().replace(/[ -]+/g,'_');
 const rawStatBlock = value => String(value ?? '').replace(/\r\n?/g,'\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,' ').split('\n').slice(0,CHARACTER_LIMITS.rawStatLines).join('\n').trim().slice(0,CHARACTER_LIMITS.rawStatBlock);
 const EDITABLE_CAPTURE_FIELDS=new Set(['name','wikiTitle','slots','tier','fraction','rawStatBlock','level','augmentSlots','augments']);
 const socketCount=value=>Number.isInteger(value)&&value>=0&&value<=CHARACTER_LIMITS.augments?value:null;
 
-/** Tier is separate metadata. Remove only complete trailing +0..+10 labels;
+/** Tier is separate metadata. Remove only complete trailing +0..+11 labels;
  * never infer a numeric tier or alter the original OCR observation. */
 export function characterBaseItemName(value) {
-    return clean(value).replace(/(?:\s*\+(?:10|[0-9]))+\s*$/u,'').trim();
+    return clean(value).replace(/(?:\s*\+(?:1[01]|[0-9]))+\s*$/u,'').trim();
 }
 const identityName=value=>characterBaseItemName(value).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const identityTitle=value=>clean(value).normalize('NFKC').replace(/_/g,' ').toLowerCase();
@@ -195,6 +195,7 @@ function normalizeCandidate(value={}) {
         wikiMatch:['confirmed','suggested','unmatched'].includes(value.wikiMatch) ? value.wikiMatch : 'unmatched',
         iconId:clean(value.iconId,120), icon:safeCharacterIcon(value.icon), details:normalizeCharacterItemDetails(value.details), slots:characterSlotKinds(value.slots), tier,
         fraction:tierFraction(value.fraction,tier),
+        amplifyNegatives:value.amplifyNegatives===true,amplified:value.tier===11&&value.amplified===true,
         observedStats:normalizeCharacterStats(value.observedStats), baseStats:normalizeCharacterStats(value.baseStats),accuracyPercent:value.accuracyPercent===true||/\bAccuracy\s*:\s*[+\-]?\d+(?:\.\d+)?\s*%/i.test(block),
         editedStatKeys:[...new Set(list(value.editedStatKeys).map(keyFor).filter(key=>/^[A-Z][A-Z0-9_]{0,31}$/.test(key)))].slice(-CHARACTER_LIMITS.stats*2),
         editedFields:[...new Set(list(value.editedFields).filter(key=>EDITABLE_CAPTURE_FIELDS.has(key)))],
@@ -275,7 +276,7 @@ export function characterItemStats(candidate) {
     const stats = observed ? {...item.observedStats} : item.tier===null?Object.fromEntries(Object.keys(bases).map(key=>[key,null])):scaledItemStats({...item,stats:bases},item.tier,{fraction:0});
     if(!observed&&item.tier>0)for(const key of unsupportedKeys)if(has(stats,key))stats[key]=null;
     const warnings = [];
-    const suffix=item.observedName.match(/(?:\s*\+(?:10|[0-9]))+\s*$/u)?.[0],writtenTiers=suffix?[...suffix.matchAll(/\+(10|[0-9])/g)].map(match=>Number(match[1])):[];
+    const suffix=item.observedName.match(/(?:\s*\+(?:1[01]|[0-9]))+\s*$/u)?.[0],writtenTiers=suffix?[...suffix.matchAll(/\+(1[01]|[0-9])/g)].map(match=>Number(match[1])):[];
     const nameTier=preview?item.observedTier:item.tier;
     if(new Set(writtenTiers).size>1||nameTier!==null&&writtenTiers.some(tier=>tier!==nameTier))warnings.push('The written name tier conflicts with another tier value; review the original item reading.');
     if(item.previewWarning)warnings.push(item.previewWarning);
@@ -392,7 +393,7 @@ export function characterCatalogPatch(item,{match='manual',icon}={}) {
     const baseStats=normalizeCharacterStats(catalogBaseStats(item));
     return {name:identity.name,wikiTitle:identity.wikiTitle,catalogIdentity:identity,wikiMatch:match==='fuzzy'?'suggested':'confirmed',
         baseStats,baseStatsComplete:Object.keys(baseStats).length>0&&item.statsComplete!==false,details:characterCatalogDetails(item),
-        unscaledStatKeys:[],accuracyPercent:item.accuracyPercent===true,iconId:clean(item.iconId,120),icon:safeCharacterIcon(icon)};
+        amplifyNegatives:item.amplifyNegatives===true,unscaledStatKeys:[],accuracyPercent:item.accuracyPercent===true,iconId:clean(item.iconId,120),icon:safeCharacterIcon(icon)};
 }
 export function createCharacterModel({storage=globalThis.localStorage,now=Date.now,onWarning=()=>{},workingSet=false,id:makeId}={}) {
     let state=emptyState(), warned=false;
@@ -529,7 +530,7 @@ export function createCharacterModel({storage=globalThis.localStorage,now=Date.n
             const slots=new Set(),locations=new Set(),occurrences=new Map(),entries=[];
             const validate=(entry,group,slot=null)=>{
                 if(!entry||typeof entry!=='object'||typeof entry.location!=='string'||!entry.location.trim()||entry.location.length>180||typeof entry.name!=='string'||entry.name.length>240||typeof entry.baseName!=='string'||entry.baseName.length>240||/[\u0000-\u001f\u007f]/.test(entry.location+entry.name+entry.baseName)||!Number.isSafeInteger(entry.itemId)||entry.itemId<0||entry.itemId>2147483647||!Number.isInteger(entry.count)||entry.count<0||entry.count>1e9||fullTier(entry.tier)===null)throw Error('The inventory export contains an invalid item row.');
-                const suffix=/\s+\+(10|[0-9])$/u.exec(entry.name),baseName=suffix?entry.name.slice(0,suffix.index).trimEnd():entry.name;
+                const suffix=/\s+\+(1[01]|[0-9])$/u.exec(entry.name),baseName=suffix?entry.name.slice(0,suffix.index).trimEnd():entry.name;
                 if(entry.baseName!==baseName||entry.tier!==(suffix?Number(suffix[1]):0))throw Error('The inventory export contains inconsistent item tiers.');
                 if(entry.empty===true){if(!slot||entry.itemId!==0||entry.count!==0||entry.name&&entry.name!=='Empty')throw Error('The inventory export contains an invalid empty slot.');return null;}
                 if(!entry.itemId||!entry.count||!entry.name.trim()||entry.name==='Empty')throw Error('The inventory export contains an invalid occupied item.');
@@ -572,7 +573,9 @@ export function createCharacterModel({storage=globalThis.localStorage,now=Date.n
             if(draft.candidates.length+missing>CHARACTER_LIMITS.candidates)return fail(`This export exceeds the ${CHARACTER_LIMITS.candidates}-card inventory bound. Existing cards were kept; clear unused inventory before importing.`);
             for(const {entry,patch} of resolvedEntries){
                 const prior=byKey.get(entry.key);
-                const socketPatch={};
+                // Only the physical Amplification slot establishes this bonus.
+                const socketPatch={amplified:entry.tier===11&&Boolean(entry.augments?.some(child=>
+                    child.sourceSlot===11&&!child.empty&&/\(Exaltation\)/i.test(child.name)))};
                 if(entry.contentsSeparate){
                     const manual=(prior?.augments||[]).filter(augment=>!augment.inventoryOrigin);
                     const provenEmpty=entry.contentsSeparate==='container'&&!manual.length;
@@ -669,6 +672,7 @@ export function createCharacterModel({storage=globalThis.localStorage,now=Date.n
         const identity=options.wikiItem?catalogPatch(wiki,{match:options.catalogMatch||'exact',icon:options.icon}):null;
         const candidate=normalizeCandidate({id:nextId(),instanceKey,origin:automaticObservation(observation)?'automatic':'manual',lastObservedAt:evidence.at,lastObservedSequence:journalSequence(observation.sequence),observedTier:automaticObservation(observation)?fullTier(source.tier):null,observedFraction:automaticObservation(observation)?source.fraction:null,name:source.name || wiki.name,observedName:source.observedName ?? (!source.catalogIdentity&&(Array.isArray(observation.fields)||evidence.observationId)?source.name:''),wikiTitle:source.wikiTitle || wiki.wikiTitle || wiki.name,catalogIdentity:source.catalogIdentity,
             wikiMatch:options.wikiItem ? 'suggested' : source.wikiMatch,iconId:source.iconId ?? wiki.iconId,icon:options.icon || source.icon,
+            amplifyNegatives:(wiki.amplifyNegatives??source.amplifyNegatives)===true,amplified:source.amplified===true,
             details:source.details,accuracyPercent:source.accuracyPercent===true,slots:source.slots?.length ? source.slots : wiki.slots,tier:source.tier,fraction:source.fraction,observedStats:source.observedStats || source.stats,
             observedStatsComplete:source.statsComplete || source.observedStatsComplete,editedStatKeys:automaticObservation(observation)?[]:Object.keys(normalizeCharacterStats(source.observedStats||source.stats)),baseStats:wiki.stats || source.baseStats,
             unscaledStatKeys:source.unscaledStatKeys,
@@ -691,17 +695,17 @@ export function createCharacterModel({storage=globalThis.localStorage,now=Date.n
         const eligibility=characterEquipmentEligibility(next);if(!eligibility.known)next.catalogIdentity=null;if(!eligibility.canEquip)detach(id);
         state.candidates[state.candidates.indexOf(current)]=next; return result(next);
     }
-    function setTierPreview(id,{tier}={}) {
+    function setTierPreview(id,{tier,amplified=false}={}) {
         const current=get(id);if(!current)return {ok:false,error:'Item card no longer exists.'};
-        if(fullTier(tier)===null)return {ok:false,error:'Choose tier 0–10.'};
+        if(fullTier(tier)===null)return {ok:false,error:'Choose tier 0–11.'};
         const available=characterEquipmentEligibility(current).known&&Object.keys(current.baseStats).length>0,original=Object.keys(current.observedStats).length>0&&current.observedTier===tier;
-        if(original)return setObservedBasis(id);
-        return updateCandidate(id,{tier,fraction:0,statBasis:available?'catalog-tier-preview':'observed',previewWarning:available?'':'Catalog tier preview is unavailable; captured values remain unchanged.'});
+        if(original&&!(tier===11&&amplified))return setObservedBasis(id);
+        return updateCandidate(id,{tier,amplified:tier===11&&amplified===true,fraction:0,statBasis:available?'catalog-tier-preview':'observed',previewWarning:available?'':'Catalog tier preview is unavailable; captured values remain unchanged.'});
     }
     function setObservedBasis(id) {
         const current=get(id);if(!current)return {ok:false,error:'Item card no longer exists.'};
         if(!Object.keys(current.observedStats).length)return {ok:false,error:'No captured item values are available.'};
-        const next=normalizeCandidate({...current,tier:current.observedTier,fraction:current.observedFraction,statBasis:'observed',previewWarning:'',editedFields:current.editedFields.filter(key=>key!=='tier'&&key!=='fraction'),updatedAt:timestamp()});
+        const next=normalizeCandidate({...current,tier:current.observedTier,fraction:current.observedFraction,amplified:false,statBasis:'observed',previewWarning:'',editedFields:current.editedFields.filter(key=>key!=='tier'&&key!=='fraction'),updatedAt:timestamp()});
         state.candidates[state.candidates.indexOf(current)]=next;return result(next);
     }
     function socketBaseline(current){
@@ -715,7 +719,7 @@ export function createCharacterModel({storage=globalThis.localStorage,now=Date.n
         const incoming=Array.isArray(source.augments)?source.augments:raw.augments,known=[...current.augments,...previous.augments],occupied=[],indices=new Set();
         let verified=capacity!==null&&empty!==null&&incoming.length+empty===capacity;
         for(const entry of incoming){
-            const index=entry?.index,name=characterBaseItemName(entry?.name).normalize('NFKC').toLowerCase(),suffix=String(entry?.name||'').match(/\+(10|[0-9])\s*$/),tier=fullTier(entry?.tier)??(suffix?Number(suffix[1]):0);
+            const index=entry?.index,name=characterBaseItemName(entry?.name).normalize('NFKC').toLowerCase(),suffix=String(entry?.name||'').match(/\+(1[01]|[0-9])\s*$/),tier=fullTier(entry?.tier)??(suffix?Number(suffix[1]):0);
             const match=known.find(augment=>augment.index===index&&characterEquipmentEligibility(augment).known&&characterBaseItemName(augment.name).normalize('NFKC').toLowerCase()===name&&augment.tier===tier);
             if(!Number.isInteger(index)||index<0||index>=capacity||indices.has(index)||!match)verified=false;
             indices.add(index);if(match)occupied.push(clone(match));

@@ -108,9 +108,9 @@ const intel = {zone:'Fixture Zone',packVersion:'pack1',profileKey:'MNK|base|Clas
 const key = intelNpcKey(intel.npcs[0],intel);
 const intelShell = panelMarkup('intel');
 assert.match(intelShell,/<div class="intel-controls">[\s\S]*id="intel-item-tier"[\s\S]*id="class-filter"[\s\S]*<\/div><div id="intel-body" class="intel-mob-list"/,'Tier and class controls precede the independent scrolling mob list');
-assert.match(intelShell,/<input id="intel-item-tier" type="range" min="0" max="10" step="1"/,'Overlay item level shares the main item-tier bounds');
+assert.match(intelShell,/<input id="intel-item-tier" type="range" min="0" max="11" step="1"/,'Overlay item level shares the main item-tier bounds');
 assert.doesNotMatch(intelShell,/data-open-view="map"/,'There is no global Intel Map button');
-for(const [value,expected] of [[-1,0],[0,0],[3,3],[10,10],[100,10],[undefined,0]]) assert.equal(intelTierValue(value),expected);
+for(const [value,expected] of [[-1,0],[0,0],[3,3],[10,10],[11,11],[100,11],[undefined,0]]) assert.equal(intelTierValue(value),expected);
 assert.notEqual(key,intelNpcKey(intel.npcs[0],{...intel,itemTier:3}),'Explicit item tier invalidates old lazy stats even without a profile-key change');
 assert.deepEqual(intelMobAction('map',intel.npcs[1],intel.zone),{action:'session:map-focus',payload:{id:'raid-keeper',npc:'Synthetic Keeper',zone:'Fixture Zone',raidInstance:true}},'Map focus carries exact source ID/name, zone and variant');
 assert.deepEqual(intelMobAction('details',intel.npcs[0],intel.zone),{action:'session:open',payload:{view:'npcs',npc:'Synthetic Keeper',zone:'Fixture Zone',raidInstance:false}});

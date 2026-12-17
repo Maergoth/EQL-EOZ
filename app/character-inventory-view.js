@@ -78,7 +78,7 @@ export function characterItemTitleMarkup(card){
     return characterItemboxTitleMarkup(characterItemLabel(card),{title:characterEquipmentEligibility(card).known?card.wikiTitle:''});
 }
 export function characterTierControlsMarkup(card){
-    return `<div class="character-tier-controls"><label><span>Item tier</span> <output data-card-tier-value>+${card.tier??0}</output><input data-card-tier type="range" min="0" max="10" step="1" value="${card.tier??0}" aria-label="Selected item tier"></label>${Object.keys(card.observedStats).length?'<div class="capture-actions"><button class="text-button" type="button" data-card-observed-basis>Use captured stats</button></div>':''}</div>`;
+    return `<div class="character-tier-controls"><label><span>Item tier</span> <output data-card-tier-value>+${card.tier??0}</output><input data-card-tier type="range" min="0" max="11" step="1" value="${card.tier??0}" aria-label="Selected item tier"></label><label ${card.tier===11?'':'hidden'}><input data-card-amplified type="checkbox" ${card.amplified?'checked':''}> Amplified</label>${Object.keys(card.observedStats).length?'<div class="capture-actions"><button class="text-button" type="button" data-card-observed-basis>Use captured stats</button></div>':''}</div>`;
 }
 export function characterItemStatBodyMarkup(card){
     const read=characterItemStats(card),known=characterEquipmentEligibility(card).known;

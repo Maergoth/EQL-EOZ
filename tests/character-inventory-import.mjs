@@ -6,10 +6,11 @@ import {createCharacterModel,characterEquipmentEligibility,CHARACTER_STORAGE_KEY
 
 const memory=()=>{const data=new Map();return {getItem:key=>data.get(key)||null,setItem:(key,value)=>data.set(key,value)};};
 const labels=['Any Slot','Ear','Head','Face','Ear','Neck','Shoulders','Arms','Back','Wrist','Wrist','Range','Hands','Primary','Secondary','Fingers','Fingers','Chest','Legs','Feet','Waist','Ammo','Any Slot'];
-function fixture({head='Synthetic Export Cap +3',headId=101,extra=[]}={}){
+function fixture({headSockets=[],head='Synthetic Export Cap +3',headId=101,extra=[]}={}){
     const worn=labels.map((location,index)=>{
         let name='Empty',id=0;if(index===2){name=head;id=headId;}if(index===1||index===4){name='Synthetic Equal Ear +4';id=202;}
         const lines=[[location,name,id,id?1:0,11].join('\t')];
+        if(index===2)lines.push(...headSockets);
         if(index===1)lines.push('Ear-Slot2\tSynthetic Edge (Exaltation) +2\t702\t1\t0','Ear-Slot7\tEmpty\t0\t0\t0','Ear-Slot10\tSynthetic Spark (Exaltation)\t703\t1\t0');
         if(index===4)lines.push('Ear-Slot1\tSynthetic Other (Exaltation)\t704\t1\t0');return lines.join('\n');
     });
@@ -22,6 +23,13 @@ assert(model.assign(manual.id,'waist').ok);model.setStatSnapshot('base',{stats:{
 const parsed=fixture(),immutable=structuredClone(parsed),file={name:'C:\\private\\Synthetic_Realm-inventory.txt',bytes:5000,modifiedAt:900,sha256:'a'.repeat(64)};
 const presentNames=new Set(['Synthetic Equal Ear','Synthetic Stored Cap','Synthetic Edge (Exaltation)','Synthetic Other (Exaltation)']);
 const resolveItem=entry=>entry.baseName===catalog.name?{item:catalog}:presentNames.has(entry.baseName)?{item:{name:entry.baseName,wikiTitle:entry.baseName}}:null;
+for(const [slot,expected] of [[10,false],[11,true]]){
+    const test=createCharacterModel({storage:memory()});
+    const parsedTop=fixture({head:'Synthetic Export Cap +11',headSockets:['Head-Slot'+slot+'\tSynthetic Edge (Exaltation)\t702\t1\t0']});
+    assert(test.applyInventoryExport(parsedTop,{resolveItem,file}).ok);
+    const state=test.snapshot(),top=state.candidates.find(card=>card.id===state.equipment.head);
+    assert.equal(top.tier,11);assert.equal(top.amplified,expected,'Slot '+slot+' on an imported +11');
+}
 let imported=model.applyInventoryExport(parsed,{resolveItem,file});
 assert(imported.ok);assert(imported.saved);assert.equal(imported.equippedCount,3);assert.equal(imported.importedCount,6);assert.equal(imported.keyringCount,2);assert.equal(imported.rejectedCount,4);assert.deepEqual(parsed,immutable,'Import never mutates the parser result');
 let snapshot=model.snapshot(),head=snapshot.candidates.find(card=>card.id===snapshot.equipment.head),earA=snapshot.candidates.find(card=>card.id===snapshot.equipment.ear1),earB=snapshot.candidates.find(card=>card.id===snapshot.equipment.ear2);

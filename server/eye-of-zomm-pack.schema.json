@@ -225,6 +225,9 @@
               "type": "string"
             }
           },
+          "amplifyNegatives": {
+            "type": "boolean"
+          },
           "contributionCard": {
             "$ref": "#/$defs/contributionCard"
           },

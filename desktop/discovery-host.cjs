@@ -3,7 +3,7 @@ const path = require('node:path');
 const {DiscoveryNoticeWindow}=require('./discovery-notice-window.cjs');
 const CHANNEL = 'eye-of-zomm:discovery';
 const SPAWN_CHANNEL = 'eye-of-zomm:spawn-prompt';
-const itemIdentity = value => String(value || '').normalize('NFKC').replace(/_/g,' ').replace(/[\u2018\u2019`]/g,"'").replace(/\s*\+(?:10|[0-9])\s*$/,'').replace(/\s*\(Exaltation\)\s*$/i,'').replace(/\s*\+(?:10|[0-9])\s*$/,'').replace(/\s+/g,' ').trim().toLowerCase();
+const itemIdentity = value => String(value || '').normalize('NFKC').replace(/_/g,' ').replace(/[\u2018\u2019`]/g,"'").replace(/\s*\+(?:1[01]|[0-9])\s*$/,'').replace(/\s*\(Exaltation\)\s*$/i,'').replace(/\s*\+(?:1[01]|[0-9])\s*$/,'').replace(/\s+/g,' ').trim().toLowerCase();
 
 // Pending catalog suggestions and user-requested clipboard capture only.
 // Suggestions use a dedicated non-activating window, independent of Timers.

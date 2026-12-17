@@ -459,6 +459,12 @@ presentation. Use [the shared formula contract](docs/SHARED_ITEM_SCALING.md),
 [tier-zero verification](docs/TIER_ZERO_VERIFICATION.md) and
 [base recovery](docs/CHARACTER_CATALOG_BASE_RECOVERY.md).
 
+Keep the Itempage `Neg` field and the +11 Amplification slot independent.
+The former is catalog metadata (`amplifyNegatives`) and the latter is an
+individual preview or inventory fact (`amplified`). Test the exporter with
+`node scripts/check-exporter.mjs` and run the shared formula, character,
+inventory, overlay and contribution suites after synchronization.
+
 Do not create an independent formula in a view. Preserve explicit zero, negative,
 unknown and absent as distinct inputs. Canonical aliases must take the same
 path. Contextual Void recovery cannot invent a base zero; a proposed base must

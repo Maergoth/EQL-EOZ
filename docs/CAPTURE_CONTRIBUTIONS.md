@@ -104,6 +104,18 @@ screenshot, account data, capture frames, tokens or real logs.
    examine into a base-stat wiki item or add an augment's stats twice. Prefer a
    known catalog match; unresolved tiers/augments need user review.
 
+## Item penalties and +11
+
+Use **Do motes strengthen penalties?** only when you have checked the item.
+Choose **Yes** for `Neg=yes` or **No** for `Neg=no`. **Leave unchanged**
+preserves the existing field. New pages omit it by default. At rank 5 a
+base of −25 displays as −37 with Yes and −13 with No or an omitted field.
+
+The **Amplified** preview at +11 represents the Amplification Exaltation
+slot. An Augmented title can refer to a different slot. Keep modified
+readings out of tier-zero contributions. Use a confirmed unmodified
+reading to verify any proposed base values.
+
 ## Capture ownership and controls
 
 - Screen reading is disabled by default in Settings, with source selection and

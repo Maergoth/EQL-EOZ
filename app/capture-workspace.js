@@ -452,7 +452,7 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         if(!candidate){liveMatchesView?.dispose();liveMatchesView=null;host.innerHTML='<p class="empty-state">Choose a discovery to review. For an item you were given, use <strong>Add a page manually</strong> and enter its details. Screen Reading fills drafts from loot messages or item links in chat.</p>';return;}
         const summary=contributionUpdateSummary(candidate),isNewZone=candidate.kind==='zone'&&!summary.updating,candidateEra=contributionEraForCandidate(candidate,{legacy:true}),displayEra=summary.updating?candidateEra:publicationEraAtTime();
         const fields=isNewZone?zoneCreationFields(candidate.fields):candidate.kind==='item'?withDefaultItemStatLines(candidate.fields):{...candidate.fields};
-        const keys=candidate.kind==='npc'?['notable','level','race','class','location','respawnTime','AC','HP','special','knownLoot']:candidate.kind==='zone'?['whoName','knownNPCs','knownLoot']:candidate.kind==='spell'?['castTime','duration','effect','mana']:['classes','slots','races','iconId','effectName','effectType','effectCastTime','effectLevel'];
+        const keys=candidate.kind==='npc'?['notable','level','race','class','location','respawnTime','AC','HP','special','knownLoot']:candidate.kind==='zone'?['whoName','knownNPCs','knownLoot']:candidate.kind==='spell'?['castTime','duration','effect','mana']:['classes','slots','races','iconId','amplifyNegatives','effectName','effectType','effectCastTime','effectLevel'];
         const effects=contributionItemEffects({fields:Object.fromEntries(Object.entries(fields).map(([key,value])=>[key,{...value,confirmed:true}]))}),effect=effects[0];
         for(const key of keys)if(!fields[key])fields[key]={value:key==='effectName'?effect?.name||'':key==='effectType'?effect?.type||'':key==='effectCastTime'?effect?.castTime||'':key==='effectLevel'?effect?.level||'':['knownLoot','knownNPCs','classes','slots','races'].includes(key)?[]:'',confirmed:false};
         const displayCandidate={...candidate,fields},localMatches=matches?.candidateId===candidate.id?matches.matches:queue.matches(candidate);
@@ -465,7 +465,9 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         const form=$('[data-candidate-form]');form.dataset.reviewCandidateId=candidate.id;form.elements.raid.indeterminate=candidate.instance==='unknown'&&!isNewZone;contributionChoices=mountContributionChoicePickers({root:form});form.dataset.originalCandidate=JSON.stringify({...Object.fromEntries(['name','title','zone','era','playerText'].map(key=>[key,candidate[key]])),era:displayEra});
         const availability=()=>{$('[data-prepare-contribution]').disabled=publishing||!selected();};
         const bindMatches=()=>form.querySelectorAll('[data-use-existing]').forEach(button=>button.onclick=()=>{const current=saveCandidate();matches=null;queue.update(current.id,{title:button.dataset.useExisting,intent:'update',matchesReviewed:false,planId:null});invalidatePlan();renderQueue();renderCandidate();});bindMatches();
-        form.oninput=event=>{if(event.target.name==='raid'){form.dataset.instanceEdited='true';form.elements.raid.indeterminate=false;form.querySelector('[data-instance-unknown]')?.remove();}markContributionEdited();const destinationField=['name','title'].includes(event.target.name)?event.target.name:null;if(destinationField)matches=null;const saved=saveCandidate({destinationField});if(!saved){invalidatePlan();renderQueue();renderCandidate();return;}updateZoneCreationVisibility(form);invalidatePlan();availability();if(event.target.name==='raid')form.querySelectorAll('[data-source-instance]').forEach((label,index)=>{const source=saved.sources[index];if(source)label.textContent=' · '+sourceInstanceLabel(source,saved);});if(['name','title','zone','raid','intent'].includes(event.target.name)){form.querySelector('[data-contribution-destination-host]').innerHTML=contributionDestinationHintsMarkup(saved,{pack:getPack(),resolver:contributionResolver()});renderQueue();}if(['name','title'].includes(event.target.name)){$('[data-live-matches-status]').textContent='';$('[data-match-results]').innerHTML=contributionMatchesMarkup(saved,queue.matches(saved));bindMatches();}if(event.target.name==='intent'){matches=null;renderQueue();renderCandidate();}};
+        form.oninput=event=>{if(event.target.name==='raid'){form.dataset.instanceEdited='true';form.elements.raid.indeterminate=false;form.querySelector('[data-instance-unknown]')?.remove();}markContributionEdited();const destinationField=['name','title'].includes(event.target.name)?event.target.name:null;if(destinationField)matches=null;const saved=saveCandidate({destinationField});if(!saved){invalidatePlan();renderQueue();renderCandidate();return;}
+            if(event.target.closest('[data-field-key="amplifyNegatives"]'))itemBaseUi?.refreshPenalty();
+            updateZoneCreationVisibility(form);invalidatePlan();availability();if(event.target.name==='raid')form.querySelectorAll('[data-source-instance]').forEach((label,index)=>{const source=saved.sources[index];if(source)label.textContent=' · '+sourceInstanceLabel(source,saved);});if(['name','title','zone','raid','intent'].includes(event.target.name)){form.querySelector('[data-contribution-destination-host]').innerHTML=contributionDestinationHintsMarkup(saved,{pack:getPack(),resolver:contributionResolver()});renderQueue();}if(['name','title'].includes(event.target.name)){$('[data-live-matches-status]').textContent='';$('[data-match-results]').innerHTML=contributionMatchesMarkup(saved,queue.matches(saved));bindMatches();}if(event.target.name==='intent'){matches=null;renderQueue();renderCandidate();}};
         form.addEventListener('click',event=>{if(event.target.closest('[data-source-toggle],[data-add-source],[data-loot-kind],[data-add-loot],[data-remove-attachment],[data-contribution-file],[data-contribution-paste]'))markContributionEdited();},true);
         form.onsubmit=event=>{event.preventDefault();void act(preparePlan);};
         liveMatchesView=mountContributionLiveMatches({form,candidate,lookup:liveMatchesLookup,isActive:()=>!publishing&&contributionTab==='discoveries'&&Boolean(root.closest('.view.is-active')),onResult(result){
@@ -910,15 +912,18 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         itemTooltip.style.left=`${Math.max(8,Math.min(viewport.innerWidth-size.width-8,rect.right+12+size.width<viewport.innerWidth?rect.right+12:rect.left-size.width-12))}px`;
         itemTooltip.style.top=`${Math.max(8,Math.min(viewport.innerHeight-size.height-8,rect.top))}px`;
     }
-    function updateTooltipTier(value){
-        if(publishing||!tooltipCardId)return;const result=character.setTierPreview(tooltipCardId,{tier:value,fraction:0});if(!result.ok)return warning(result.error);
+    function updateTooltipTier(value,amplified=false){
+        if(publishing||!tooltipCardId)return;const result=character.setTierPreview(tooltipCardId,{tier:value,amplified,fraction:0});if(!result.ok)return warning(result.error);
         shareImage=null;if(walkthrough.snapshot().active)walkthrough.rememberItem?.(result.candidate);
         const card=result.candidate,title=itemTooltip.querySelector('.character-item-detail-title'),stats=itemTooltip.querySelector('[data-tooltip-item-stats]');
         if(title)title.outerHTML=characterItemTitleMarkup(card);if(stats)stats.innerHTML=characterItemStatBodyMarkup(card);
+        const amp=itemTooltip.querySelector('[data-card-amplified]');
+        if(amp){amp.parentElement.hidden=card.tier!==11;amp.checked=card.amplified===true;}
         const output=itemTooltip.querySelector('[data-card-tier-value]');if(output)output.textContent='+'+card.tier;
         if(selectedCard===card.id){const editor=$('[data-character-editor]',characterRoot);editor.querySelector('[data-selected-item-title]').innerHTML=characterItemTitleMarkup(card);editor.querySelector('[data-selected-item-stats]').innerHTML=characterItemStatBodyMarkup(card);editor.querySelector('[data-card-tier]').value=card.tier;editor.querySelector('[data-card-tier-value]').textContent='+'+card.tier;}
         updateCharacterItemTierMarkup(characterRoot,card);
     }
+    listen(itemTooltip,'change',event=>{if(event.target.matches('[data-card-amplified]'))updateTooltipTier(11,event.target.checked);});
     listen(itemTooltip,'input',event=>{if(event.target.matches('[data-card-tier]'))updateTooltipTier(Number(event.target.value));});
     listen(itemTooltip,'click',event=>{const card=character.snapshot().candidates.find(item=>item.id===tooltipCardId);if(!card||publishing)return;if(event.target.closest('[data-card-observed-basis]')){const result=character.setObservedBasis(card.id);if(result.ok)itemTooltip.querySelector('[data-tooltip-item-stats]').innerHTML=characterItemStatBodyMarkup(result.candidate);}});
     function commitSocketChange(result,id){
@@ -995,9 +1000,12 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
             const current=result.candidate,range=host.querySelector('[data-card-tier]');
             host.querySelector('[data-selected-item-title]').innerHTML=characterItemTitleMarkup(current);
             host.querySelector('[data-selected-item-stats]').innerHTML=characterItemStatBodyMarkup(current);
+            const amp=host.querySelector('[data-card-amplified]');
+            amp.parentElement.hidden=current.tier!==11;amp.checked=current.amplified===true;
             range.value=current.tier??0;host.querySelector('[data-card-tier-value]').textContent=`+${current.tier??0}`;
 
         };
+        host.querySelector('[data-card-amplified]').onchange=event=>{if(!publishing)updateTierView(character.setTierPreview(card.id,{tier:11,amplified:event.target.checked}));};
         host.querySelector('[data-card-tier]').oninput=event=>{if(!publishing)updateTierView(character.setTierPreview(card.id,{tier:Number(event.target.value),fraction:0}));};
         const observedButton=host.querySelector('[data-card-observed-basis]');if(observedButton)observedButton.onclick=()=>{if(!publishing)updateTierView(character.setObservedBasis(card.id));};
         renderItemMatches(card);host.querySelector('[data-item-match-query]').oninput=event=>renderItemMatches(card,event.target.value);

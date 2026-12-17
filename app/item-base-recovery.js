@@ -18,7 +18,7 @@ const ALIASES = Object.freeze({MANA:'MP',ENDURANCE:'END',WEIGHT:'WT',DAMAGE:'DMG
     DAMAGEBONUS:'DMG_BONUS',DAMAGE_BONUS:'DMG_BONUS',BACKSTAB:'BACKSTAB_DMG',BACKSTAB_DAMAGE:'BACKSTAB_DMG',BACKSTABDAMAGE:'BACKSTAB_DMG',ATTACKSPEED:'ATTACK_SPEED',ATTACK:'ATK'});
 const canonical = value => {const key=String(value??'').trim().replace(/[\s.-]+/g,'_').toUpperCase().slice(0,80);return ALIASES[key]||key;};
 const finite = value => typeof value==='number'&&Number.isFinite(value);
-// Authored Void shares the forward resist family, but an isolated observation
+// Authored Void gains one per rank, but an isolated observation
 // cannot distinguish an intrinsic base from context-generated Void.
 const familyOf = key => key==='SV_CORRUPTION'?null:STATIC.has(key)?'static':['primary','flat','damage','backstab','range','weight'].includes(itemStatFamily(key))?itemStatFamily(key):null;
 const point = (index,unit) => index/unit;
@@ -27,10 +27,11 @@ function context(options={}) {
     const tier=options?.tier,fraction=options?.fraction,augmentStatus=options?.augmentStatus;
     const maximum=getItemScalingRules().maxTier;
     if(!Number.isInteger(tier)||tier<0||tier>maximum)return {reason:'unknown-or-invalid-tier'};
-    if(!Number.isInteger(fraction)||fraction<0||fraction>=2**tier||tier===maximum&&fraction!==0)return {reason:'unknown-or-invalid-fraction'};
+    if(!Number.isInteger(fraction)||fraction<0||fraction>=2**tier||tier>=getItemScalingRules().mergeMaxTier&&fraction!==0)return {reason:'unknown-or-invalid-fraction'};
     if(!['none','excluded'].includes(augmentStatus))return {reason:'unverified-augment-or-modifier-context'};
     if(augmentStatus==='none'&&Array.isArray(options.augments)&&options.augments.length)return {reason:'contradictory-augment-context'};
-    return {tier,fraction,augmentStatus};
+    if(options.amplified===true&&tier!==maximum)return {reason:'contradictory-augment-context'};
+    return {tier,fraction,augmentStatus,amplifyNegatives:options.amplifyNegatives===true,amplified:options.amplified===true,slots:options.slots};
 }
 function domain(family,bounds) {
     const unit=family==='weight'?10:1,absoluteMin=family==='weight'?0:ITEM_BASE_RECOVERY_LIMITS.min,absoluteMax=ITEM_BASE_RECOVERY_LIMITS.max;
@@ -54,7 +55,7 @@ function lastAtMost(low,high,target,forward) {
     return left;
 }
 function inverseRanges(key,observed,state,bounds,family) {
-    const {min,max,unit}=bounds,forward=index=>scaleItemStat(key,point(index,unit),state.tier,{fraction:state.fraction});
+    const {min,max,unit}=bounds,forward=index=>scaleItemStat(key,point(index,unit),state.tier,state);
     // Primary scaling has a genuine discontinuity between -11 and -10 near
     // the cap. Searching that whole domain as one monotone curve loses valid
     // penalties/zeroes. Every branch is independently monotone on this grid.
@@ -94,6 +95,7 @@ export function recoverItemBaseStat(inputKey,observed,options={}) {
     const key=canonical(inputKey),family=familyOf(key),state=context(options),bounds=domain(family,options?.bounds);
     const provenance={version:ITEM_BASE_RECOVERY_VERSION,...ITEM_BASE_RECOVERY_CONTRACT,key,inputKey:String(inputKey??'').slice(0,80),
         tier:Number.isInteger(options?.tier)?options.tier:null,fraction:Number.isInteger(options?.fraction)?options.fraction:null,
+        amplifyNegatives:state.amplifyNegatives===true,amplified:state.amplified===true,
         augmentStatus:options?.augmentStatus||'unknown',domain:bounds?{min:point(bounds.min,bounds.unit),max:point(bounds.max,bounds.unit),step:bounds.step}:null,
         assumptions:['observed item stats exclude augments and other modifiers','integer base stats; weight uses tenths','current forward rules apply'],
         limits:['bounded base domain','an inverse is not proof that OCR or item identity is correct','no automatic publication']};
@@ -134,5 +136,5 @@ export function isItemBaseCandidate(key,base,observed,options={}) {
     const result=recoverItemBaseStat(key,observed,options);
     if(!['exact','range'].includes(result.status)||!finite(base))return false;
     const inRange=result.ranges.some(range=>base>=range.min&&base<=range.max&&Math.abs((base-range.min)/range.step-Math.round((base-range.min)/range.step))<1e-7);
-    return inRange&&scaleItemStat(result.key,base,options.tier,{fraction:options.fraction})===observed;
+    return inRange&&scaleItemStat(result.key,base,options.tier,options)===observed;
 }

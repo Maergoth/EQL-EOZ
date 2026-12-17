@@ -79,5 +79,6 @@ export function scaledItemStats(item={},fullLevel,options={}) {
     }
     // Unknown authored keys still establish field presence. In particular, a
     // null Void alias must suppress generated Void rather than create two fields.
-    return {...engine.scaleItemStats({...known,...unknown},fullLevel,{...options,slots,accuracyPercent}),...unknown};
+    return {...engine.scaleItemStats({...known,...unknown},fullLevel,{...options,slots,accuracyPercent,
+        amplifyNegatives:item.amplifyNegatives===true,amplified:(options.amplified??item.amplified)===true}),...unknown};
 }

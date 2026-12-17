@@ -339,7 +339,7 @@ physical copies require review rather than a guessed merge or extra card.
 
 ### Catalog identity and physical copies
 
-Names display their tier once. Complete repeated trailing `+0` through `+10`
+Names display their tier once. Complete repeated trailing `+0` through `+11`
 decorations are removed from the base name; the independently observed or edited
 tier/progress remains separate. This cleanup never guesses a tier from text.
 The original `observedName`, pane text, numeric uncertainty and journal evidence
@@ -381,7 +381,7 @@ Their immediate updates preserve the focused control and scroll position.
 Choosing a different tier uses a labeled catalog-base preview with changed values
 green; observed values, original tier/progress and evidence remain intact.
 Use captured stats restores the observed basis. Missing or unsupported catalog
-data and unknown progress remain unknown. Tier 10 uses progress zero. Saving the
+data and unknown progress remain unknown. Tiers 10 and 11 use progress zero. Saving the
 advanced form does not restore a stale tier from when that form opened.
 
 X removes the physical card and blocks held/queued rereads for that reading pass,

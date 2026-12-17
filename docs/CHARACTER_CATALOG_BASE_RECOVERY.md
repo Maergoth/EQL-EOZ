@@ -114,10 +114,10 @@ proves that a wiki item does not exist. Catalog read failures leave manual card
 entry/review available, but unresolved cards cannot equip. No search request goes
 to the wiki or another service.
 
-Character has an independent **Item Level Slider** for tiers 0–10 and an explicit
-integer fractional-progress field. Tier 10 is capped at the wiki maximum and
-accepts progress zero only; lower tiers accept 0 through 2^tier − 1. These controls do not change the main Items,
-Zone & loot or map sliders. Hover, keyboard-focus or select a result to see its
+Character has an independent **Item Level Slider** for whole tiers 0–11.
+At +11 use **Amplified** for a filled Amplification slot. Tiers 10 and 11
+accept zero progress only. These controls leave the main Items, Zone & loot
+and map sliders unchanged. Hover, keyboard-focus or select a result to see its
 cached icon, canonical title, compatible slots and stat preview. Arrow keys move
 between results; normal Tab/Enter controls remain available. Adjusted values use
 the existing `scaleItemStat` helper and green modified-stat presentation, with
@@ -135,7 +135,7 @@ ordinary editor, assignment warnings, inventory bounds and persistence apply.
 
 `resolveCharacterCatalog(pack,name,{limit?})` is full-name resolution, separate
 from the flexible token search above. It ignores complete repeated trailing
-`+0` through `+10` name decorations, case, accents and punctuation, but does not
+`+0` through `+11` name decorations, case, accents and punctuation, but does not
 infer an item's numeric tier or progress. Exact display-name/wiki-title matches
 take precedence. A unique one-character insertion, deletion or substitution, or
 one `rn`/`m` OCR-glyph confusion, may canonicalize a new item read. Names under
@@ -249,7 +249,9 @@ recovers base5, while a zeroed penalty has several possible bases. Integer
 stats off their observed unit grid remain unknown.
 
 Tier and fraction must both be explicit, valid integers. An unreadable fraction
-never becomes zero; tier10 rejects nonzero progress, matching the wiki cap.
+stays unknown. Tiers 10 and 11 reject nonzero progress. The `Neg` choice
+is part of the review fingerprint. Changing it requires the new result
+to pass the same forward checks.
 Recovery requires `augmentStatus:'none'` or `'excluded'` under an explicit review
 that the observed values exclude augments and other modifiers. `'included'` and
 `'unknown'` are blocked; the engine never subtracts guessed or catalog augment
@@ -266,7 +268,7 @@ manually entered zero: a zero is not evidence of an intrinsic tier-zero value.
 Directly authored tier-zero item fields still retain positive, zero and negative
 Void values. Existing recorded examine values and character totals never rescale.
 
-Rank 10 has fraction zero. Forward weight now uses the wiki's exact ceiling,
+Ranks 10 and 11 have fraction zero. Forward weight now uses the wiki's exact ceiling,
 including its floating-point boundaries. Positive-tier weight inverse ranges
 remain diagnostic with `status:'unknown'` until that inverse is independently
 certified; they are not accepted as base proposals. Tier-zero weight can be exact

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createLiveWikiOverlay,applyLiveWikiOverlay} from '../app/live-wiki-overlay.js';
+import {scaledItemStats} from '../app/item-scaling.js';
 import {createWikiResolver} from '../app/wiki-identity.js';
 import {classifyCachedLoot} from '../app/loot-classification.js';
 import {cachedContributionCoverage} from '../app/contribution-coverage.js';
@@ -12,6 +13,11 @@ const count={lootSourceCount:1,lootSourceCountComplete:true,lootSourceNpcs:[old]
 const base={meta:{schemaVersion:3,version:'synthetic-live-cache',sample:false,wikiEntitiesComplete:true,lootSourceCountsVersion:2},items:[{name:item,wikiTitle:item,revisionId:10,stats:{HP:10},dropSources:[],...count},{name:other,wikiTitle:other,stats:{HP:5},...count}],npcs:[{name:npc,wikiTitle:npc,zone,revisionId:20},{name:old,wikiTitle:old,zone}],zones:[{name:zone,wikiTitle:zone},{name:raidZone,wikiTitle:raidZone}],wikiEntities:{items:[item,other],npcs:[npc,old],titles:[item,other,npc,old,zone,raidZone]},lootSourceCounts:{[item]:structuredClone(count),[other]:structuredClone(count)},lootSets:{'Synthetic Armor Set':{items:[other],complete:true}}};
 const before=structuredClone(base),entry=(title,revision,content,extra={})=>({title,namespace:0,revision,content,categories:[],fetchedAt:new Date(now).toISOString(),aliases:[],source:'public-wiki',origin:'https://eqlwiki.com',...extra});
 const itemEntry=entry(item,11,'{{Itempage|itemname='+item+'|statsblock=HP: 20<br>DMG: 3<br>Class: ALL<br>Slot: PRIMARY SECONDARY|dropsfrom=[['+zone+']]\n* [['+npc+']]|notes=Fresh literal wiki detail}}',{aliases:['Synthetic Relic Alias']});
+for(const [neg,hp] of [['|Neg=YES',-37],['|Neg=no',-13],['|neg=yes',-13],['',-13]]){
+    const page=entry(item,11,'{{Itempage|itemname='+item+'|statsblock=HP: -25'+neg+'}}');
+    const live=createLiveWikiOverlay({now:()=>now}).apply(base,[page]).items.find(value=>value.name===item);
+    assert.equal(scaledItemStats(live,5).HP,hp,'Live Neg '+neg);
+}
 const npcEntry=entry(npc,21,'{{Namedmobpage|name='+npc+'|zone=[['+zone+']]|level=25-30|location=1, -2, 3|known_loot=* {{:'+item+'}} (for [['+other+']])\nQuest turn-in: [['+other+']]\nAlways drops two pieces of [[Synthetic Armor Set]]|common_loot=?}}',{categories:[zone,'Undead']});
 const overlay=createLiveWikiOverlay({now:()=>now}),result=overlay.apply(base,[itemEntry,npcEntry]);
 assert.notEqual(result,base);assert.deepEqual(base,before,'Temporary enrichment never mutates the shipped snapshot');assert.equal(result.meta,base.meta,'No dataset version, global completeness or counts schema is invented');

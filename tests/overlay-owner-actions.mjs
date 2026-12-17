@@ -55,8 +55,14 @@ assert.equal(context.overlayMapFocus.sequence,2,'Rejected stale commands cannot 
 await context.handle({action:'session:item-tier',payload:{tier:10}});
 assert.equal(context.settings.itemTier,10);assert(calls.some(call=>call[0]==='saved'&&call[1]===10));
 assert(calls.some(call=>call[0]==='render'));assert(calls.some(call=>call[0]==='tooltip'));
-for(const tier of [-1,11,1.5,'5',NaN])await assert.rejects(context.handle({action:'session:item-tier',payload:{tier}}),/Base to 10/);
+for(const tier of [-1,12,1.5,'5',NaN])await assert.rejects(context.handle({action:'session:item-tier',payload:{tier}}),/Base to 11/);
 assert.equal(context.settings.itemTier,10,'Invalid overlay values cannot corrupt the shared item level');
+for(const amplified of [true,false]){
+    await context.handle({action:'session:item-tier',payload:{tier:11,amplified}});
+    assert.equal(context.settings.itemTier,11);
+    assert.equal(context.settings.itemAmplified,amplified);
+}
+await context.handle({action:'session:item-tier',payload:{tier:10}});
 await context.handle({action:'session:crawl-mode',payload:{enabled:true}});
 assert.equal(context.crawlMode.snapshot().enabled,true);
 

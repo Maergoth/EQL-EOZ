@@ -74,6 +74,7 @@ body[data-panel=intel] #panel-content{display:flex;flex-direction:column;overflo
 .chrome-button{width:max(18px,calc(18px * var(--font-scale)));height:max(20px,calc(20px * var(--font-scale)))}
 .swing-idle,body[data-panel=timers] .empty{height:auto;min-height:calc(22px * var(--font-scale))}
 .intel-filter-row{grid-template-columns:auto minmax(16px,1fr) auto auto}
+#intel-amp-label{grid-column:1/-1;grid-row:2;justify-self:start}
 .intel-crawl-label{white-space:nowrap;font-size:.95em}
 .npc-row.is-defeated{opacity:.48}
 .npc-row.is-defeated .npc-name{text-decoration:line-through;text-decoration-thickness:1px;cursor:default}

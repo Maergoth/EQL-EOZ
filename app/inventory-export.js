@@ -16,7 +16,7 @@ const integer=(value,line,label,max=2147483647)=>{
     return Number(value);
 };
 function itemName(name){
-    const match=/\s+\+(10|[0-9])$/u.exec(name);
+    const match=/\s+\+(1[01]|[0-9])$/u.exec(name);
     return {name,baseName:match?name.slice(0,match.index).trimEnd():name,tier:match?Number(match[1]):0};
 }
 function fieldsAt(line,index,count,{trailingBlank=false}={}){

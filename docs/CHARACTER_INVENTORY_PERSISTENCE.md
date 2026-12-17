@@ -126,7 +126,9 @@ recognition and does not claim that every unobserved tooltip was readable.
 
 - The selected item's tier slider and fractional progress are above the closed
   advanced editor. Updates keep the same focused control and surrounding scroll
-  position. Unknown tier/progress stay explicit; tier 10 uses progress zero.
+  position. Unknown tier/progress stay explicit; tiers 10 and 11 use progress zero. At +11 a filled
+  Exaltation in source slot 11 enables the Amplified preview. Other slots
+  do not imply Amplification.
 - Changing tier previews known catalog base values, with modified values green.
   Original observed stats/text/evidence and observed tier/progress remain
   separate. **Use captured stats** restores that basis. Missing base data,

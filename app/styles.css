@@ -142,6 +142,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[t
 .item-card-heading h3{overflow:hidden;text-overflow:ellipsis}
 .item-empty-state{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
 .item-empty-state .secondary-button{padding:6px 9px;font-size:calc(10px * var(--ui-font-scale,1))}
+#item-amplified-label[hidden],.map-loot-controls label[hidden],.character-tier-controls label[hidden],.character-catalog-controls label[hidden]{display:none}
 .item-tier-control strong{min-width:44px;color:#e4cf83}
 .tooltip-stat.is-scaled strong,.stat.is-scaled strong{color:#86dc8c!important;font-weight:700!important}
 .tooltip-stat strong small{color:#777;font-size:calc(9px * var(--ui-font-scale,1));font-weight:400}

@@ -109,7 +109,7 @@ assert.notEqual(stale.baseRecovery.sourceFingerprint,confirmed.baseRecovery.sour
 assert.equal(validateItemBaseReview(stale).ok,false,'A review from a different bundled formula identity requires review');
 const priorRules=JSON.parse(getItemScalingIdentity());priorRules.revision=1;
 const priorFingerprint=JSON.parse(confirmed.baseRecovery.sourceFingerprint);priorFingerprint[priorFingerprint.length-1]=JSON.stringify(priorRules);
-assert.equal(getItemScalingRevision(),4,'Authored Void scaling ships as a new formula revision');
+assert.equal(getItemScalingRevision(),5,'Item penalty and amplification scaling ships as a new formula revision');
 assert.equal(validateItemBaseReview({...confirmed,baseRecovery:{...confirmed.baseRecovery,sourceFingerprint:JSON.stringify(priorFingerprint)}}).ok,false,'The prior rounded-primary revision cannot authorize a new write, even when this particular base still roundtrips');
 console.log('Item base review: explicit exact/range choices, context/source/stat invalidation, preserved prose and observations, verified outgoing text, inference markers and replay persistence passed.');
 

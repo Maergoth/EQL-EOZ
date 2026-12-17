@@ -7,8 +7,8 @@ const groups=new Set(['equipment','inventory','bank','shared-bank','personal-dep
 const exact=value=>String(value??'').normalize('NFKC').replace(/_/g,' ').replace(/\s+/gu,' ').trim().toLowerCase();
 const rowError=()=>{throw Error('The inventory export contains an invalid physical item row.');};
 function validate(entry,{empty=false}={}){
-    if(!entry||typeof entry!=='object'||Array.isArray(entry)||typeof entry.location!=='string'||!entry.location.trim()||entry.location.length>180||typeof entry.name!=='string'||entry.name.length>240||typeof entry.baseName!=='string'||entry.baseName.length>240||/[\u0000-\u001f\u007f]/u.test(entry.location+entry.name+entry.baseName)||!Number.isSafeInteger(entry.itemId)||entry.itemId<0||entry.itemId>2147483647||!Number.isInteger(entry.count)||entry.count<0||entry.count>1e9||!Number.isInteger(entry.tier)||entry.tier<0||entry.tier>10)rowError();
-    const rank=/\s+\+(10|[0-9])$/u.exec(entry.name);
+    if(!entry||typeof entry!=='object'||Array.isArray(entry)||typeof entry.location!=='string'||!entry.location.trim()||entry.location.length>180||typeof entry.name!=='string'||entry.name.length>240||typeof entry.baseName!=='string'||entry.baseName.length>240||/[\u0000-\u001f\u007f]/u.test(entry.location+entry.name+entry.baseName)||!Number.isSafeInteger(entry.itemId)||entry.itemId<0||entry.itemId>2147483647||!Number.isInteger(entry.count)||entry.count<0||entry.count>1e9||!Number.isInteger(entry.tier)||entry.tier<0||entry.tier>11)rowError();
+    const rank=/\s+\+(1[01]|[0-9])$/u.exec(entry.name);
     if(entry.baseName!==(rank?entry.name.slice(0,rank.index).trimEnd():entry.name)||entry.tier!==(rank?Number(rank[1]):0))rowError();
     if(entry.empty===true){if(!empty||entry.itemId!==0||entry.count!==0||entry.name&&entry.name!=='Empty')rowError();}
     else if(!entry.itemId||!entry.count||!entry.name.trim()||entry.name==='Empty')rowError();

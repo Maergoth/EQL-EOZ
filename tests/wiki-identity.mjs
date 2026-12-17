@@ -8,7 +8,8 @@ assert.equal(resolver.resolve('monster','Keeper O`Wood').canonicalTitle,"Keeper 
 assert.equal(resolver.resolve('npc','the Keeper O`Wood').membership,'missing');
 assert.equal(resolver.resolve('zone','FOREST_GLADE').canonicalTitle,'The Forest Glade');
 assert.equal(resolver.resolve('item','Plain Page').membership,'present');
-assert.equal(resolver.resolve('item','Copperleaf Cloak +11').membership,'missing');
+assert.equal(resolver.resolve('item','Copperleaf Cloak +11').membership,'present');
+assert.equal(resolver.resolve('item','Copperleaf Cloak +12').membership,'missing');
 assert.equal(normalizeWikiIdentity('Ｆｏｏ_&amp;_B&#39;ar'),'foo & b\'ar');
 assert.deepEqual(itemBaseIdentity('A Relic (Exaltation)+4'),{name:'A Relic (Exaltation)',tier:4});
 assert.deepEqual(itemBaseIdentity('A Relic+4 (Exaltation)'),{name:'A Relic (Exaltation)',tier:4});

@@ -7,11 +7,11 @@ export const TIER_ZERO_VERIFICATION_CATEGORY='Tier 0 Verification Needed';
 export const TIER_ZERO_CATEGORY_MARKER='<!-- EoZ: tier-zero verification category -->';
 // These two exact app-authored warnings are the only prose cleared when an
 // independent reviewed tier-zero reading replaces recovered base statistics.
-export const tierZeroRecoveryNoteMatches=source=>[...String(source||'').matchAll(/These stats are reverse calculated from a tier\s+(?:10|[0-9])\s+item\.\s*Please confirm with a tier 0 item and remove this message\.?|Base statistics were proposed by reversing a reviewed tier\s+(?:10|[0-9])\s+examine at\s+\d+\/\d+\s+progress, excluding augments and other modifiers\.\s*Rounding choices were reviewed; this is an inference, not a base-item capture\./gi)];
+export const tierZeroRecoveryNoteMatches=source=>[...String(source||'').matchAll(/These stats are reverse calculated from a tier\s+(?:1[01]|[0-9])\s+item\.\s*Please confirm with a tier 0 item and remove this message\.?|Base statistics were proposed by reversing a reviewed tier\s+(?:1[01]|[0-9])\s+examine at\s+\d+\/\d+\s+progress, excluding augments and other modifiers\.\s*Rounding choices were reviewed; this is an inference, not a base-item capture\./gi)];
 export function requiresTierZeroVerification(candidate={}){
     if(candidate.kind!=='item'||validateTierZeroVerification(candidate).ok)return false;
     const tier=Number(candidate.baseRecovery?.tier??candidate.fields?.tier?.value);
-    return Boolean(candidate.baseRecovery)||Number.isInteger(tier)&&tier>0&&tier<=10;
+    return Boolean(candidate.baseRecovery)||Number.isInteger(tier)&&tier>0&&tier<=11;
 }
 const finite=value=>typeof value==='number'&&Number.isFinite(value);
 const viewFingerprint=candidate=>JSON.stringify([itemRecoveryFingerprint(candidate),candidate.baseRecovery||null,candidate.fields?.statLines?.value??null,candidate.title]);

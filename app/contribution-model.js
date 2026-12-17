@@ -207,9 +207,11 @@ export function buildContributionDraft(input, blueprints, {publicationAt,now}={}
         lines=lines.filter(line=>itemOptionalText(line)&&!/^\s*[^:\r\n<>]{1,80}:\s*\?\s*$/.test(line));
         for(const effect of effects)if(!lines.some(line=>itemEffectLine(line)&&itemLineHasEffect(line,effect)))lines.push(itemEffectLineWikicode(effect));
         for(const key of ['classes','slots']){const value=itemChoiceStatLine(candidate,key);if(value===null)continue;const index=lines.findIndex(line=>itemChoiceLine(key,line));if(index>=0){if(value)lines[index]=value;else lines.splice(index,1);}else if(value)lines.push(value);}
-        const tier=recovery.ok?recovery.review?.tier:Number(candidate.fields.tier?.value),recoveryNote=Number.isInteger(tier)&&tier>0&&tier<=10?`These stats are reverse calculated from a tier ${tier} item. Please confirm with a tier 0 item and remove this message`:'';
+        const tier=recovery.ok?recovery.review?.tier:Number(candidate.fields.tier?.value),recoveryNote=Number.isInteger(tier)&&tier>0&&tier<=11?`These stats are reverse calculated from a tier ${tier} item. Please confirm with a tier 0 item and remove this message`:'';
+        const neg=field('amplifyNegatives');
+        const penaltyLine=typeof neg==='boolean'?'|Neg = '+(neg?'yes':'no')+'\n':'';
         lines=itemContributionWikiStatLines(lines);
-        text = `${era}<onlyinclude>{{Itempage\n|itemname = ${candidate.title}\n|lucy_img_ID = ${icon === undefined ? '' : Number(icon)}\n|statsblock =\n${lines.join('<br>\n')}${lines.length?'<br>':''}\n|focus_effect = ${literalWikiText(itemOptionalText(field('focusEffect')))}\n|notes = ${[itemOptionalText(candidate.playerText),recoveryNote].filter(Boolean).join('\n\n')}\n|dropsfrom =\n${drops}\n}}</onlyinclude>\n`;
+        text = `${era}<onlyinclude>{{Itempage\n|itemname = ${candidate.title}\n|lucy_img_ID = ${icon === undefined ? '' : Number(icon)}\n|statsblock =\n${lines.join('<br>\n')}${lines.length?'<br>':''}\n|focus_effect = ${literalWikiText(itemOptionalText(field('focusEffect')))}\n${penaltyLine}|notes = ${[itemOptionalText(candidate.playerText),recoveryNote].filter(Boolean).join('\n\n')}\n|dropsfrom =\n${drops}\n}}</onlyinclude>\n`;
     } else if (candidate.kind === 'npc') {
         if (!field('location') || !/^\s*\(?\s*[-+]?\d+(?:\.\d+)?\s*[, ]+\s*[-+]?\d+(?:\.\d+)?\s*[, ]+\s*[-+]?\d+(?:\.\d+)?\s*\)?\s*$/.test(String(field('location')))) blockers.push('Enter the monster spawn location as Y, X, Z.');
         if (!candidate.playerText) warnings.push('The NPC description is empty; add player-written details when known.');
@@ -649,6 +651,7 @@ function patchTemplateFields(source,name,updates,instance='normal'){
     const template=contributionScopedTemplate(source,name,instance),edits=[],additions=[];
     for(const [parameter,value]of Object.entries(updates)){
         const fields=template.fields.filter(field=>field.name.toLowerCase()===parameter.toLowerCase());
+        if(parameter==='Neg'&&fields.some(field=>field.name!=='Neg'||!/^\s*(?:yes|no)?\s*$/i.test(field.value)))throw Error('Review the existing Neg field in the wiki source editor.');
         if(fields.length>1)throw Error('The existing page has duplicate template fields; use the wiki source editor.');
         if(fields.length)edits.push({start:fields[0].valueStart,end:fields[0].end,text:' '+value+'\n'});
         else additions.push(`| ${parameter} = ${value}\n`);
@@ -808,6 +811,9 @@ export function patchContributionPrimary(source,input,options={}){
             updateStats(value=>patchItemEffectBlock(value,candidate));
         }
         for(const key of ['classes','slots'])if(candidate.fields[key]?.edited){const line=itemChoiceStatLine(candidate,key);if(line!==null)updateStats(value=>patchItemStatLine(value,line=>itemChoiceLine(key,line),line));}
+        if(candidate.fields.amplifyNegatives?.edited&&typeof candidate.field('amplifyNegatives')==='boolean'){
+            updates.Neg=candidate.field('amplifyNegatives')?'yes':'no';
+        }
         if(candidate.fields.focusEffect?.edited&&(candidate.field('focusEffect')!==undefined||!itemOptionalText(candidate.fields.focusEffect.value)))updates.focus_effect=literalWikiText(itemOptionalText(candidate.field('focusEffect')));
         if(candidate.fields.iconId?.edited&&(candidate.field('iconId')!==undefined||!itemOptionalText(candidate.fields.iconId.value))){if(!itemOptionalText(candidate.fields.iconId.value))updates.lucy_img_ID='';else{const icon=Number(candidate.field('iconId'));if(!Number.isInteger(icon)||icon<0||icon>1000000)throw Error('Choose a valid wiki icon.');updates.lucy_img_ID=String(icon);}}
         if(Object.keys(updates).length)text=patchTemplateFields(text,'Itempage',updates,candidate.instance);
