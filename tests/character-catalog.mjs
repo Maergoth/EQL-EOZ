@@ -140,7 +140,7 @@ assert(legacyModel.reconcileCatalog(()=>({status:'exact',item:explicitWeapon})).
 assert.equal(rehydrated.baseStats.BACKSTAB_DMG,15,'An existing card recovers missing catalog facts when its exact catalog identity is reconciled');assert.equal(rehydrated.baseStats.DELAY,22);assert.equal(rehydrated.baseStats.DMG_BONUS,10);
 assert.deepEqual(characterItemStats(rehydrated).stats,legacy.observedStats);assert.deepEqual(legacyModel.totals().computed,legacyObserved,'Reconciliation leaves observed item and Character totals unchanged');
 
-// Authored Void uses the ordinary resist formula without needing two other fields. Missing
+// Positive authored Void gains one per rank without needing two other fields. Missing
 // Void still uses whole-card eligibility, and an unknown value stays unknown.
 for(const base of [9,25,0,-2,-25,null]){
     const expected=base>0?base+5:base;
