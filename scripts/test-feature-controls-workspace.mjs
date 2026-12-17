@@ -182,12 +182,19 @@ async function native({root,temporary,profile,game,proof,screenshots,phase,expec
                     '[50 WAR/CLR] FeatureFixture (Human) ZONE: Synthetic Vale 1 (synthetic)',
                     'You have looted a Synthetic Silk Thread from the corpse of a synthetic sentinel!',
                     keeperKill,
+                    "You receive 4 platinum 2 gold 5 silver 2 copper from a synthetic keeper's corpse.",
                     'You have looted a Synthetic Copper Ring from the corpse of a synthetic keeper!',
                     keeperKill,keeperKill,keeperKill,
                     'You have looted a Synthetic Copper Ring +3 from the corpse of a synthetic keeper!'
                 ].map(line=>stamp+line).join('\n')+'\n');
                 await run(()=>document.querySelector('[data-view="drops"]').click());await until(async()=>await active()==='drops','Drops view before its rendered count');
                 await until(()=>run(()=>Number(document.querySelector('#drop-count').textContent)===3),'Real log import records three synthetic drops');
+                const coinRows=await run(()=>[...document.querySelectorAll('#drop-log .drop-row')]
+                    .filter(row=>row.querySelector('strong').textContent==='Coin').map(row=>({
+                        source:row.children[1].textContent,evidence:row.querySelector('.drop-rate small').textContent,
+                        linked:row.querySelector('strong').hasAttribute('data-item-title')
+                    })));
+                assert.deepEqual(coinRows,[{source:'a synthetic keeper',evidence:'1 drop / 4 kills',linked:false}]);
                 const rings=await run(()=>[...document.querySelectorAll('#drop-log .drop-row')].map(row=>({
                     item:row.querySelector('strong').textContent,
                     rate:row.querySelector('.drop-rate').firstChild.textContent.trim(),

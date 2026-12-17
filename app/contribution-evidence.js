@@ -3,6 +3,7 @@
 import { createWikiResolver, normalizeWikiIdentity, itemBaseIdentity, itemExaltationBaseIdentity } from './wiki-identity.js';
 import {validConsiderLevelProof} from './log-context.js';
 import {contributionEraForCandidate} from './contribution-era.js';
+import {isCoinLootName} from './loot-currency.js';
 
 export const CONTRIBUTION_QUEUE_KEY = 'eql-eye-of-zomm-contributions-v1';
 export const CONTRIBUTION_QUEUE_BYTES = 10000000;
@@ -12,6 +13,9 @@ export const CONTRIBUTION_QUEUE_DRAFTS = 1000;
 export const CONTRIBUTION_AUTOMATIC_DRAFTS = 900;
 export const CONTRIBUTION_ARCHIVE_DRAFTS = 1000;
 export const CONTRIBUTION_LOG_LINE_LIMIT = 2048;
+// The wiki groups several unrelated quest items under this exact title.
+// A log line cannot select the right scroll. Leave ordinary drop tracking alone.
+export const skipContributionItem = name => normalizeWikiIdentity(itemExaltationBaseIdentity(name))==='illegible scroll';
 export const contributionEvidenceText = (value, max=240) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,max);
 // Retain only the triggering line in private evidence, not surrounding chat
 // or the source path. The review view escapes it instead of parsing markup.
@@ -28,6 +32,8 @@ export function contributionMembership(pack={},kind,name='') {
 }
 export function logContributionObservation(event,context={}, {now=Date.now(),freshnessMs=10000}={}) {
     if(!event||context.live!==true||!['kill','loot','zone','location','item-link'].includes(event.type))return null;
+    if(event.type==='loot'&&(event.currency===true||isCoinLootName(event.item)))return null;
+    if((event.type==='loot'||event.type==='item-link')&&skipContributionItem(event.item))return null;
     const at=Number.isFinite(context.at)?context.at:event.at;
     if(!Number.isFinite(at)||!Number.isFinite(now)||now-at>freshnessMs||at-now>2000)return null;
     const linked=event.type==='item-link',zone=linked?'':contributionEvidenceText(event.type==='zone'?event.zone:context.zone||event.zone);

@@ -180,12 +180,29 @@ null unless that action occurred. A draft has bounded `evidence` and `relations`
   suggestions. They never independently populate an NPC drop list. Existing
   `candidate.sources` remains available for the current reviewed source UI.
 
-Currency filtering accepts only complete platinum/gold/silver/copper amounts,
-including comma/and-separated denominations and optional piece/pieces wording.
-An item beginning with a metal name retains its exact name, quantity and source
-provenance through loot totals, contribution intake and observation collection.
-The synthetic checks in `tests/loot-provenance.mjs` exercise those downstream
-boundaries as well as currency exclusion; no item-name whitelist is involved.
+The exact shared item title Illegible Scroll cannot identify a unique quest
+item. Skip its contribution prompts, log evidence, replay and manual queue
+entry. Keep ordinary drop tracking independent of that exception.
+
+Selecting an unclassified row shows the observation before the player picks
+a scope. A completed wiki check can retire only the checked draft and matching
+untouched observations. A covered monster/zone pair clears both cards. A
+different source, another instance or a new unclassified visit remains
+eligible. Repeated facts use the current dataset's bounded local history.
+These entries grant no publication permission and create no submission record.
+
+Currency can use spaces, commas or “and” between denominations. A payout
+becomes one Coin event with source evidence. It adds no item units and
+cannot produce a wiki suggestion or automatic page edit. The optional
+outbox uses one occurrence per sourced payout. Existing frozen batches
+keep their original hashes and contents. Metal-named items retain their
+names and quantities.
+
+On reconciliation, unedited log drafts for old mixed payouts move into
+bounded local history. Related NPC and zone suggestions retain independent
+evidence and item names. Manual edits and prepared plans are protected.
+The same filter runs on journal replay. See `tests/loot-provenance.mjs`,
+`tests/contribution-evidence.mjs` and `tests/drop-observation-sqlite.mjs`.
 
 The parser preserves existing source strings/counts, but classifies corpse
 provenance only when that wording is present and never carries a recent

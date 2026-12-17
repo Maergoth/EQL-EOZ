@@ -1,5 +1,7 @@
 // Only a complete downloaded catalog can suggest a new contribution.
 import { createWikiResolver, normalizeWikiIdentity, wikiIdentityKey, itemBaseIdentity, itemExaltationBaseIdentity } from './wiki-identity.js';
+import { isCoinLootName } from './loot-currency.js';
+import { skipContributionItem } from './contribution-evidence.js';
 import { classifyNpcEvidence } from './generated-pets.js';
 const IGNORE_KEY = 'eql-eye-of-zomm-wiki-discovery-ignored-v1';
 const MAX_PENDING = 20, MAX_IGNORED = 2000, MAX_SEEN = 4000;
@@ -72,11 +74,11 @@ export function createWikiDiscovery({ getPack = () => ({}), storage = globalThis
         if (watermarks.size > 8) watermarks.delete(watermarks.keys().next().value);
         let kind, value;
         if (event.type === 'kill') { kind = 'monster'; value = event.victim; }
-        else if (event.type === 'loot') { kind = 'item'; value = event.item; }
+        else if (event.type === 'loot' && !event.currency && !isCoinLootName(event.item)) { kind = 'item'; value = event.item; }
         else if(event.type==='item-link'){kind='item';value=itemExaltationBaseIdentity(event.item);}
         else return null;
         const name = clean(value).slice(0, 240), canonical = wikiIdentityKey(kind,name).split('|').slice(1).join('|');
-        if (!canonical) return null;
+        if (!canonical || kind==='item'&&skipContributionItem(name)) return null;
         const players = new Set(['you','yourself',...(Array.isArray(context.playerNames)?context.playerNames.slice(0,200):[]).map(normalizeWikiIdentity)]);
         if (kind === 'monster' && (event.isPlayer === true || event.victimIsPlayer === true || event.targetType === 'player' || event.isPet === true || players.has(normalizeWikiIdentity(name)))) return null;
         const observedName=kind==='item'?clean(event.item):name;

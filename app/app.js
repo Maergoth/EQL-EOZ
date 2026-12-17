@@ -1349,7 +1349,7 @@ function renderEncounters(s) {
 
 function renderDropLog(s) {
     const entries = s.lootLog || [];
-    const itemCount = entries.reduce((sum, entry) => sum + Math.max(1, Number(entry.quantity) || 1), 0);
+    const itemCount = entries.reduce((sum, entry) => entry.currency ? sum : sum + Math.max(1, Number(entry.quantity) || 1), 0);
     $('#drop-count').textContent = itemCount.toLocaleString();
     $('#drop-source-count').textContent = new Set(entries.map(entry => `${entry.zone}|${entry.source}`)).size.toLocaleString();
     $('#drop-current-zone').textContent = s.zone || '—';
@@ -1368,7 +1368,7 @@ function renderDropLog(s) {
             ? `${entry.dropsObserved} drop${entry.dropsObserved === 1 ? '' : 's'} / ${entry.killsObserved} kill${entry.killsObserved === 1 ? '' : 's'}`
             : 'No matching kill count yet';
         return `<div class="drop-row">
-            <div><strong ${itemHoverAttrs(entry.baseItem)}>${Number(entry.quantity) > 1 ? `${entry.quantity}× ` : ''}${esc(entry.item)}</strong><small>${esc(entry.zone || 'Unknown zone')}</small></div>
+            <div><strong ${entry.currency ? '' : itemHoverAttrs(entry.baseItem)}>${Number(entry.quantity) > 1 ? `${entry.quantity}× ` : ''}${esc(entry.item)}</strong><small>${esc(entry.zone || 'Unknown zone')}</small></div>
             <div>${esc(entry.source || 'Unknown source')}</div>
             <div>${formatTime(entry.at)}</div>
             <div class="drop-rate">${rate}<small>${evidence}</small></div>

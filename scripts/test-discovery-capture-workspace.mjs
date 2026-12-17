@@ -158,6 +158,20 @@ async function run({root,temporary,screenshots}){
             f=await fixture({automatic:'deferred'});f.active(true);await settle();addAutomaticItem();await settle();emitAutomaticItem();await settle();emitAutomaticItem();await settle();check(f.calls.automaticPrepare.length===1&&f.calls.automaticSubmit.length===0,'A duplicate/incomplete native review remains manual without a per-frame retry loop');
             f=await fixture({automatic:'success'});f.active(true);await settle();addAutomaticItem();await settle();const manualIcon=document.querySelector('[data-field-key="iconId"] [data-field-value]');manualIcon.value='44';manualIcon.dispatchEvent(new Event('input',{bubbles:true}));emitAutomaticItem();await settle();check(f.calls.automaticPrepare.length===0,'A contributor-edited draft never enters automatic publishing');
             const sourcePack={meta:{schemaVersion:3,version:'source-synthetic',wikiEntitiesComplete:true,sample:false},wikiEntities:{items:['Known Blade'],npcs:['Known Mob','Other Mob'],titles:['Synthetic Vale']},items:[{name:'Known Blade',dropSources:[]}],npcs:[{name:'Known Mob',zone:'Synthetic Vale'},{name:'Other Mob',zone:'Synthetic Vale'}],zones:[{name:'Synthetic Vale'}],icons:{}};
+            {
+                const names=["Synthetic Student's Log",'Synthetic Jade Visor'];
+                const pack={...sourcePack,items:names.map(name=>({name,dropSources:[]})),wikiEntities:{...sourcePack.wikiEntities,items:names}};
+                f=await fixture({pack,discoveryState:'unknown'});f.active(true);
+                for(const [cursor,item]of names.entries())f.workspace.consumeLog({type:'loot',item,source:'Known Mob',sourceEvidence:{kind:'explicit-corpse'}},{live:true,at:Date.now(),cursor:cursor+1,zone:'Synthetic Vale',logId:'synthetic-log'});
+                await settle();
+                const cards=[...document.querySelectorAll('[data-select-observation]')];
+                check(cards.length===2,'Both unclassified source cards have selectable titles');
+                for(const button of [cards[1],cards[0]]){
+                    button.focus();button.querySelector('strong').click();
+                    check(button.closest('article').classList.contains('is-active')&&document.querySelector('[data-observation-details] h2').textContent===button.querySelector('strong').textContent,'Selecting an unclassified item changes the highlight and detail pane');
+                }
+                check(!document.querySelector('[data-candidate-form]')&&f.rows().every(row=>row.instance==='unknown'),'Selection alone grants no editing access or instance choice');
+            }
             let sourceCursor=200;const sourceLoot=npc=>f.workspace.consumeLog({type:'loot',item:'Known Blade',source:npc,sourceEvidence:{kind:'explicit-corpse'},quantity:1},{live:true,at:Date.now(),cursor:++sourceCursor,zone:'Synthetic Vale',instance:'normal',logId:'synthetic-log'});
             const sourceResult=npc=>({status:'submitted',itemTitle:'Known Blade',npcTitle:npc,zoneTitle:'Synthetic Vale',instance:'normal',plan:{id:'source-result',status:'submitted',pages:[{title:'Known Blade',operation:'update',status:'applied'},{title:npc,operation:'update',status:'applied'}]}});
             f=await fixture({pack:sourcePack});sourceLoot('Known Mob');await settle();check(f.calls.verifications.length===0,'Background loot collection makes no discovery lookup');f.active(true);await settle();check(document.querySelectorAll('[data-candidate-id]').length>0,'A known item source gap appears in the queue');

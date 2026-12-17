@@ -169,6 +169,12 @@ the item from the same source in the same zone. If you loot a ring and a +3
 copy over four recorded kills, both entries show 2 drops / 4 kills (50%).
 A stack counts once for the rate and in full for **Items looted**. Use NPCs
 or Zone & loot for the wiki's known loot list.
+
+**Coin** records one payout from a mob, regardless of the denominations
+or amount. It stays out of **Items looted** and **Contribute to Wiki**.
+Optional drop reports can share that the mob dropped Coin. They omit the
+amount. An unobserved payout does not establish that a mob never drops coin.
+
 **New session** in Combat clears parse and loot totals while continuing at the
 current log position; it preserves your characters and triggers.
 
@@ -291,13 +297,17 @@ missing zone population entry. Loot can suggest a missing item or drop source.
 Most kills need no article edit. You can check **pending** and **delivered**
 report counts separately in **Settings → Updates and wiki → Drop observations**.
 
-Choose **Check live wiki** for a discovery. When the log leaves the instance
-unclear, choose **Normal zone** or **Raid instance** to check the listed facts
-for the instance you visited. The editor opens for confirmed gaps. An existing
-fact can disappear from the list. An inconclusive check keeps your draft for
+Select a discovery by its name to see the item, monster or zone. When the log
+leaves the instance unclear, choose **Normal zone** or **Raid instance** to
+check the listed facts. You can switch cards while a check runs. The editor
+opens for confirmed gaps. A covered observation leaves the list, including
+matching monster and zone cards. An inconclusive check keeps your draft for
 another attempt. If EoZ cannot interpret the source lists, choose **View
 monster** to inspect the loot on the wiki. **Preview** checks the current
 destination before publishing.
+
+EoZ skips **Illegible Scroll** in Contribute because several quest items
+share that name. The scroll still appears in **Drops**.
 
 The queue saves drafts locally. As space runs low, it clears obsolete suggestions
 and replaces the oldest untouched discoveries from logs. Edited drafts and

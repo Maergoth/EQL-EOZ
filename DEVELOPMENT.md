@@ -368,6 +368,12 @@ reloaded. See [overlay layout](docs/design/OVERLAY_LAYOUT.md),
 [drag detach](docs/OVERLAY_DRAG_DETACH_PLAN.md) and
 [location delivery](docs/MAP_LOCATION_LATENCY.md).
 
+In `scripts/test-overlay-resize.mjs`, wait for the renderer to receive each
+trusted target move before checking bounds. Windows can deliver a stationary
+system cursor update during a native window translation. Retry only missing
+input at the same screen coordinates. A delivered move must still meet the
+original drag, resize, capture and edge assertions.
+
 ### Maps, geometry and navigation
 
 `coordinate-system.js` owns transformations: game `/loc` is Y/X/Z, runtime world
@@ -431,6 +437,12 @@ count each loot line once per zone, source and base item. Every history row
 for that key uses the current session counts and matching kills. Quantities
 still feed item totals. Keep the original item spelling for event history,
 chat and contribution evidence. The wiki uses loot events as its denominator.
+
+`app/loot-currency.js` recognizes whole payouts before stack parsing and
+older titles missing their first count. A Coin event counts once in Drops
+and in eligible mob observations. It cannot start item discovery, capture
+evidence or a loot table edit. See `tests/loot-provenance.mjs` and
+`tests/contribution-evidence.mjs` for the saved draft and replay boundaries.
 
 Resolve canonical identity and normal/raid source scope before deduplication or
 classification. A lower bound of six verified canonical monsters can establish
@@ -651,6 +663,11 @@ The local queue retires processed suggestions and replaces the oldest untouched
 log discoveries when it needs room. It saves removals with their replacements
 and reserves capacity for edits. See the [storage and retention rules](docs/CONTRIBUTION_EVIDENCE_PLAN.md#durable-storage-and-limits).
 Proof renewal should update an existing editor without replacing its DOM.
+Selection of a pending instance card only shows its observation. Keep live
+checks independent across cards. A covered result retires matching untouched
+drafts into bounded history and never authorizes an edit. An unknown result
+leaves the draft available. The exact shared title Illegible Scroll is excluded
+from contribution intake and review while remaining in Drops.
 
 `desktop/wiki-host.cjs` owns trusted actions and a separate cookie-backed wiki
 session. `wiki-client.cjs`, `wiki-attachments.cjs`, `contribution-history.cjs`
