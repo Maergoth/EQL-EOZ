@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "product": "EQLWiki - Eye of Zomm",
+  "version": "20261219T083416Z-5a4e0635649b",
+  "generatedAt": "2026-12-19T08:34:20+00:00",
+  "pack": "eqlwiki-eye-of-zomm-data.json.gz",
+  "encoding": "gzip",
+  "sha256": "90dd7fd0905f1abc055ab9ba14d73ab254c78ea6e9e16b10eb2faa2d713b241e",
+  "bytes": 7362858,
+  "source": "EQLWiki"
+}
