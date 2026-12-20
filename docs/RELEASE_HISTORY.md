@@ -1,5 +1,17 @@
 # Browsable release history
 
+The two 1.1.0 illustrations are native captures from a hidden Windows
+Electron window. A disposable profile used the synthetic Rowan and
+Vault Keeper fixtures from `scripts/preview-planning.cjs`, with an added
+timed heal and incoming hits for the recap. External data requests were
+blocked. The Items capture shows both ring slots and a banked copy.
+The Combat capture shows four events in the final ten seconds.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.0/ring.png` | 1382 × 653 | `30349d599210198f49c292253fbde6d748430f34ae4d75a35003ec012d8a3f3c` |
+| `1.1.0/recap.png` | 951 × 321 | `b8721f3659210d43706880afaaa20033372cd569e830b8bbbac90144ebb011bf` |
+
 The 1.0.28 illustration uses the Character catalog component and app styles
 in a hidden Windows Electron window with a disposable profile and external
 requests blocked. The synthetic Glassthorn Band has `amplifyNegatives` set.

@@ -38,7 +38,7 @@ function normalizeName(name) {
     return String(name || '').trim().replace(/\s+/g, ' ');
 }
 
-function stripLogLinks(text) {
+export function stripLogLinks(text) {
     return String(text || '')
         .replace(/\x12([0-9a-f]{56})([^\x12\r\n]{1,240})\x12/gi, (_match,body,label)=>nativeItemLinkName(body,label)||label)
         .replace(/\\a(?:ITEM|PC)\s+[^:]*:([^\\]*?)\\\/a/gi, '$1')
@@ -654,7 +654,12 @@ export class EQLogParser {
         if(/^Your target is (?:too far away|out of range), get closer!$|^You cannot see your target\.$/i.test(text)){this.dotCasts.fail(this.character||'You','',this.dotContext());return this.rememberEvent({type:'cast-interrupt'});}
         x=text.match(/^Your (.+?) spell has worn off of (.+?)\.$/i);
         if(x&&combatName(x[2])){const target=this.isPlayerTarget(x[2])?this.character||'You':combatName(x[2]);this.dotCasts.ended(this.character||'You',target,trimSentence(x[1]),this.dotContext());return this.rememberEvent({type:'dot-wearoff'});}
-        if(/^You have been slain by .+?!$|^You died\.$/i.test(text)){this.dotCasts.targetDeath(this.character||'You',this.dotContext());return null;}
+        x=text.match(/^You have been slain by (.+?)!$|^You died\.$/i);
+        if(x){
+            this.dotCasts.targetDeath(this.character||'You',this.dotContext());
+            if(!recordCombat || !recordSession)return null;
+            return this.rememberCombatEvent({type:'death',killer:x[1]?normalizeName(x[1]):'',target:this.character||'You'});
+        }
 
         // Nearby actions retain their logged actors and recipients. The own
         // paths above run first, so a single line never earns damage twice.

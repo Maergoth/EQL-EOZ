@@ -21,9 +21,10 @@ export async function discoveryQueueStabilityScenario({document,mountCaptureWork
     try{
         await flush();view.refresh();await flush();
         for(const name of ['Stable Amber','Stable Bronze','Stable Copper'])add(name);
-        await flush();assert(document.querySelectorAll('[data-review-gap]').length===3&&!document.querySelector('[data-candidate-form]'),'Local observations are visible while checks are pending and cannot open a verified editor');
+        await flush();assert(document.querySelectorAll('[data-contribution-list] [data-review-gap]').length===3&&!document.querySelector('[data-candidate-form]'),'Local observations are visible while checks are pending and cannot open a verified editor');
         for(const check of checks.slice())answer(check);await flush();
         const amber=row('Stable Amber'),bronze=row('Stable Bronze'),copper=row('Stable Copper'),list=document.querySelector('[data-contribution-list]'),filter=document.querySelector('[data-gap-filter="new-item"]');
+        filter.closest('details').open=true;
         assert(amber&&bronze&&copper,'Three independently verified rows are displayed');
         assert(document.querySelector('[data-queue-position]').textContent==='1 / 3','Incremental admission updates editor navigation without remounting');
         const form=document.querySelector('[data-candidate-form]'),note=form.querySelector('[name=playerText]');note.value='Keep my saved draft';note.dispatchEvent(new document.defaultView.Event('input',{bubbles:true}));

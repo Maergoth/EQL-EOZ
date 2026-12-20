@@ -766,11 +766,16 @@ try {
             await execute(panels().parse, () => { const select = document.querySelector('#encounter-scope'); select.value = 'session'; select.dispatchEvent(new Event('change')); });
             await until(async () => execute(panels().parse, () => document.querySelector('#encounter-stats').textContent.includes('130') && document.querySelector('#parse-body').textContent.includes('105')), 'parse panel mirrors owner');
             const meterLayout = await execute(panels().parse, () => {
-                const table = document.querySelector('.meter-table').getBoundingClientRect();
-                const first = document.querySelector('.meter-table tbody tr td').getBoundingClientRect();
-                const cells = [...document.querySelectorAll('.meter-table tbody tr:first-child td')].map(cell => cell.getBoundingClientRect());
-                return { offset:first.left-table.left, nameWidth:first.width, tableWidth:table.width, overflow:cells.some(cell => cell.right > table.right+1) };
+                const actor = document.querySelector('.combatant-details');
+                actor.open=true;
+                const breakdown=actor.querySelector('.actor-breakdown');
+                const table=breakdown.getBoundingClientRect();
+                const cells=[...breakdown.querySelectorAll('tbody tr:first-child td')].map(cell=>cell.getBoundingClientRect());
+                const first=cells[0];
+                return { offset:first.left-table.left, nameWidth:first.width, tableWidth:table.width, columns:cells.length,
+                    overflow:cells.some(cell=>cell.width<=0||cell.left<table.left-1||cell.right>table.right+1) };
             });
+            assert.equal(meterLayout.columns,6,'The expanded actor table includes the per-hit average');
             assert(meterLayout.offset < 5 && meterLayout.nameWidth > meterLayout.tableWidth * .35 && !meterLayout.overflow, 'meter names have a real first column without phantom cells or clipped numeric columns');
             await until(async () => execute(panels().timers, () => document.querySelector('#swing-body').textContent.includes('2.5s')), 'swing renderer reflects seed');
             await execute(owner, () => { document.querySelector('[data-view="settings"]').click(); document.querySelector('#overlay-controller').scrollIntoView({block:'center'}); });

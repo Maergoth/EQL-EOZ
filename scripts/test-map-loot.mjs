@@ -63,6 +63,12 @@ try {
             await until(()=>execute(owner,()=>document.querySelector('#bridge-status')?.textContent==='Live log'),'synthetic log cursor');
             await append('[60 MNK/SHM] Fixture (Human) ZONE: The Castle of Mistmoore (mistmoore)');
             await until(()=>execute(owner,async()=>((await window.eyeOfZommOverlays.getState()).snapshot?.session?.zone==='Mistmoore Castle')),'logged fixture zone');
+            await until(()=>execute(owner,()=>Boolean(document.querySelector('#overview-npcs button[data-npc-key$="|raid"]'))),'clickable raid NPC');
+            await execute(owner,()=>document.querySelector('#overview-npcs button[data-npc-key$="|raid"]').click());
+            const picked=await execute(owner,()=>[document.querySelector('.nav-button.is-active').dataset.view,document.activeElement.dataset.itemTooltipSource,
+                document.querySelector('[data-npc-selected] .known-drop-name')?.textContent]);
+            assert.deepEqual(picked,['npcs','mistmoore castle|synthetic keeper|raid','Synthetic raid-only prize']);
+            assert.equal(clipboard.length,0,'Opening NPC details must not write the clipboard');
             await execute(owner,()=>document.querySelector('[data-view="map"]').click());
             await until(()=>viewerFrame()&&viewerExecute(()=>Boolean(window.eqlEyeOfZommViewer?.setRareMobs)),'actual isolated viewer bridge');
             owner.setContentSize(1200,850);await clickMarker(false);
@@ -83,7 +89,7 @@ try {
             const paneRect=await execute(owner,()=>{const rect=document.querySelector('#map-loot-pane').getBoundingClientRect();return{x:Math.floor(rect.x),y:Math.floor(rect.y),width:Math.floor(rect.width),height:Math.floor(rect.height)};});
             owner.webContents.invalidate();
             await fs.writeFile(path.join(screenshots,'map-loot-pane.png'),(await owner.capturePage(paneRect,{stayHidden:true,stayAwake:true})).toPNG());
-            await execute(owner,()=>document.querySelector('[data-map-loot-waypoint]').click());await until(()=>clipboard.length===1,'explicit local waypoint copy');assert.equal(clipboard[0],'/waypoint 10 20 0','Wiki location retains its player-facing Y/X/Z command order');
+            await execute(owner,()=>document.querySelector('[data-map-loot-waypoint]').click());await until(()=>clipboard.length===1,'explicit local waypoint copy');assert.equal(clipboard[0],'/waypoint 10, 20, 0','Wiki location retains its player-facing Y/X/Z command order');
             await execute(owner,()=>{const links=[...document.querySelectorAll('#map-loot-pane a')];links.find(link=>link.textContent==='Monster wiki').click();links.find(link=>link.textContent==='Item wiki').click();});
             await until(()=>external.length===2,'explicit wiki link dispatch');assert(external.every(url=>url.startsWith('https://eqlwiki.com/')));
             await clickMarker(true);await until(async()=>(await pane()).names.length===1,'raid instance exact loot');
@@ -97,6 +103,8 @@ try {
             assert(geometry.paneScrollWidth<=geometry.paneWidth+1,'Loot pane must not overflow horizontally at 1024px / 20px');assert(geometry.paneBounds.right<=geometry.window+1);assert(geometry.last.bottom<=geometry.paneBounds.bottom+1&&geometry.last.top>=geometry.paneBounds.top,'The eighth drop is keyboard reachable inside the scroll pane');assert.equal(geometry.count,8);
             await capture('map-loot-large-font-last-drop');
             await execute(owner,()=>document.querySelector('[data-map-loot-route]').click());
+            await until(()=>execute(owner,()=>[...document.querySelectorAll('.toast')].some(node=>node.textContent.includes('Copied /waypoint 10, 20, 0 to clipboard'))),'explicit path confirms copy');
+            assert.deepEqual(clipboard,['/waypoint 10, 20, 0','/waypoint 10, 20, 0']);
             await until(()=>execute(owner,()=>!document.querySelector('#clear-route').hidden),'explicit route action');
             assert.match(await execute(owner,()=>document.querySelector('#route-status').textContent),/loc|position/i,'Explicit route waits for a logged position rather than inventing one');
             await execute(owner,()=>document.querySelector('[data-close-map-loot]').click());assert((await pane()).hidden,'Close hides the pane');

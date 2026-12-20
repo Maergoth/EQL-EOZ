@@ -1,5 +1,13 @@
 # Eye of Zomm — Product and UX Vision
 
+In `v1.1.0`, a player can pick a nearby NPC from Overview, compare a
+drop with worn gear and start a route from its source. Copy a waypoint on
+an explicit route request and keep the clipboard untouched during automatic
+updates. When 3D is enabled, draw the path too. In Parse, let players
+inspect a combatant in place even when the rankings change.
+See the [planning guide](PLAYER_PLANNING.md) and [player checklist](PLAYER_UX_TODO.md)
+for coverage and verification.
+
 In `v1.0.28`, players can compare a plain +11 item with one that has an
 Amplification Exaltation. Show the checkbox at +11 and keep the item's
 penalty behavior tied to the catalog entry.

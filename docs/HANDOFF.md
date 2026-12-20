@@ -1,5 +1,12 @@
 # Eye of Zomm contributor handoff
 
+For `v1.1.0`, run `node tests/player-planning.mjs`, `node tests/player-tour.mjs` and
+`npm run test:planning` with synthetic data. Check routing and combat
+with `npm run test:map-location-latency`, `npm run test:map-loot` and
+`npm run test:combatant-overview`. Keep normal and raid destinations
+separate. Test clipboard behavior and target changes with the
+[Windows checklist](WINDOWS_MANUAL_TEST.md).
+
 For `v1.0.28`, run `npm run check:item-scaling`, `node tests/wiki-item-scaling.mjs`
 and `npm run test:capture-workspace` after changing the item preview. Verify a
 flagged penalty, a default penalty and the separate Amplification checkbox.

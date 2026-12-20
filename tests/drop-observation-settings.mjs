@@ -57,5 +57,6 @@ feature=false;listener({...status,authenticated:false,held:3});assert.equal(revi
 assert.equal(control('enabled').disabled,true);assert.equal(control('character-name').disabled,true);assert.equal(control('login').disabled,true);
 assert.match(control('status').textContent,/disabled in Features/);
 assert.deepEqual(warnings,[]);
+await settings.refresh();assert.equal(cleared,true,'Turning off the feature stops the refresh clock');
 settings.dispose();assert.equal(unsubscribed,true);assert.equal(cleared,true);dom.window.close();
 console.log('Drop Settings: explicit login, default-off names, registered identity disclosure, capability and feature gates, native status ordering and safe text passed.');

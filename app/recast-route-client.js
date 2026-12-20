@@ -20,13 +20,20 @@ export class RecastRouteClient {
         this.sequence = 0;
         this.pending = null;
         this.worker = null;
+        this.corridorKey = null;
     }
 
     ensureWorker() {
         if (this.worker) return this.worker;
         const worker = this.workerFactory();
         worker.addEventListener('message', event => this.handleMessage(event.data));
-        worker.addEventListener('error', () => this.failCurrent('worker-error'));
+        const fail = () => {
+            if (worker !== this.worker) return;
+            if (this.pending) this.failCurrent('worker-error');
+            else this.restartWorker();
+        };
+        worker.addEventListener('error', fail);
+        worker.addEventListener('messageerror', fail);
         this.worker = worker;
         return worker;
     }
@@ -34,7 +41,7 @@ export class RecastRouteClient {
     async route(request, { rerouting = false, transferGeometry = false } = {}) {
         const supersedingActiveRequest = Boolean(this.pending);
         this.cancel('superseded', { restartWorker:supersedingActiveRequest });
-        const id = `route-${++this.sequence}`;
+        this.corridorKey = null;
         const positions = transferGeometry && request.geometry.positions instanceof Float32Array
             ? request.geometry.positions
             : new Float32Array(request.geometry.positions);
@@ -45,12 +52,24 @@ export class RecastRouteClient {
             ...request,
             geometry:{ ...request.geometry, positions, indices }
         };
+        return this.send(payload, [positions.buffer, indices.buffer], rerouting, this.timeoutMs);
+    }
+
+    refresh({ corridorKey, start, goal }) {
+        if (this.pending || !this.worker || !corridorKey || this.corridorKey !== corridorKey) return null;
+        return this.send({ refresh:true, corridorKey, start, goal }, [], true, Math.min(450, this.timeoutMs));
+    }
+
+    send(payload, transfer, rerouting, timeoutMs) {
+        const id = `route-${++this.sequence}`;
         this.onState({ status:'calculating', text:routeEngineStatusText('calculating', { rerouting }), id });
         return new Promise(resolve => {
-            const timeout = setTimeout(() => this.failCurrent('timeout'), this.timeoutMs);
+            const timeout = setTimeout(() => {
+                if (this.pending?.id === id) this.failCurrent('timeout');
+            }, timeoutMs);
             this.pending = { id, resolve, timeout };
             try {
-                this.ensureWorker().postMessage({ id, action:'route', request:payload }, [positions.buffer, indices.buffer]);
+                this.ensureWorker().postMessage({ id, action:'route', request:payload }, transfer);
             } catch {
                 this.failCurrent('worker-start-failed');
             }
@@ -63,6 +82,7 @@ export class RecastRouteClient {
         this.pending = null;
         clearTimeout(timeout);
         const result = message.result || { ok:false, status:'fallback', reason:'empty-worker-result' };
+        if (result.ok && result.corridorKey) this.corridorKey = result.corridorKey;
         this.onState({ ...result, id, text:routeEngineStatusText(result.status) });
         resolve(result);
         if (result.reason === 'engine-error') this.restartWorker();
@@ -92,6 +112,7 @@ export class RecastRouteClient {
     }
 
     restartWorker() {
+        this.corridorKey = null;
         this.worker?.terminate();
         this.worker = null;
     }

@@ -716,7 +716,8 @@ export function parseScreenRead(input = {}) {
         if (effects.length) fields.push(field('effects',effects.join('; '),effects,confidence));
         // Modern always renders an unchecked "Modified" checkbox label. Only
         // an explicit title/state is evidence; the label by itself is unknown.
-        if(/\((?:Augmented|Modified)\)/i.test(identity.title)||/^Modified\s*:\s*(?:yes|true|checked)$/im.test(itemText))fields.push(field('modified',identity.title||'Modified: yes',true,confidence));
+        if(/\((?:Augmented|Modified)\)/i.test(identity.title)||/^Modified\s*:\s*(?:yes|true|checked)$/im.test(itemText)||
+            input.owner==='item-check'&&/\((?:Augmented|Modified)\b/i.test(itemText))fields.push(field('modified',identity.title||'Modified: yes',true,confidence));
         if (/\bNo Trade\b|\bNo Drop\b/i.test(itemText)) fields.push(field('noTrade','No Trade',true,confidence));
         const initialPane=initialPanes[paneIndex],initialName=initialPane?paneName(baseWords,initialPane).name:itemName(raw.split(/\r?\n/).map(clean));
         observations.push({ ...metadata, parser:{name:'item-examine',version:SCREEN_READ_PARSER_VERSION},

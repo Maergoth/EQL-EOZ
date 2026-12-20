@@ -52,6 +52,7 @@ class WikiClient {
     constructor({ session, version='development', stateDir=null, origin=PRODUCTION_ORIGIN, allowLoopbackDevelopment=false, fetchImpl, now=Date.now, id=crypto.randomUUID, getItemCatalog=null, isContributionIgnored=null, onWikiPageChanged=null, featureLease=()=>()=>true } = {}) {
         this.origin=wikiOrigin(origin,allowLoopbackDevelopment); this.api=`${this.origin}/api.php`;
         this.fetch=fetchImpl || (session && session.fetch.bind(session));
+        this.publicFetch=fetchImpl||globalThis.fetch;
         if(typeof this.fetch!=='function') throw new WikiError('transport','The dedicated wiki session is unavailable.');
         this.session=session;this.version=version;this.stateDir=stateDir;this.now=now;this.id=id;this.getItemCatalog=getItemCatalog;this.isContributionIgnored=isContributionIgnored;this.onWikiPageChanged=onWikiPageChanged;
         this.plans=new Map();this.uploads=new Map();this.sheets=new Map();this.screenshotReviews=new Map();this.blueprintCache=null;this.busy=false;
@@ -95,7 +96,7 @@ class WikiClient {
         const result=await this.history.list({user:status.authenticated?status.user:null,wikiOrigin:this.origin,...value});
         if(!result.warning&&status.warning)result.warning=status.warning;return result;
     }
-    async request(params, { post=false, form=null, maxResponseBytes=MAX_JSON, categoryContext=null } = {}) {
+    async request(params, { post=false, form=null, maxResponseBytes=MAX_JSON, categoryContext=null,anonymous=false,signal=null } = {}) {
         const intent=this.featureContext.getStore();
         if(intent&&!intent.current())throw new WikiError('feature-disabled','This feature was disabled. Start a new action after enabling it.');
         if(![MAX_JSON,MAX_CHARACTER_JSON].includes(maxResponseBytes))throw new WikiError('size','Invalid wiki response size limit.');
@@ -109,7 +110,8 @@ class WikiClient {
         try{
             const data=new URLSearchParams({format:'json',formatversion:'2',errorformat:'plaintext',...params});
             if(intent&&!intent.current())throw new WikiError('feature-disabled','This feature was disabled. Start a new action after enabling it.');
-            const response=await this.fetch(post?this.api:`${this.api}?${data}`,{method:post?'POST':'GET',credentials:'include',redirect:'error',cache:'no-store',signal:controller.signal,
+            const transport=anonymous?this.publicFetch:this.fetch;
+            const response=await transport(post?this.api:`${this.api}?${data}`,{method:post?'POST':'GET',credentials:anonymous?'omit':'include',redirect:'error',cache:'no-store',signal:signal?AbortSignal.any([signal,controller.signal]):controller.signal,
                 headers:{'User-Agent':`EQLWiki-EyeOfZomm/${this.version}`,Accept:'application/json',...(post&&!form?{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'}:{})},body:post?(form||data.toString()):undefined});
             if(response.url && new URL(response.url).origin!==this.origin)throw new WikiError('redirect','The wiki redirected outside its configured origin.');
             const retryAfterMs=retryAfterMilliseconds(response.headers.get('retry-after'),this.now());
@@ -165,9 +167,10 @@ class WikiClient {
         if(acknowledged.length!==ids.length||new Set(acknowledged).size!==ids.length||acknowledged.some(id=>!ids.includes(id))||result.rejected.some(entry=>typeof entry?.code!=='string'))throw new WikiError('observation-ack','The wiki receipt omitted, repeated or added event IDs. Pending events were retained.');
         return copy(result);
     }
-    async page(title,{resolveRedirects=false,maxBytes=MAX_PAGE}={}) {
+    async page(title,{resolveRedirects=false,maxBytes=MAX_PAGE,anonymous=false,signal=null}={}) {
         if(![MAX_PAGE,MAX_CHARACTER_PAGE].includes(maxBytes))throw new WikiError('size','Invalid wiki page size limit.');
-        const data=await this.request({action:'query',prop:'info|revisions',rvprop:'ids|timestamp|content',rvslots:'main',titles:title,curtimestamp:'1',...(resolveRedirects?{redirects:'1',converttitles:'1'}:{})},{maxResponseBytes:maxBytes===MAX_CHARACTER_PAGE?MAX_CHARACTER_JSON:MAX_JSON});
+        const data=await this.request({action:'query',prop:'info|revisions',rvprop:'ids|timestamp|content',rvslots:'main',titles:title,curtimestamp:'1',...(resolveRedirects?{redirects:'1',converttitles:'1'}:{})},{anonymous,signal,maxResponseBytes:maxBytes===MAX_CHARACTER_PAGE?MAX_CHARACTER_JSON:MAX_JSON});
+        if(anonymous&&data.query?.pages?.length!==1)throw new WikiError('identity','Expected a single wiki page.');
         const page=data.query?.pages?.[0];
         if(!page||page.invalid)throw new WikiError('title','The wiki rejected this page title.');
         const revision=page.revisions?.[0],content=revision?.slots?.main?.content||'';
@@ -367,7 +370,7 @@ class WikiClient {
         if(summary){const text=normalizeWikiSubmissionText(ensureEoZPageCategory(summary));plan.pages.push({id:'page-1',title:fact.zone,role:'zone-loot',operation:'replace-reviewed',beforeText:zonePage.content,afterText:text,beforeHash:hash(zonePage.content),afterHash:hash(text),baseRevision:zonePage.revision,startTimestamp:zonePage.startTimestamp,status:'pending'});}
         plan.reviewDigest=this.digest(plan);this.plans.set(plan.id,plan);if(this.plans.size>30)this.plans.delete(this.plans.keys().next().value);await this.persist();return safePlan(plan);
     }
-    async preparePlan({ candidate, relatedPages=[], matchesReviewed=false, editedText=null,sourceItemHints=[] }={}) {
+    async preparePlan({ candidate, relatedPages=[], matchesReviewed=false, editedText=null,sourceItemHints=[] }={},examinedPage=null) {
         await this.load();
         const {publicationEraAtTime}=await import('../app/contribution-era.js');
         candidate={...candidate,era:publicationEraAtTime(this.now())};
@@ -422,7 +425,13 @@ class WikiClient {
             candidate={...candidate,relations};
         }
         let draft=buildContributionDraft(candidate,blueprint,{now:this.now()});
-        const matches=await this.findMatches({name:draft.title,kind:draft.kind});let primary=await this.page(draft.title);
+        // Only the native one-shot reader can supply this second argument.
+        // An existing, pinned item needs no prefix or full-text searches.
+        const matches=examinedPage?{matches:[],redirects:[]}:await this.findMatches({name:draft.title,kind:draft.kind});let primary=await this.page(draft.title);
+        if(examinedPage&&(draft.kind!=='item'||normalizedCandidate.intent!=='update'||primary.missing||primary.redirect||
+            primary.namespace!==0||primary.title!==examinedPage.title||primary.revision!==examinedPage.revision||
+            primary.pageId!==examinedPage.pageId||primary.content!==examinedPage.content))
+            throw new WikiError('editconflict','The item page changed. Check the open item again before preparing corrections.');
         const exactMatches=matches.matches.filter(match=>match.exact&&match.pageId);
         // The search response provides the actual case-sensitive title. A
         // normalized equivalent can never be used to create a duplicate article.

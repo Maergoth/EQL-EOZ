@@ -15,7 +15,7 @@ const MAX_COMMAND_BYTES = 16 * 1024;
 const MAX_REPLY_BYTES = 8 * 1024 * 1024;
 const SESSION_ACTIONS = new Set([
     'session:open', 'session:new-session', 'session:route', 'session:copy-waypoint', 'session:class-filter', 'session:item-tier', 'session:crawl-mode', 'session:wiki',
-    'session:map-data', 'session:map-focus', 'session:intel-drops', 'session:select-npc', 'session:cancel-route',
+    'session:map-data', 'session:map-focus', 'session:save-item', 'session:intel-drops', 'session:select-npc', 'session:cancel-route',
     'timer:fire-definition', 'timer:save-definition', 'timer:remove-definition', 'timer:start', 'timer:pause', 'timer:resume',
     'timer:reset', 'timer:cancel', 'timer:delete', 'timer:create-spawn', 'timer:reset-swing',
     'timer:set-zone', 'timer:cancel-all', 'timer:set-swing-enabled', 'timer:set-swing-delay'
@@ -124,7 +124,8 @@ function sessionCommand(action, payload) {
     if (action === 'session:open' && !['map', 'items', 'npcs', 'combat', 'timers', 'settings'].includes(value.view)) throw new Error('Unknown application view.');
     if (action === 'session:open' && ['npc', 'item'].some(key => value[key] !== undefined &&
         (typeof value[key] !== 'string' || value[key].length > 240))) throw new Error('Invalid application selection.');
-    if (['session:route', 'session:copy-waypoint', 'session:wiki', 'session:intel-drops', 'session:select-npc', 'session:map-focus'].includes(action) &&
+    if(action==='session:save-item' && (typeof value.item!=='string'||!value.item.trim()||value.item.length>240||!Number.isSafeInteger(value.revision)))throw new Error('Invalid item selection.');
+    if (['session:save-item', 'session:route', 'session:copy-waypoint', 'session:wiki', 'session:intel-drops', 'session:select-npc', 'session:map-focus'].includes(action) &&
         (typeof value.npc !== 'string' || !value.npc.trim() || value.npc.length > 240 ||
         (value.zone !== undefined && (typeof value.zone !== 'string' || value.zone.length > 160)))) throw new Error('Invalid NPC action.');
     if (value.raidInstance !== undefined && typeof value.raidInstance !== 'boolean') throw new Error('Invalid NPC variant.');
@@ -190,12 +191,6 @@ class OverlayHost {
             this.warn('[Eye of Zomm] overlay tray and recovery shortcut are unavailable; click-through is disabled.');
         }
         for (const id of PANEL_IDS) if (this.preferences.panels[id].visible) this.createPanel(id);
-        // A renderer crash or an unresponsive session must not leave apparently
-        // live combat numbers. Snapshots are ephemeral and never stored on disk.
-        this.staleTimer = setInterval(() => {
-            if (this.sessionAvailable && this.now() - this.snapshotAt > 10000) this.markSessionUnavailable();
-        }, 2500);
-        this.staleTimer.unref?.();
         return this.getState();
     }
 
@@ -211,14 +206,23 @@ class OverlayHost {
         }
         return null;
     }
-    featuresChanged(){for(const id of PANEL_IDS)if(!this.isPanelEnabled(id))this.featureSuspended.add(id);for(const[id,win]of this.windows)if(!this.isPanelEnabled(id)){this.cancelPanelMove(id);win.destroy();}for(const[key,pending]of this.pendingReplies)if(!this.isPanelEnabled(pending.panel)){clearTimeout(pending.timeout);pending.reject(Error('This feature is disabled in Settings.'));this.pendingReplies.delete(key);}this.broadcast();}
+    featuresChanged(){
+        for(const id of PANEL_IDS)if(!this.isPanelEnabled(id))this.featureSuspended.add(id);
+        for(const[id,win]of this.windows)if(!this.isPanelEnabled(id)){this.cancelPanelMove(id);win.destroy();}
+        for(const[key,pending]of this.pendingReplies)if(!this.isPanelEnabled(pending.panel)){
+            clearTimeout(pending.timeout);pending.reject(Error('This feature is disabled in Settings.'));this.pendingReplies.delete(key);
+        }
+        if(!PANEL_IDS.some(id=>this.isPanelEnabled(id))){this.snapshot=null;this.markSessionUnavailable();}
+        else this.broadcast();
+    }
     panelUrl(id) { return `${this.origin}/${id==='map'?'overlay-map.html':'overlay.html'}?panel=${id}`; }
     getState(id = null) {
         const panels=Object.fromEntries(PANEL_IDS.map(key=>[key,{...this.preferences.panels[key],disabled:!this.isPanelEnabled(key),visible:this.isPanelEnabled(key)&&!this.featureSuspended.has(key)&&this.preferences.panels[key].visible}]));
         const common = { features:this.getFeatureState(), globalMode:globalOverlayMode(panels), appearance:this.preferences.appearance, snapshot:this.snapshot, sessionAvailable:this.sessionAvailable,
             lastSnapshotAt:this.snapshotAt, sessionRestartCount:this.sessionRestartCount, recoveryShortcut:RECOVERY_SHORTCUT,
             recoveryShortcutRegistered:this.recoveryShortcutRegistered };
-        return clone(id ? { panel:id, preferences:panels[id], ...common } : { panels, ...common });
+        return clone(id ? { panel:id, preferences:panels[id], ...common } :
+            { panels, nativeMap3D:panels.map.visible && this.map3D===true, ...common });
     }
 
     async handleMainRequest(event, action, value) {
@@ -243,6 +247,12 @@ class OverlayHost {
             this.fitTimerWindow();
             this.snapshotAt = this.now();
             this.sessionAvailable = true;
+            // Expire apparently live numbers after a renderer crash. An idle
+            // or disabled session has no stale-data clock.
+            if(!this.staleTimer){
+                this.staleTimer=setInterval(()=>{if(this.now()-this.snapshotAt>10000)this.markSessionUnavailable();},2500);
+                this.staleTimer.unref?.();
+            }
             this.broadcast(false);
             return { ok:true };
         }
@@ -254,7 +264,13 @@ class OverlayHost {
         const id = this.overlaySender(event);
         if (!id||!this.isPanelEnabled(id)) throw new Error('Overlay request is unavailable.');
         if (action === 'get-state') return this.getState(id);
-        if(['session:route','session:map-data','session:map-focus','session:cancel-route','session:copy-waypoint'].includes(action)&&!this.isPanelEnabled('map'))throw Error('Live Map is disabled in Settings.');
+        if(action==='map-view'){
+            if(id!=='map'||typeof payload!=='boolean')throw Error('Invalid map view.');
+            this.map3D=payload;
+            this.broadcast();
+            return {ok:true};
+        }
+        if(['session:route','session:map-data','session:map-focus','session:cancel-route'].includes(action)&&!this.isPanelEnabled('map'))throw Error('Live Map is disabled in Settings.');
         if(['move-start','move','move-end'].includes(action)){
             if(action==='move-end')return this.finishPanelMove(id,{cancel:payload?.cancel===true});
             const prefs=this.preferences.panels[id];
@@ -289,6 +305,7 @@ class OverlayHost {
             return this.getState(id);
         }
         const value = sessionCommand(action, payload);
+        if(action==='session:copy-waypoint'&&id!=='intel')throw Error('Copy a waypoint from Zone & loot.');
         if(action==='session:crawl-mode'&&!['map','intel'].includes(id))throw new Error('Crawl mode is available in Map and Zone & loot.');
         const main = this.getMainWindow();
         if (!this.sessionAvailable || !main || main.isDestroyed()) throw new Error('The application session is unavailable. Open Eye of Zomm to reconnect.');
@@ -337,9 +354,14 @@ class OverlayHost {
             this.crashed.delete(id);
             this.ready.add(id);
             if (prefs.visible) win.showInactive();
-            this.broadcast(false);
+            const resetView=id==='map'&&this.map3D;
+            if(id==='map')this.map3D=false;
+            this.broadcast(Boolean(resetView));
         });
-        win.webContents.on('render-process-gone', () => { this.cancelPanelMove(id);this.ready.delete(id); this.crashed.add(id); });
+        win.webContents.on('render-process-gone', () => {
+            this.cancelPanelMove(id);this.ready.delete(id); this.crashed.add(id);
+            if(id==='map'&&this.map3D){this.map3D=false;this.broadcast();}
+        });
         win.on('will-move', event => {
             if(prefs.locked||prefs.passThrough||!prefs.visible){event.preventDefault();return;}
             if(!this.dockingSync&&!this.moveGestures.has(id))this.beginPanelMove(id,{native:true});
@@ -559,6 +581,7 @@ class OverlayHost {
     hasVisiblePanels() { return Boolean(this.preferences && PANEL_IDS.some(id => this.isPanelEnabled(id)&&!this.featureSuspended.has(id)&&this.preferences.panels[id].visible)); }
     hasRecoveryControl() { return Boolean(this.tray || this.recoveryShortcutRegistered); }
     markSessionUnavailable() {
+        clearInterval(this.staleTimer);this.staleTimer=null;
         this.sessionAvailable = false;
         for (const pending of this.pendingReplies.values()) { clearTimeout(pending.timeout); pending.reject(new Error('The shared session is unavailable. Retry after reconnecting.')); }
         this.pendingReplies.clear();
@@ -629,7 +652,6 @@ class OverlayHost {
         this.disposed = true;
         for(const id of PANEL_IDS)this.cancelPanelMove(id);
         this.markSessionUnavailable();
-        clearInterval(this.staleTimer);
         clearTimeout(this.saveTimer);
         void this.save().catch(this.warn);
         this.electron.ipcMain.removeHandler(IPC_MAIN);

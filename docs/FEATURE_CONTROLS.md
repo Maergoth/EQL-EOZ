@@ -18,7 +18,7 @@ clears the search and moves keyboard focus to that section.
 
 | Feature | What the switch controls |
 | --- | --- |
-| Live Map | Map views, map-file reading, location display and routes. |
+| Live Map | Map views, map-file reading, location display and route drawing. Explicit requests for a known location can still copy `/waypoint` when Live Map is off. |
 | NPC intelligence | NPC browsing, target intelligence and the Intel overlay. |
 | Item browser | The Items view and its cached item comparisons. |
 | Drop history | Recording and displaying personal loot in the Drops view. |
@@ -38,9 +38,11 @@ list, the other collects minimal observations for optional wiki sync.
 Disabling Triggers pauses running countdowns. Re-enabling it keeps them paused
 until you resume them; missed log matches and automatic actions are not replayed.
 
-**Overview** and **Settings** remain available. The common log connection keeps
-character, zone and location context available for the tools you leave enabled.
-App updates and cached wiki-data updates remain separate from feature choices.
+**Overview** and **Settings** remain available. The common log connection pauses
+when the last feature that uses it is off. The local wiki dataset loads and
+refreshes when a feature needs it. Screen reading alone can check an open
+item without either service. The shortcut waits for a key press and releases
+its OCR worker after the read. App updates are independent of the dataset.
 Turning off contributions does not prevent an enabled Character tool from
 sharing its sheet.
 

@@ -195,7 +195,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[t
 .app-update-progress{display:block;width:100%;height:10px;margin:10px 0;accent-color:var(--gold)}
 .app-update-progress[hidden]{display:none}
 .app-update-preference{margin-top:14px;align-items:flex-start;line-height:1.5}
-.app-update-badge{color:#a0efb7;border-color:#5fc980;background:#10291b;box-shadow:0 0 8px #5fc98035;animation:update-available-glow 3s ease-in-out infinite}
+.app-update-badge{color:#a0efb7;border-color:#5fc980;background:#10291b;box-shadow:0 0 8px #5fc98035;animation:update-available-glow 3s ease-in-out 2}
 .app-update-badge:hover,.app-update-badge:focus-visible,.app-update-badge.is-active{color:#d3ffe0;border-color:#8bf4ac;background:#183f28}
 @keyframes update-available-glow{0%,100%{box-shadow:0 0 7px #5fc98030}50%{box-shadow:0 0 13px #5fc98070}}
 @media(prefers-reduced-motion:reduce){.app-update-badge{animation:none;box-shadow:0 0 8px #5fc98050}}

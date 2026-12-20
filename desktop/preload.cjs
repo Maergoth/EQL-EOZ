@@ -73,6 +73,13 @@ const subscribe = (channel, callback) => {
     return () => ipcRenderer.removeListener(channel, listener);
 };
 contextBridge.exposeInMainWorld('eyeOfZommCapture', {
+    itemCheckStatus:()=>ipcRenderer.invoke('eye-of-zomm:capture','check-status'),
+    setItemCheckKey:key=>ipcRenderer.invoke('eye-of-zomm:capture','check-key',key),
+    checkOpenItem:value=>ipcRenderer.invoke('eye-of-zomm:capture','check-start',value),
+    selectCheckedItem:value=>ipcRenderer.invoke('eye-of-zomm:capture','check-select',value),
+    previewItemChanges:value=>ipcRenderer.invoke('eye-of-zomm:capture','check-preview',value),
+    closeItemCheck:()=>ipcRenderer.invoke('eye-of-zomm:capture','check-close'),
+    onCheckOpenItem:callback=>subscribe('eye-of-zomm:check-open-item',callback),
     setReadingEnabled:value=>ipcRenderer.invoke('eye-of-zomm:capture','set-reading-enabled',value),
     status:()=>ipcRenderer.invoke('eye-of-zomm:capture','status'),
     sources:()=>ipcRenderer.invoke('eye-of-zomm:capture','sources'),

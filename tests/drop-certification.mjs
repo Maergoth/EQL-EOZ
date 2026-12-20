@@ -81,7 +81,7 @@ function harness({ source = geometry, from = start, to = goal, routeResult, cert
     let context;
     const state = () => vm.runInContext('candidateRouteState', context);
     context = vm.createContext({
-        performance, setTimeout,
+        performance, setTimeout, clearTimeout,
         app:{ navigationTarget:{ key:'synthetic-target', requestStart:from, ground:to }, navigationPath:[] },
         collisionGeometry:source, collisionGeometryPromise:null,
         ensureCollisionGeometryExport:()=>source,

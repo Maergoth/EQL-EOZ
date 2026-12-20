@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {JSDOM} from 'jsdom';
 import { TABS, parseView, renderParseContent, renderIntel, renderItem, renderItemTooltip, durationLabel, timerView, renderTimerRows, renderTimerNotifications, renderSwing, escapeHtml, intelNpcKey, intelSectionKey, isRaidSource, intelTierValue, intelMobAction, panelMarkup } from '../app/overlay.js';
 import { overlayControllerPresentation, overlayGlobalPresentation } from '../app/overlay-controller.js';
 
@@ -28,7 +29,11 @@ assert.match(renderParseContent(parseView(parser,'live','healing')),/Rune capaci
 assert.match(renderParseContent(parseView(parser,'session','healing')),/Excluded from healing and HPS/);
 assert.doesNotMatch(renderParseContent(parseView(parser,'live','session')),/Rune capacity granted/,'Rune capacity lives under Healing');
 assert.match(renderParseContent(parseView(parser,'live','session')),/data-new-session>New session<\/button>/,'Manual split is available within Session');
-assert.match(renderParseContent(parseView(parser,'live','overview')),/<th>Name<\/th><th>Damage<\/th><th>DPS/);
+const overview=JSDOM.fragment(renderParseContent(parseView(parser,'live','overview')));
+const headers=[...overview.querySelectorAll('.overview-table thead th[scope="col"] > button')];
+assert.deepEqual(headers.map(button=>button.dataset.parseSort),['name','damage','dps','healing','taken']);
+assert.deepEqual(headers.map(button=>button.textContent.trim().replace(/ [↑↓]$/u,'')),['Name','Damage','DPS','Heal','Taken']);
+assert.equal(headers[1].closest('th').getAttribute('aria-sort'),'descending');
 assert.match(renderParseContent(parseView(parser,'session','taken')),/a skeleton/);
 assert.equal(parseView(parser,'session','taken').total,600);
 assert.equal(parseView(parser,'session','taken').rate,20);
@@ -97,7 +102,14 @@ assert.match(tooltip,/Sword \+7/);assert.match(tooltip,/<span data-item-detail="
 assert.match(tooltip,/data-item-stat="AC">AC: <span class="wiki-itembox-value">15<\/span>/,'An unchanged stat does not acquire the green changed-value class.');
 assert.match(tooltip,/class="wiki-itembox"/);assert.doesNotMatch(tooltip,/<dl|<dt|<dd/,'Native Intel reuses the wiki inline Itembox rather than a separate stat grid.');
 assert.doesNotMatch(tooltip,/<img|<script/,'Stat blocks escape notes, names and stat values');
-assert.match(renderIntel({npcs:[{name:'Named',named:true,waypoint:'1,2,3',drops:[]}],canRoute:false}),/disabled title="Enable maps/);
+const intelAction=(canRoute,waypoint,action='route')=>JSDOM.fragment(renderIntel({npcs:[{name:'Named',named:true,waypoint,drops:[]}],canRoute}))
+    .querySelector('[data-npc-action="'+action+'"]');
+assert.equal(intelAction(false,true).disabled,true);
+assert.match(intelAction(false,true).title,/Enable route controls/);
+assert.equal(intelAction(false,true,'copy-waypoint').disabled,false,'Explicit waypoint copy stays available without route controls');
+assert.equal(intelAction(true,false).disabled,true,'Unknown NPC locations cannot be routed to');
+assert.equal(intelAction(true,false,'copy-waypoint').disabled,true);
+assert.equal(intelAction(true,true).disabled,false,'A known NPC location can be selected before /loc');
 assert.doesNotMatch(renderIntel({npcs:[{name:'Named',waypoint:'1,2,3',drops:[]}],canRoute:true}),/disabled/);
 assert.match(renderIntel({npcs:[{name:'Named',drops:[{name:'One'},{name:'Two'},{name:'Three'},{name:'Four'}],dropCount:8}]}),/8 known drops · 3 shown/);
 const allDrops = Array.from({length:25},(_,index) => ({name:`Synthetic drop ${index + 1}`}));

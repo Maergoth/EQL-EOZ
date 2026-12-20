@@ -20,7 +20,7 @@ function fixture(){
     }
     let frame=makeFrame();
     const context=vm.createContext({
-        featureEnabled:id=>features[id]!==false,activeRoute:null,scheduleRouteRefresh(){},
+        featureEnabled:id=>features[id]!==false,nativeMap3D:false,activeRoute:null,scheduleRouteRefresh(){},
         mapFeatureEpoch:0,viewerProcessStopping:null,viewerReady:false,viewerFolderPath:'',viewerFolderPromise:null,viewerZoneState:{},
         viewerSyncChain:Promise.resolve(),pendingViewerLocation:null,latestLocationSync:null,updateViewerFolderStatus(){},syncViewerAppearance(){},
         viewerFrameUrl:url=>url,prepareViewerBridge(){},releaseViewerBridge(){},
@@ -88,7 +88,12 @@ function fixture(){
 }
 {
     const f=fixture();f.context.activeRoute={name:'Synthetic Keeper'};
-    assert.equal(f.context.embeddedViewerNeeded(),false,'A saved route cannot mount the viewer outside Live Map');
+    assert.equal(f.context.embeddedViewerNeeded(),false,'Saving a route alone must not mount the viewer');
+    f.context.nativeMap3D=true;
+    assert.equal(f.context.embeddedViewerNeeded(),true,'A visible native 3D map needs the route owner');
+    f.context.activeRoute=null;
+    assert.equal(f.context.embeddedViewerNeeded(),false,'A native 3D map without a route does not need a second viewer');
+    f.context.nativeMap3D=false;
     f.context.queueCurrentViewerSync();await f.flush();
     assert.deepEqual(f.requests,[]);assert.deepEqual(f.calls,[]);
     f.classes.add('map-active');

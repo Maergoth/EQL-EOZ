@@ -90,9 +90,12 @@ const splitContext=vm.createContext({featureEnabled:id=>registryEnabled({},id),e
     observationPreference:false,
     bridgeInfo:{logPath:'synthetic-log'},state:()=>parser.snapshot(),crawlMode:createCrawlMode(),crawlContext:()=>({zone:parser.zone})});
 splitContext.observedLogCursor=0;
+let campResets=0;
+splitContext.camp={reset:()=>{campResets++;}};
 splitContext.captureWorkspace={consumeLog:(...args)=>contributionCalls.push(args)};
 vm.runInContext(`${source.slice(resetFrom,resetTo)};${source.slice(consumeFrom,consumeTo)};${source.slice(from,to)};this.handle=handleOverlayCommand;this.consume=consumeText;`,splitContext);
 await splitContext.handle({action:'session:new-session',payload:{}});
+assert.equal(campResets,1,'Splitting a session clears the prior camp and death recap once');
 assert.equal(parser.snapshot().totalDamage,0);
 assert.equal(splitContext.selectedEncounterId,'');
 assert.equal(splitContext.logOffset,12345,'manual split keeps the exact existing byte cursor');

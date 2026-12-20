@@ -61,6 +61,13 @@ recorded. OCR names/stat fields are editable proposals, with unknown or
 unreliable values preserved for review rather than invented. Explicit offline
 PNG imports do not enable live capture.
 
+The optional **Check open item** shortcut is off initially. Each check
+requests a single frame for local recognition and sends only the selected
+item title in an anonymous wiki query. It never journals the frame, attaches
+an image, infers a loot source or schedules a repeat query. Copying differences
+and opening a local draft are separate player actions. Preview and publication
+use the regular authenticated contribution checks.
+
 Wiki login uses a separate hardened native session with the wiki's own normal
 login page. Cookies/CSRF tokens remain in the desktop service. Page writes check
 the current account, reviewed blueprint and revisions/create-only guards; partial

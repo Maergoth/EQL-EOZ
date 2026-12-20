@@ -841,7 +841,7 @@ test('Crawl commands are issued only by authenticated Map or Intel panels',()=>f
     for(const id of ['parse','timers'])await assert.rejects(host.handleOverlayRequest(overlayEvent(id),'session:crawl-mode',{enabled:true}),/available in Map/);
     const wrong=overlayEvent('map');wrong.senderFrame={url:wrong.senderFrame.url};
     await assert.rejects(host.handleOverlayRequest(wrong,'session:crawl-mode',{enabled:true}),/unavailable/);
-    host.isPanelEnabled=id=>id!=='map';await assert.rejects(host.handleOverlayRequest(overlayEvent('intel'),'session:copy-waypoint',{npc:'Synthetic Keeper',zone:'Unrest'}),/Live Map is disabled/,'Native policy rejects hidden Map actions independently of an enabled Intel panel');
+    host.isPanelEnabled=id=>id!=='map';await assert.rejects(host.handleOverlayRequest(overlayEvent('intel'),'session:route',{npc:'Synthetic Keeper',zone:'Unrest'}),/Live Map is disabled/,'Native policy rejects hidden Map actions independently of an enabled Intel panel');
 }));
 
 test('opening a selected NPC rechecks its zone and native routing keeps the main window hidden', async () => {
@@ -862,7 +862,9 @@ test('opening a selected NPC rechecks its zone and native routing keeps the main
         const context = vm.createContext({
             featureEnabled:id=>featureEnabled(features,id),featureForPanel,featureForView,
             state:() => ({ zone }), zoneKey:value => String(value).toLowerCase(), settings,
-            npcRecordForName:(name, requestedZone) => name === 'a synthetic guard' ? { name, zone:requestedZone } : null,
+            npcRecordForName:(name, requestedZone) => name === 'a synthetic guard' ? { name, zone:requestedZone,loc:[55,-1] } : null,
+            intelIdentity:npc=>npc.zone+'|'+npc.name, wikiLocationToWorld:loc=>[loc[1],loc[0]],
+            waypointCommandForWorldLocation:loc=>'/waypoint '+loc[1]+', '+loc[0],copyWaypoint:async command=>command,
             raidVariant:npc => npc?.raidInstance === true,
             window:{ eyeOfZommOverlays:{ control:async action => { assert.equal(action, 'show-main'); mutate('show'); } } },
             $:selector => fields[selector] ||= {value:''}, setView:view => selections.push(view), renderAll() {},
@@ -878,7 +880,9 @@ test('opening a selected NPC rechecks its zone and native routing keeps the main
         assert.equal(zoned.routes.length, 0, `a zone change during ${changeAt} must not reuse the stale target`);
     }
     const disabled=await routeFixture({features:{npcIntel:false}});await assert.rejects(disabled.run(),/disabled/);assert.equal(disabled.routes.length,0);
-    const mapDisabled=await routeFixture({features:{map:false}});await assert.rejects(mapDisabled.run('session:copy-waypoint'),/disabled/,'The final owner rejects Map clipboard actions before writing');assert.equal(mapDisabled.routes.length,0);
+    const mapDisabled=await routeFixture({features:{map:false}});
+    await assert.rejects(mapDisabled.run('session:route'),/disabled/);
+    assert.equal((await mapDisabled.run('session:copy-waypoint')).waypointNotice,'/waypoint 55, -1','Intel uses the trusted source with the map off');
     const valid = await routeFixture();
     await valid.run('session:route');
     assert.deepEqual(valid.routes, [{ name:'a synthetic guard', zone:'Unrest', options:{openMain:false,raidInstance:false} }]);

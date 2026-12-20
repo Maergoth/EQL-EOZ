@@ -1,9 +1,27 @@
 # Combatant overview and AA gains
 
-The native Parse panel lists logged combatant names in Overview for Whole session
-and individual encounters. Damage, Healing and Taken each have a keyboard-accessible
-disclosure for every combatant with actions in that metric. Open one to inspect
-its abilities or incoming attackers. Disclosures stay open across log updates.
+In **Parse → Overview**, choose a name to open that combatant's breakdown.
+Selecting a number opens its metric directly. Switch between **Damage**,
+**Healing** and **Taken** in the expanded row. Choose the name again or
+press **Escape** to close it. Select a column heading to sort, then select
+it again to reverse the order. Inspections follow the same name as ranks
+change and reset when you choose another encounter.
+
+The separate Damage, Healing and Taken tabs allow several names to stay
+expanded for comparison. Use **Tab** to focus a name and **Space** or
+**Enter** to expand it. Abilities appear under Damage and Healing. Taken
+lists attackers. The summary percentage is the combatant's share of all
+logged actions by amount in that metric, including opponents. Inside the
+table each percentage is a share of that combatant's total. **Hits**
+includes logged ticks and **Avg** divides the amount by the hit count.
+
+Under **Panel controls**, **DPS → Active** uses each combatant's first
+through last damage event, with a minimum duration of one second. The
+default **Fight** setting uses the clocks below. **Combine pets** lets
+you explicitly pair a logged pet with an owner. Combined rows retain the
+pet's name on its contributions. Remove a pair with **×**. Pairings apply
+to the current encounter or session view and never change the recorded
+totals or the game log.
 
 Live follows the active encounter automatically. After combat ends it keeps
 the most recently active encounter visible, labelled **Live (ended)** with an
@@ -18,9 +36,9 @@ One damage line credits damage to its logged attacker and damage taken to its
 recipient. Those describe the same hit; adding the columns together counts it
 twice. A heal credits the logged healer, using the effective amount before the
 optional parenthesized amount. Rune capacity stays separate from healing. Names
-do not imply NPC/player classification; pets retain their logged names, and
-unattributed non-melee damage retains an Unknown attacker. No pet-owner merges,
-overheal, absorption or unlogged damage amounts are inferred. Results depend on the game's
+do not imply NPC/player classification. Pets retain their logged names by
+default, and unattributed non-melee damage retains an Unknown attacker. No
+pet ownership, overheal, absorption or unlogged damage amounts are inferred. Results depend on the game's
 combat message filters and range; an incomplete game log is not a raid-wide parse.
 Explicit actor names are preserved as logged. The cast-order assumption below
 applies only when a DoT tick omits its caster.
@@ -79,8 +97,9 @@ existing meanings. Nearby actions have separate event types and cannot inflate
 those player totals or create wiki discovery evidence. All names share the
 encounter duration for encounter rates. Whole-session other-combatant rates use
 the span from the first to last observed combat action; own DPS retains the
-existing outgoing-damage clock. A per-name row always uses only that name's
-damage, even when a log/profile switch preserves combined legacy session totals.
+existing outgoing-damage clock. A manually combined owner and pet use the
+same combatant span as other names. Individual rows otherwise use only that
+name's damage, even when a log/profile switch preserves combined session totals.
 Routine attribution and clock explanations remain in this guide rather than
 appearing below each parse. A limited encounter history still displays its
 warning in the panel.

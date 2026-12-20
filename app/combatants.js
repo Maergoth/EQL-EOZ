@@ -51,7 +51,12 @@ export function accumulateCombatants(state, event, character = 'You') {
     const at = finite(event.at);
     if (state.startedAt === null) state.startedAt = at;
     state.lastAt = Math.max(state.lastAt ?? at, at);
-    add(rowFor(state, actor), metric, value, event.source || event.kind);
+    const source=rowFor(state,actor);
+    if(metric==='damage'){
+        source.firstDamage=Math.min(source.firstDamage??at,at);
+        source.lastDamage=Math.max(source.lastDamage??at,at);
+    }
+    add(source,metric,value,event.source||event.kind);
     if (recipient) {
         const target = rowFor(state, recipient);
         if (metric === 'damage') add(target, 'taken', value, actor);
@@ -72,6 +77,10 @@ export function compactCombatants(source, limit = COMBATANT_LIMIT, abilityLimit 
     if (!Array.isArray(source)) return [];
     const rows = source.map(value => {
         const row = blank(label(value.name) || 'Unknown combatant');
+        if(Number.isFinite(value.firstDamage)&&Number.isFinite(value.lastDamage)){
+            row.firstDamage=value.firstDamage;
+            row.lastDamage=value.lastDamage;
+        }
         for (const key of [...metrics, ...metrics.map(key => `${key}Hits`), 'dps', 'hps', 'dtps']) row[key] = finite(value[key]);
         for (const metric of metrics) row.breakdowns[metric] = (value.breakdowns?.[metric] || []).map(ability => ({ name:label(ability.name) || 'Unknown ability', total:finite(ability.total), count:finite(ability.count) }));
         return row;

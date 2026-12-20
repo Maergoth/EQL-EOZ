@@ -2,6 +2,37 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.0",
+  "title": "Find useful drops, route to a target and inspect a fight",
+  "changes": [
+    "Take a tour from Overview or select a nearby NPC to see its drops. Open an item to compare worn gear, check your bank or save it for later.",
+    "Request a route to a known location to copy its /waypoint command. With 3D enabled, Eye of Zomm also draws the path. Automatic updates leave your clipboard alone.",
+    "In Parse, sort by a column or select a combatant to see abilities, attackers, hit counts and averages. Combat shows the final hits and heals before a death."
+  ],
+  "steps": [
+    {
+      "title": "Which ring would you replace?",
+      "image": "1.1.0/ring",
+      "view": "items",
+      "action": "Open Items",
+      "copy": "Select an item to compare both slots. Lock the ring you want to keep wearing, or star the drop to find it again in Zone & loot.",
+      "alt": "The starred Ashen Band adds 20 HP at a cost of 2 AC on the left hand, or 16 HP at a cost of 3 AC on the right.",
+      "caption": "Rowan already has one Ashen Band in the bank. Route leads to the Vault Keeper in Old Sebilis.",
+      "imageSha256": "30349d599210198f49c292253fbde6d748430f34ae4d75a35003ec012d8a3f3c"
+    },
+    {
+      "title": "See what happened before the final hit",
+      "image": "1.1.0/recap",
+      "view": "combat",
+      "action": "Open Combat",
+      "copy": "Open an encounter and expand Death recap. To investigate a player or attacker, select a name or number in the Parse overview and switch between Damage, Healing and Taken.",
+      "alt": "The Vault Keeper hits Rowan for 78. Iris heals 120 HP, then the Vault Keeper lands hits for 95 and 144.",
+      "caption": "The final hit appears first. Iris cast Greater Healing six seconds before Rowan died.",
+      "imageSha256": "b8721f3659210d43706880afaaa20033372cd569e830b8bbbac90144ebb011bf"
+    }
+  ]
+},
+{
   "version": "1.0.28",
   "title": "Preview +11 items and Amplification",
   "changes": [

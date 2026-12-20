@@ -8,6 +8,26 @@ Candidate: [`recast-navigation` 0.43.1](https://github.com/isaac-mason/recast-na
 
 ## Decision
 
+### Desktop route refresh
+
+Paths approximate movement in game using local collision geometry. A request
+tries a new query against the last verified corridor for the same zone and
+target, then tests an unobstructed direct walk before starting the map-line
+search. Each result must pass exact-endpoint and collision checks. The initial
+search has a 1.2 second budget. An independent 4.5 second limit covers the
+entire background candidate, including geometry preparation and drop retries.
+Repeated location updates share a pending search. Changing targets cancels it.
+
+The worker retains a single successful corridor. Long routes can use larger
+search cells within the existing allocation limit. The final check still uses
+the original triangles and agent dimensions. On a synthetic 700 × 700 floor,
+`node tests/route-refresh.mjs` measured about 230 ms for initial generation
+and validation and 0.5 ms median for 15 subsequent starts. That floor exceeded
+the old fixed grid budget. These timings exclude file loading, rendering and
+game log latency. In-game performance varies by zone and machine.
+
+### Original integration decision
+
 The pinned `recast-navigation` 0.43.1 worker passed the shared geometry corpus and now runs as a guarded candidate against decoded viewer collision geometry. The established collision-validated pathfinder still produces the first visible route when its result passes the independent pre-draw guard. Recast may install or atomically replace the rendered ribbon after full-goal, collision-surface, body-clearance, and directed-elevation validation. Do not make it first choice or add a player-facing engine toggle until the proprietary-zone and responsiveness gates pass.
 
 The initial rendered local-asset matrix covered 28 requests with 14 valid paths/14 markers. The [destination-only audit](ROUTE_REJECTION_AUDIT.md) repeats those outcomes and adds eight independently verified ramp/drop probes: 20 valid paths/16 markers across 36 requests, zero displayed violations, and exact endpoints. Two clear descents recover through certified retries; their reverse ascents remain markers. These observations do not prove every legal route is found or promote Recast to first choice.

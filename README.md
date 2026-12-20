@@ -36,9 +36,10 @@ for release history; this README covers using the app.
 3. Type `/who` to establish your character, zone, level and classes, then
    `/loc` to place your last logged position on the map. EoZ reads these
    messages; it does not type commands for you.
-4. Open **Overview** for current-zone suggestions and recent activity, then
-   use the sidebar to explore. Ordinary logs, maps, browsers, combat and
-   triggers do not require Screen Reading or a wiki login.
+4. On **Overview**, select **Take a tour** to explore the app at your pace.
+   **Next Page** advances one page, **Skip Section** jumps to the next topic
+   and **Skip tutorial** exits. Replay it from **Settings → About Eye of Zomm**.
+   You can also select a nearby NPC on Overview to inspect its drops right away.
 5. Arrange floating panels with the header's **Overlays** control, or
    [choose the features you want](#features-and-settings) in Settings.
 
@@ -107,10 +108,13 @@ change Z to inspect another floor, then restore Auto Z to follow logged height.
 In top 3D, left drag pans and right drag rotates.
 
 Choose a named mob or map label under **Navigate to**, then **Find path**.
-You can also save a destination from the Intel overlay and open **Live Map**
-when you want to calculate the route.
-Routing is optional and requires map validation; an unsupported destination
-remains a marker. Static maps cannot know current doors or actors.
+A path request to a known location copies `/waypoint Y, X` (with Z when
+known) and confirms the copy. Paste it into game chat to draw the game path.
+An open 3D map also draws a validated route and follows fresh `/loc` messages
+without copying again. With 3D closed, the Intel overlay saves the destination
+for **Live Map**. With Live Map disabled, only the clipboard action runs.
+If a route cannot be validated, the destination stays marked. Static maps
+cannot account for changing doors or actors.
 
 ![Logged marker and direction arrow on a synthetic map, EoZ 0.9.15](app/assets/whats-new/0.9.15/map-player-arrow.png)
 
@@ -130,7 +134,13 @@ for nearby sources, or clear it to browse other zones. **Items** adds class,
 slot, era and tier filters. **Any** shows every class; **Auto** follows your
 detected/profile classes. This filter does not change your Character.
 
-For Kunark, choose **Kunark** in **Items → Through era** to include the available
+**Items** compares drops with the matching character and server. Open a
+name to compare slots, check ownership and see individual sources. A star
+saves the drop across Items, Zone & loot and map loot. **Keep** protects a
+particular copy in your plan. Save the worn set in **Character**. All of
+these choices stay local. Refresh your inventory after moving gear.
+
+For Kunark, choose **Kunark** in **Items → Filters → Through era** to include the available
 Kunark catalog entries. Updates preserve your saved era choice.
 
 Hover or keyboard-focus an item for its wiki-style card and linked effects.
@@ -139,7 +149,9 @@ comparisons are muted. Previews never change recorded Character totals.
 
 At **+11**, check **Amplified** if the Amplification Exaltation slot is filled.
 Other slots can also make the item say **Augmented**. The preview assumes the
-same item supplied the Exaltation.
+same item supplied the Exaltation. Amplified Haste is still unverified.
+The comparison shows a question mark for that estimate and excludes it
+from recommendations. Expand the tier budget to adjust quantities or XP.
 
 Some items, including [Bracer of the Feeble](https://eqlwiki.com/Bracer_of_the_Feeble),
 gain stronger penalties with motes. For these items the wiki uses `Neg=yes`.
@@ -157,6 +169,12 @@ can reveal the matching row. Copied waypoints are for you to paste.
 ![Normal and raid loot sources with synthetic records, EoZ 0.8.8](app/assets/whats-new/0.8.8/intel.png)
 
 *Zone & loot, 0.8.8. Current versions also offer Crawl as shown above.*
+
+Track a known ingredient in the item details or enter a manual value under
+**Prices**. A missing list of uses gives no assurance that an item is safe
+to sell. **NPCs → Raid targets** holds local boss notes and lockouts.
+**Live Map → Zone travel** shows the next connection. Select only travel
+spells you have learned. [See what the planner covers](docs/PLAYER_PLANNING.md).
 
 Read more: [item previews](docs/SHARED_ITEM_SCALING.md) ·
 [loot classification](docs/CONTRIBUTION_LOOT_CLASSIFICATION.md).
@@ -180,9 +198,14 @@ current log position; it preserves your characters and triggers.
 
 **Combat** shows session totals and recent encounters. The floating **Parse**
 panel adds **Overview**, **Damage**, **Healing**, **Taken** and **Session** tabs.
-Choose a whole session or encounter, then expand a combatant for abilities or
-incoming attackers. **Live** retains a completed fight until another begins;
+Choose a session or encounter and select a column heading to sort it.
+Select a name or number to see abilities, hits, averages and incoming
+attackers. **Live** retains a completed fight until another begins.
 **Session** includes explicitly logged AA gains.
+
+Open a death in **Combat** to review recent damage and healing. Parse options
+can show active DPS or combine a pet with its confirmed owner. The default
+uses the full encounter and keeps pets separate.
 
 Results depend on the messages your game log contains. Pets keep their names;
 unknown attackers remain unknown. Rune capacity is separate from measured
@@ -199,8 +222,8 @@ Create a reminder or a literal/regular-expression log match in **Triggers**.
 Use **Test match**, set a cooldown and choose sound, speech or a countdown.
 Named captures can supply labels. Save a definition before **Fire now**.
 **Running countdowns** manages manual/repeating timers; the floating Triggers
-panel displays them. Respawn reminder durations are yours to supply, not a
-claim about the monster's actual respawn period.
+panel displays them. After repeated sightings, **NPCs** can offer a local
+respawn estimate with a sample count. Choose **Start timer** to use it.
 
 The optional **Swing → Show swing estimate** uses logged hits and misses;
 log timestamp precision limits its accuracy.
@@ -291,6 +314,11 @@ missing zone population entry. Loot can suggest a missing item or drop source.
 Most kills need no article edit. You can check **pending** and **delivered**
 report counts separately in **Settings → Updates and wiki → Drop observations**.
 
+Step through the discovery queue with **Previous** and **Next**, or search
+by name or zone and press **Enter** for the first match. Choose **New pages**,
+**Updates**, or **All**. **More filters** offers individual gap types.
+Navigating the queue stays local. Choose a live check to verify an observation.
+
 Choose **Check live wiki** for a discovery. When the log leaves the instance
 unclear, choose **Normal zone** or **Raid instance** to check the listed facts
 for the instance you visited. The editor opens for confirmed gaps. An existing
@@ -351,6 +379,29 @@ Read more: [item form](docs/ITEM_CONTRIBUTION_FORM.md) ·
 and starts disabled. Choose the source to read; Default and Default Modern
 stat panes are supported, while other skins remain unverified. Calibration
 selects a complete pane; **Full frame** resets it. Review uncertain numbers.
+
+### Check one open item
+
+1. In **Settings → Screen reading**, enable screen reading. Choose the game
+   window if several sources are available. Under **Check an open item**,
+   choose a key combination and **Save shortcut**. It starts off.
+2. Open a full examine window from inventory or a chat link, keep it visible
+   and press the key. You can also use **Check open item**. If EoZ reads
+   several items, choose one. This works without a loot message.
+3. Review **Wiki** and **In game** side by side. Expand matches or the
+   original text, or use **Copy differences**. EoZ checks supported stats
+   and labels such as `LORE ITEM` → `Lore Equipped` and `NO DROP` →
+   `No Trade`. Existing Placeable flags are preserved.
+4. With Wiki contributions enabled, select corrections, verify an unmodified
+   base item with its original Exaltations and preview the full edit. Check
+   the account and confirm before publishing. Ranked or visibly modified
+   items are comparison-only. Unread values, effects and custom markup need
+   manual review. If no exact page exists, **Open a local item draft** starts
+   the normal review and duplicate checks.
+
+One check reads one frame locally. Only the item title goes to the public
+wiki lookup. Recent results show their time and are reused for one minute.
+Holding the key cannot repeat a check while the review is open.
 
 Opening Contribute can start its reader while permission is enabled.
 **Pause automatic reading** keeps it paused until you resume. Character and

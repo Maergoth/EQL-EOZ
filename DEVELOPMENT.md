@@ -188,6 +188,12 @@ See [fonts/Linux](docs/FONTS_LINUX.md),
 
 #### Whole-feature controls
 
+`needsLog` and `needsCatalog` in `app/feature-registry.js` describe shared
+dependencies. Include a new consumer in the appropriate list. Test cold
+start, disabling the last consumer and bringing it back. A retired load
+must never replace the current catalog. Overlay state uses native change
+events, and a disabled session releases its clocks.
+
 The availability catalog is `map`, `npcIntel`, `items`, `drops`, `combat`, `triggers`,
 `contributions`, `character`, `overlays`, `screenReading` and
 `dropObservations`, with stable definitions in
@@ -426,6 +432,14 @@ The main catalog views are composed in `app/app.js`; native Intel renders in
 identity, filters, classification and item presentation. `crawl-mode.js` shares
 per-zone-visit kill progress between map and Intel.
 
+`planning-workspace.js` binds the existing views. `player-plans.js` projects a
+matching Character snapshot and reads inventory pages independently of the
+visible pager. `gear-comparison.js`, `item-planning.js` and `plan-markup.js`
+provide shared comparison, ingredient and ownership views. `camp-journal.js`
+receives live events. `travel-planner.js` uses the directed edges in
+`zone-links.js`. `combat-review.js` derives recaps and alternative groupings.
+See [planning checks and scope](docs/PLAYER_PLANNING.md) before changing them.
+
 In `app/parser.js`, Drops uses `dropItemIdentity` from `wiki-identity.js` to
 count each loot line once per zone, source and base item. Every history row
 for that key uses the current session counts and matching kills. Quantities
@@ -516,6 +530,21 @@ historical 1,000-card or whole-roster limits as the native contract. See
 [achievements](docs/CHARACTER_ACHIEVEMENTS.md).
 
 ### Screen reading and offline OCR
+
+For **Check open item**, `desktop/item-check.cjs` owns shortcut registration,
+request limits, the selected revision and edit spans. `app/item-check.js`
+compares typed fields with one Itempage statsblock. `app/item-check-view.js`
+shows the comparison, local draft handoff and confirmation steps. Only the
+native host can supply the checked page to `WikiClient.preparePlan`. It
+rechecks title, page ID, revision and content before creating a normal
+reviewed plan. See [Screen Reading](docs/SCREEN_READING_MASTER.md).
+
+Run `node tests/item-check.mjs` and `node tests/wiki-client.mjs` for field,
+request and revision guards. `node scripts/test-item-check-workspace.mjs`
+exercises preload, main, renderer and offline OCR in an isolated profile
+with synthetic pixels, intercepted keys and a mock wiki. It reports working
+sets and cumulative CPU and rejects idle capture, log polling and dataset
+requests when only Screen reading is enabled.
 
 `desktop/capture-host.cjs` is the coordinator. `capture-source-preload.cjs` and
 `app/capture-source.js` own the selected source; `capture-reader.cjs`,

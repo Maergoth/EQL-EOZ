@@ -82,6 +82,6 @@ export function locationPollDelay({ mapVisible = false, routeActive = false, bac
     // Drain a known unread tail promptly, yielding after three bounded reads.
     // Empty/current files retain the ordinary map/route/hidden cadence.
     if (backlog && catchupBurst < 3) return 25;
-    if (routeActive) return 180;
+    if (routeActive) return 100;
     return mapVisible ? 250 : 650;
 }

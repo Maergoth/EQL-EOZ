@@ -61,14 +61,29 @@ const wikiStatGroups=[
 const wikiStatLabels={slots:'Slot',skills:'Skill',delay:'Atk Delay',damage:'DMG',backstabDamage:'BACKSTAB',damageBonus:'DMG Bonus',range:'Range',mana:'MANA',endurance:'END',haste:'Haste',weight:'WT',classes:'Class',races:'Race',size:'Size'};
 const wikiStatPosition=new Map(wikiStatGroups.flatMap((group,index)=>group.map((field,order)=>[field,{group:index,order}])));
 const wikiNumericAliases=new Map([...aliases,...Object.entries({atkdelay:'delay',dmgbon:'damageBonus',backstab:'backstabDamage'})]);
-const explicitFlags=/^(?:(?:MAGIC ITEM|LORE ITEM|LORE EQUIPPED|ATTUNABLE|NO TRADE|NO DROP|PLACEABLE|QUEST(?: ITEM)?|HEIRLOOM|FREE STORAGE|NO DESTROY|TEMPORARY|ARTIFACT|SUMMONED)\b[\s,]*)+$/i;
+export const wikiNumericField=label=>wikiNumericAliases.get(labelKey(label));
+export const wikiNumericLabel=field=>wikiStatLabels[field]||ITEM_CONTRIBUTION_STATS.find(stat=>stat.field===field)?.label;
+const flagToken=/\b(?:MAGIC(?: ITEM)?|LORE(?: EQUIPPED| ITEM)?|ATTUNABLE|NO TRADE|NO ?DROP|NO ?RENT|PLACEABLE|QUEST(?: ITEM)?|HEIRLOOM|FREE STORAGE|NO DESTROY|TEMPORARY|ARTIFACT|SUMMONED)\b/gi;
+// Only normalize standalone flag lists. Keep all other labels, including any
+// existing Placeable spelling. Never infer one restriction from the other.
+export function itemFlagList(line){
+    if(!line||line.length>300||line.replace(flagToken,'').replace(/[\s,]/g,''))return null;
+    return line.match(flagToken);
+}
+export function formatItemFlags(tokens){
+    const flags=tokens.map(flag=>/^LORE (?:ITEM|EQUIPPED)$/i.test(flag)?'Lore Equipped':/^NO (?:DROP|TRADE)$|^NODROP$/i.test(flag)?'No Trade':flag);
+    if(new Set(flags).size!==flags.length)return null;
+    const lore=flags.indexOf('Lore Equipped'),trade=flags.indexOf('No Trade');
+    if(trade>=0&&lore>trade)[flags[lore],flags[trade]]=[flags[trade],flags[lore]];
+    return flags.join(', ');
+}
 function wikiStatAtom(text){
     const identity=text.match(/^\s*(Slot|Skill|Class|Race|Size)\s*:\s*(\S.*?)\s*$/i);
     if(identity){const field={slot:'slots',skill:'skills',class:'classes',race:'races',size:'size'}[identity[1].toLowerCase()];return {field,text:`${wikiStatLabels[field]}: ${identity[2]}`};}
     const numeric=text.match(/^\s*([^:=\r\n]{1,60})\s*[:=]\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))(\s*%?)\s*$/);
-    const field=numeric&&wikiNumericAliases.get(labelKey(numeric[1]));
+    const field=numeric&&wikiNumericField(numeric[1]);
     if(!field||!Number.isFinite(Number(numeric[2])))return null;
-    const label=wikiStatLabels[field]||ITEM_CONTRIBUTION_STATS.find(stat=>stat.field===field)?.label;
+    const label=wikiNumericLabel(field);
     return {field,text:`${label}: ${numeric[2]}${numeric[3].includes('%')?'%':''}`};
 }
 export function itemContributionWikiStatLines(lines=[]){
@@ -83,8 +98,10 @@ export function itemContributionWikiStatLines(lines=[]){
         // Duplicate or compound unsupported lines remain intact instead of
         // choosing a value, dropping a modifier, or interpreting contributor prose.
         if(!row.atoms||row.atoms.some(atom=>counts.get(atom.field)>1)){
-            const priority=explicitFlags.test(row.line.trim())?-2:/^\s*(?:(?:Combat|Click|Worn|Focus|Proc)\s+)?Effect\s*:/i.test(row.line)?6.5:6.75;
-            extra.push({priority,text:row.line});continue;
+            const flags=itemFlagList(row.line);
+            const priority=flags?-2:/^\s*(?:(?:Combat|Click|Worn|Focus|Proc)\s+)?Effect\s*:/i.test(row.line)?6.5:6.75;
+            const format=flags&&/\b(?:LORE (?:ITEM|EQUIPPED)|NO ?DROP|NO TRADE)\b/i.test(row.line);
+            extra.push({priority,text:format?formatItemFlags(flags)??row.line:row.line});continue;
         }
         for(const atom of row.atoms){
             const position=wikiStatPosition.get(atom.field);

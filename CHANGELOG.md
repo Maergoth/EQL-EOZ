@@ -5,6 +5,22 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.1.0 - Find useful drops, route to a target and inspect a fight
+
+- Take the optional tour from Overview or select a nearby NPC to see its drops. Choose a path to draw a route and copy a ready-to-paste `/waypoint`. With Live Map off, copy the command alone. A notification confirms the copy.
+- Open Items to compare worn gear, star a drop and check your bank. Plan sets, quest turn-ins and mote costs on the same character.
+- Sort Parse by damage, healing or damage taken. Select a combatant or number to inspect abilities, hits, averages and attackers. Review your last hits and heals in Combat.
+
+### More changes
+
+- Move through the tour one page at a time, skip a section or exit at any point. Replay it from Settings → About Eye of Zomm.
+- Paths follow the newest logged position. Moving along the same path keeps it visible. Leaving it triggers a fresh search. Repeated requests share the zone load.
+- Track prices and merchant reminders locally, plan raid targets and respawn timers in NPCs, and follow zone connections on Live Map.
+- In Parse options, switch to active DPS or pair a known pet with its owner.
+- With screen reading enabled, Item Check compares one open examine window with the wiki on request. Review differences before choosing any edits.
+
+**Known limits** — Refresh inventory after moving items. Quest, recipe, spell and exit coverage is partial. Respawns are estimates. Amplified Haste needs another in-game reading.
+
 ## 1.0.28 - Preview +11 items and Amplification
 
 - Move the item slider to +11 and check **Amplified** to preview a filled Amplification Exaltation slot. The game can show **Augmented** for other slots too.

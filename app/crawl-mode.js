@@ -51,5 +51,5 @@ export function createCrawlMode({getPack=()=>({}),now=Date.now,maxDefeated=CRAWL
         if(!defeated.has(key)){if(defeated.size>=limit)return null;defeated.add(key);revision++;}
         return {key,npc};
     }
-    return {context,reset,setEnabled,snapshot,isDefeated,consume};
+    return {context,reset,setEnabled,snapshot,isDefeated,consume,releaseCatalog(){resolverPack=resolver=null;}};
 }

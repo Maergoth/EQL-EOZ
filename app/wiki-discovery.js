@@ -116,5 +116,6 @@ export function createWikiDiscovery({ getPack = () => ({}), storage = globalThis
         return true;
     }
     return { consume, ignore, dismiss(id) { return pending.delete(id); }, cancelChecks(){generation++;},dispose(){disposed=true;generation++;},
+        releaseCatalog(){cachedPack=cachedEntities=null;catalog=buildWikiEntityCatalog();},
         snapshot() { return { complete:currentCatalog().complete, pending:[...pending.values()].map(item => ({ ...item.prompt })), ignoredCount:ignored.size+legacyIgnored.size }; } };
 }

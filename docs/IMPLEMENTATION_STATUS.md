@@ -1,5 +1,12 @@
 # Eye of Zomm implementation status
 
+In `v1.1.0`, Overview opens a nearby NPC and its drops. Items compares
+against the matching character and server. An explicit route request copies
+a known waypoint and also draws the path when 3D is enabled. Parse lets
+players sort the overview and inspect
+individual combatants. [Planning coverage](PLAYER_PLANNING.md) lists the
+current limits, including unverified Amplified Haste.
+
 In `v1.0.28`, wiki rules revision 5 drives catalog previews and base recovery.
 The catalog carries `amplifyNegatives` per item. Only a +11 preview or
 a filled Amplification slot on a +11 inventory import sets `amplified`.

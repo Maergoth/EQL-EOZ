@@ -118,11 +118,11 @@ for (const missingZ of [null, undefined, '', ' ', false, NaN]) {
 }
 assert(wikiLocationToWorld([-80, -45, 0])[2] === 0, 'an explicit zero wiki Z is a known floor');
 assert(
-    waypointCommandForWorldLocation(befallenState.location) === '/waypoint -961 -30 -66',
+    waypointCommandForWorldLocation(befallenState.location) === '/waypoint -961, -30, -66',
     'waypoint copy converts canonical world X/Y back to EverQuest Y/X/Z order'
 );
 assert(
-    waypointCommandForWorldLocation([-45, -80]) === '/waypoint -80 -45',
+    waypointCommandForWorldLocation([-45, -80]) === '/waypoint -80, -45',
     'two-axis wiki destinations produce a paste-ready waypoint command'
 );
 assert(waypointCommandForWorldLocation([NaN, -80]) === '', 'invalid coordinates cannot produce a waypoint command');
@@ -256,7 +256,7 @@ assert(west.heading.x < -.5, 'recent movement changes heading promptly after a t
 const teleported = heading.push({ x:500, y:500, z:0 }, 500);
 assert(teleported.teleported && teleported.heading.x < -.5, 'a zone-scale jump does not invent a facing');
 assert(locationPollDelay({ mapVisible:true }) === 250, 'live map uses responsive log polling');
-assert(locationPollDelay({ routeActive:true }) === 180, 'active navigation uses the fastest log polling');
+assert(locationPollDelay({ routeActive:true }) === 100, 'active navigation uses the fastest log polling');
 
 const straightGuidance = routeGuidance(
     [{ x:0, y:0, z:0 }, { x:100, y:0, z:0 }],

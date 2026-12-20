@@ -111,12 +111,61 @@ async function initialize() {
     await initialization;
 }
 
-/** Run one isolated candidate-engine query. Partial Detour paths are rejected. */
-export async function runRecastRoute(request) {
+function queryRoute(request, query, generationMs, startedAt) {
+    const queryStartedAt = now();
+    const rawPath = completeNavMeshPath(query, request);
+    const queryMs = now() - queryStartedAt;
+    const complete = rawPath.length >= 2;
+    const path = complete ? anchoredProjectedRoute(request, rawPath) : [];
+    const validation = complete ? validateRouteGeometry(request, path) : { valid:false, violations:[] };
+    const eligible = complete && validation.valid;
+    return {
+        ok:eligible,
+        status:eligible ? 'ready' : (complete ? 'fallback' : 'no-path'),
+        reason:eligible ? undefined : (complete ? 'validation-failed' : 'goal-unreachable'),
+        violationCount:validation.violations.length,
+        path:eligible ? path : [],
+        engine:'recast-navigation',
+        engineVersion:RECAST_ENGINE_VERSION,
+        generationMs,
+        queryMs,
+        totalMs:now() - startedAt
+    };
+}
+
+// One worker owns at most one immutable corridor. Reuse only on explicit
+// same-zone, same-target refresh. A failed shortcut falls through to the
+// ordinary search, which can choose a different corridor or approach.
+export class RouteCorridor {
+    clear() {
+        this.query?.destroy();
+        this.navMesh?.destroy();
+        this.query = this.navMesh = this.geometry = this.key = this.goal = null;
+    }
+    refresh({ corridorKey, start, goal }) {
+        const bounds = this.geometry?.generationBounds;
+        if (!bounds || !corridorKey || this.key !== corridorKey || !finitePoint(start) || !finitePoint(goal) ||
+            !['x','y','z'].every(axis => goal[axis] === this.goal[axis]) ||
+            start.x < bounds[0][0] + 8 || start.z < bounds[0][2] + 8 ||
+            start.x > bounds[1][0] - 8 || start.z > bounds[1][2] - 8) {
+            return { ok:false, status:'fallback', reason:'outside-corridor' };
+        }
+        try {
+            return queryRoute({ geometry:this.geometry, start, goal }, this.query, 0, now());
+        } catch {
+            this.clear();
+            return { ok:false, status:'fallback', reason:'engine-error' };
+        }
+    }
+}
+
+/** Partial Detour paths and unverified shortcuts are always rejected. */
+export async function runRecastRoute(request, corridor = null) {
     const startedAt = now();
     let navMesh;
     let query;
     try {
+        corridor?.clear();
         validateRequest(request);
         await initialize();
         let bounds = request.geometry.generationBounds;
@@ -131,8 +180,16 @@ export async function runRecastRoute(request) {
             }
             bounds = [minimum, maximum];
         }
-        const width = Math.ceil((bounds[1][0] - bounds[0][0]) / GENERATOR_CONFIG.cs) + 1;
-        const depth = Math.ceil((bounds[1][2] - bounds[0][2]) / GENERATOR_CONFIG.cs) + 1;
+        // Keep narrow passages at full resolution on short routes. Longer
+        // corridors formerly exhausted the raster budget at ~500 x 500 units.
+        // Only polygon search scales. Height, radius and final validation use
+        // the same physical units and original collision triangles.
+        const xSpan = bounds[1][0] - bounds[0][0];
+        const zSpan = bounds[1][2] - bounds[0][2];
+        const cs = Math.min(NAVIGATION_AGENT_RADIUS / 2, Math.max(GENERATOR_CONFIG.cs,
+            Math.ceil(Math.sqrt(xSpan * zSpan / 760_000) * 8) / 8));
+        const width = Math.ceil(xSpan / cs) + 1;
+        const depth = Math.ceil(zSpan / cs) + 1;
         if (!Number.isFinite(width * depth) || width < 1 || depth < 1 || width * depth > MAX_RASTER_CELLS) {
             return {
                 ok:false, status:'fallback', reason:'route-geometry-too-large',
@@ -143,6 +200,7 @@ export async function runRecastRoute(request) {
         const generationStartedAt = now();
         const generated = generateSoloNavMesh(request.geometry.positions, request.geometry.indices, {
             ...GENERATOR_CONFIG,
+            cs, walkableRadius:Math.ceil(NAVIGATION_AGENT_RADIUS / cs),
             ...(request.geometry.generationBounds ? { bounds:request.geometry.generationBounds } : {}),
             offMeshConnections:offMeshConnectionsFor(request)
         });
@@ -162,25 +220,14 @@ export async function runRecastRoute(request) {
 
         navMesh = generated.navMesh;
         query = new NavMeshQuery(navMesh, { maxNodes:4096 });
-        const queryStartedAt = now();
-        const rawPath = completeNavMeshPath(query, request);
-        const queryMs = now() - queryStartedAt;
-        const complete = rawPath.length >= 2;
-        const path = complete ? anchoredProjectedRoute(request, rawPath) : [];
-        const validation = complete ? validateRouteGeometry(request, path) : { valid:false, violations:[] };
-        const eligible = complete && validation.valid;
-        return {
-            ok:eligible,
-            status:eligible ? 'ready' : (complete ? 'fallback' : 'no-path'),
-            reason:eligible ? undefined : (complete ? 'validation-failed' : 'goal-unreachable'),
-            violationCount:validation.violations.length,
-            path:eligible ? path : [],
-            engine:'recast-navigation',
-            engineVersion:RECAST_ENGINE_VERSION,
-            generationMs,
-            queryMs,
-            totalMs:now() - startedAt
-        };
+        const result = queryRoute(request, query, generationMs, startedAt);
+        if (result.ok && corridor && request.corridorKey && request.geometry.generationBounds) {
+            Object.assign(corridor, { key:request.corridorKey, goal:publicPoint(request.goal),
+                geometry:request.geometry, navMesh, query });
+            query = navMesh = null;
+            result.corridorKey = request.corridorKey;
+        }
+        return result;
     } catch (error) {
         return {
             ok:false,

@@ -14,6 +14,11 @@ const temporary=await mkdtemp(join(tmpdir(),'eoz-embedded-map-startup-'));
 const screenshotIndex=process.argv.indexOf('--screenshot'),screenshot=screenshotIndex<0?null:resolve(process.argv[screenshotIndex+1]);
 
 async function run({root,log,scenario,screenshot}){
+    const Module=require('node:module'),load=Module._load,clipboard=[];
+    Module._load=function(name,...args){
+        const value=load.call(this,name,...args);
+        return name==='electron'?{...value,clipboard:{...value.clipboard,writeText:command=>clipboard.push(command)}}:value;
+    };
     const {app,BrowserWindow,dialog}=require('electron'),fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict');
     BrowserWindow.prototype.show=()=>{};BrowserWindow.prototype.showInactive=()=>{};
     global.fetch=async()=>{throw Error('External network disabled for synthetic embedded-map startup');};
@@ -77,6 +82,8 @@ async function run({root,log,scenario,screenshot}){
             await until(()=>execute(intel,()=>typeof window.eyeOfZommOverlay?.action==='function'),'native action bridge');
             await execute(intel,()=>window.eyeOfZommOverlay.action('session:route',{npc:'Synthetic Keeper',zone:'Mistmoore Castle',raidInstance:false}));
             await until(()=>execute(owner,()=>document.querySelector('#route-status')?.textContent.includes('Open Live Map')),'native route is saved without loading');
+            await until(()=>execute(intel,()=>document.querySelector('#overlay-status')?.textContent.includes('Copied /waypoint 20, 10, 12 to clipboard')),'clipboard feedback in Zone & loot');
+            assert.deepEqual(clipboard,['/waypoint 20, 10, 12']);
             assert.equal(await currentView(),'overview');
             assert.deepEqual(requests,[],'The native route request cannot start 3D in the background');
         }

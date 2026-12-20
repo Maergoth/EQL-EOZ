@@ -21,5 +21,8 @@ export function validateFeaturePatch(value){
 }
 export function featureForView(view){return FEATURE_CATALOG.find(feature=>feature.views.includes(view))?.id||null;}
 export function featureForPanel(panel){return FEATURE_CATALOG.find(feature=>feature.panels.includes(panel))?.id||null;}
-export function featureEnabled(features,id){return !id||FEATURE_IDS.includes(id)&&normalizeFeatures(features)[id]!==false;}
+export function featureEnabled(features,id){return !id||FEATURE_IDS.includes(id)&&features?.[id]!==false;}
+// The screen reader can check one named article without a session or a dataset.
+export const needsLog=features=>['map','npcIntel','items','drops','combat','triggers','character','contributions','dropObservations'].some(id=>featureEnabled(features,id));
+export const needsCatalog=features=>['map','npcIntel','items','drops','character','contributions','dropObservations'].some(id=>featureEnabled(features,id));
 export function featurePanelEnabled(features,panel){const id=featureForPanel(panel);return Boolean(id)&&featureEnabled(features,'overlays')&&featureEnabled(features,id);}

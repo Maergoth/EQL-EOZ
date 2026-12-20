@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import * as browse from '../app/item-browse.js';
 import { catalogBaseStats } from '../app/item-scaling.js';
+import { itemKey } from '../app/gear-comparison.js';
+import { makeItemView } from '../app/plan-markup.js';
 import { JSDOM } from 'jsdom';
 
 const playable = ['WAR','CLR','PAL','RNG','SHD','DRU','MNK','BRD','ROG','SHM','NEC','WIZ','MAG','ENC','BST','BER'];
@@ -94,6 +96,9 @@ Object.assign(window,{
     scaledItemStats:()=>({}),catalogBaseStats,esc:String,formatNum:String,itemIconHtml:()=>'',itemHoverAttrs:()=>'',wikiUrl:()=> '#',isItemStatModified:()=>false,
     bindPathButtons(){},refreshItemTooltip(){},replaceItemList(host,markup){host.innerHTML=markup;return true;}
 });
+const plans={get:()=>({stars:[],goals:[]}),compare:()=>[],owned:()=>null};
+window.itemKey=itemKey;
+window.planning={plans,filters:{expanded:new Set()},toolbar(){},sync:()=>makeItemView({settings:window.settings,plans,catalog:{uses:new Map()},itemHoverAttrs:()=>'',itemIconHtml:()=>''})};
 window.renderAll=()=>window.renderItems(window.state(),window.effectiveProfile(window.state()));
 window.eval(extract('function effectiveProfile(','function conClass(')+extract('function renderItems(','function buildEraSelect('));
 window.buildClassChips();window.renderAll();

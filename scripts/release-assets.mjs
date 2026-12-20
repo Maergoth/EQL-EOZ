@@ -15,7 +15,21 @@ export function checksumFileName(platform) {
     return `SHA256SUMS-${platform === 'win32' ? 'Windows' : 'Linux'}-x64.txt`;
 }
 
-export function releaseDownloadNotes(version, commit, formulaCommit = '') {
+export function playerHighlights(version,changelog) {
+    const lines=String(changelog||'').split(/\r?\n/);
+    const start=lines.findIndex(line=>line.startsWith('## '+version+' - '));
+    if(start<0)return [];
+    const bullets=[];
+    let limits='';
+    for(const line of lines.slice(start+1)){
+        if(line.startsWith('## '))break;
+        if(line.startsWith('- ')&&bullets.length<3)bullets.push(line);
+        if(line.startsWith('**Known limits**'))limits=line;
+    }
+    return bullets.length?['## What changed','',...bullets,'',...(limits?[limits,'']:[])]:[];
+}
+
+export function releaseDownloadNotes(version, commit, formulaCommit = '',changelog='') {
     if (!/^[a-f0-9]{40}$/i.test(commit || '')) throw new Error('Release notes need the exact source commit.');
     if (formulaCommit && !/^[a-f0-9]{40}$/.test(formulaCommit)) throw new Error('Release notes need the exact wiki formula commit.');
     const [windows] = releaseAssetNames(version, 'win32');
@@ -23,6 +37,7 @@ export function releaseDownloadNotes(version, commit, formulaCommit = '') {
     const repository = 'https://github.com/Maergoth/EQL-EOZ';
     const download = `${repository}/releases/download/v${version}`;
     return [
+        ...playerHighlights(version,changelog),
         '## Downloads', '',
         `- **Windows x64:** [Download installer](${download}/${windows})`,
         `- **Linux x64:** [Download AppImage](${download}/${appImage}) · [Debian/Ubuntu package](${download}/${deb})`, '',
@@ -65,7 +80,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (process.argv.includes('--notes')) {
         const commitIndex = process.argv.indexOf('--source-commit');
         const formulas=JSON.parse(await readFile(join(root,'app/vendor/item-scaling-source.json'),'utf8'));
-        await writeFile(join(directory, 'RELEASE_NOTES.md'), releaseDownloadNotes(pkg.version, commitIndex < 0 ? '' : process.argv[commitIndex + 1], formulas.commit));
+        const changelog=await readFile(join(root,'CHANGELOG.md'),'utf8');
+        await writeFile(join(directory, 'RELEASE_NOTES.md'), releaseDownloadNotes(pkg.version, commitIndex < 0 ? '' : process.argv[commitIndex + 1], formulas.commit,changelog));
     } else {
         await operation(directory, pkg.version, platform);
         console.log(`${platform} release assets ${process.argv.includes('--verify') ? 'verified' : 'hashed'} for v${pkg.version}.`);

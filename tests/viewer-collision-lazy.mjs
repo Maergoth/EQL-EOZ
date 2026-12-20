@@ -23,7 +23,7 @@ function fixture({overlayMode=false,exportGeometry}={}){
         async loadSelectedZone(){this.currentZoneRecord=this.selectedZoneRecord();this.currentZoneKey=select.value;}
     };
     const context=vm.createContext({app,overlayMode,loadedZoneIdentity:'',lastSyncedLocation:null,lastSyncedGround:null,
-        performance,setTimeout,Event:class{},selectViewerZoneOption,installZoneLoadGuard,
+        performance,setTimeout,clearTimeout,Event:class{},selectViewerZoneOption,installZoneLoadGuard,
         installEstablishedRouteGuard:(_app,options)=>{established=options;},
         RecastRouteClient:class{destroy(){}cancel(){}async route(){candidateCalls.push('route');return {ok:false,status:'fallback',reason:'synthetic-no-path'};}},
         exportViewerCollisionGeometry:async(root,options)=>{exports.push({root,options});return exportGeometry?exportGeometry(options):geometry;},
@@ -96,4 +96,24 @@ async function until(predicate){for(let attempts=0;attempts<100;attempts++){if(p
     assert.equal(f.ensure(),null);
     assert.equal(f.exports.length,0);
 }
-console.log('Viewer collision demand: no arrays for zone display, shared first-route export, retained reuse, cancelled old-zone ownership and overlay route boundary passed.');
+{
+    const pending = deferred();
+    const f = fixture({exportGeometry:() => pending.promise});
+    await f.api.loadZone('synthetic');
+    let expire;
+    f.context.setTimeout=(callback,delay)=> {
+        if(delay===4500){expire=callback;return 0;}
+        return setTimeout(callback,delay);
+    };
+    f.requestCandidate();
+    await until(()=>f.exports.length===1);
+    expire();
+    assert.equal(f.state().candidate.reason,'timeout');
+    assert.equal(f.state().promise,null,'A stuck export must not poison the next attempt');
+    assert(f.exports[0].options.shouldCancel());
+    pending.resolve(geometry);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(f.state().geometry,null,'A late export cannot revive a timed-out search');
+    assert.equal(await f.ensure(),geometry,'The next route can retry in the current zone');
+}
+console.log('Viewer collision demand: no arrays for zone display, shared first-route export, retained reuse, bounded retries, cancelled old-zone ownership and overlay route boundary passed.');

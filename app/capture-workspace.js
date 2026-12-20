@@ -35,6 +35,7 @@ import { normalizeWikiIdentity, itemExaltationBaseIdentity, createWikiResolver }
 import { contributionUpdateSummary, contributionSourceIncluded } from './contribution-update.js';
 import { mountWikiIconFinder } from './icon-finder.js';
 import { contributionReaderMatches, contributionReaderTarget } from './contribution-reader.js';
+import { mountItemCheck } from './item-check-view.js';
 import { createAutomaticItemContribution } from './automatic-item-contribution.js';
 import { automaticSourceReceiptKey,automaticSourceDraftKeys,automaticSourceDraftComplete,automaticUnclassifiedReviewKey,automaticUnclassifiedReviewMatches } from './automatic-source-results.js';
 import { mountContributionHistory } from './contribution-history.js';
@@ -165,7 +166,8 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
             return null;
         }).filter(Boolean);
     };
-    const queueRows=()=>visibleContributionQueue(visibleQueueCandidates(),enabledGaps);
+    let queueSearch='';
+    const queueRows=()=>visibleContributionQueue(visibleQueueCandidates(),enabledGaps,queueSearch);
     selectedId=queueRows()[0]?.id||'';
     let inventoryWatchEpoch=0,inventoryMessage='',statsStarting=false,spawnArmedId='',iconPage=0,achievementsViewKey='';
     const discoveryRequests=new Map();let discoveryCapture=null,discoveryStarting=null,discoverySourceId='',discoveryMessage='',captureStatusRevision=0;
@@ -177,7 +179,7 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
     try{const raw=preferenceStorage?.getItem(OCR_AREA_STORAGE_KEY);if(raw&&raw.length<=24000){const parsed=JSON.parse(raw);if(Array.isArray(parsed))areaProfiles=parsed.slice(-MAX_OCR_AREAS).filter(value=>typeof value?.key==='string'&&value.key.length<=1000&&validAreaProfile(value)).map(value=>({key:value.key,region:normalizeOcrArea(value.region),referenceSize:frameSize(value.referenceSize)}));}}catch{/* A damaged optional calibration must not block ordinary capture. */}
     root.innerHTML=`<header class="capture-toolbar contribution-heading"><div><h2>Contribute</h2><p>Review discoveries or view your saved wiki submissions.</p></div><div class="capture-actions contribution-account"><span data-account-status role="status">Not connected</span><button class="secondary-button" data-wiki-login>Log in to wiki</button><button class="text-button" data-wiki-refresh>Refresh account</button></div></header>
         <div class="contribution-layout"><aside class="panel contribution-sidebar"><h3>Discovery queue</h3><fieldset class="contribution-filters"><legend>Show gaps</legend><div data-contribution-filters></div></fieldset><p class="settings-helper" data-contribution-count role="status"></p><p class="settings-helper" data-contribution-storage-status role="status"></p><button class="secondary-button" type="button" data-process-contribution-queue>Process queue</button><p class="settings-helper" data-contribution-process-result role="status" hidden></p><div data-completed-history-controls hidden><button class="text-button" type="button" data-clear-completed-contributions>Clear completed local drafts</button><p class="settings-helper">Removes completed draft copies from this device; keeps unfinished work and wiki pages.</p></div><details class="contribution-manual"><summary>Add a page manually</summary><form data-add-contribution><label>Type<select name="kind"><option value="item">Item</option><option value="npc">Monster</option><option value="zone">Zone</option></select></label><label>Name<input name="name" required maxlength="230" placeholder="ex. Thornstinger"></label><button class="secondary-button">Add for review</button></form></details><div data-contribution-list></div></aside><article class="panel contribution-editor" data-contribution-editor></article></div><div class="panel wiki-review" data-wiki-review hidden></div>`;
-    settingsRoot.innerHTML=`<h2>Screen reading</h2><label class="check-control"><input type="checkbox" data-capture-opt-in> Enable screen reading</label><p class="settings-helper">Read item windows and Character stats locally. Uses your selected game window or display. No audio or video recording.</p><details><summary>Supported layouts and privacy</summary><p class="settings-helper">Screen reading uses local OCR to propose text from visible item tooltips, full examine windows and Character statistics. The reader automatically recognizes the Default and Default Modern game layouts. For Character stats, open Inventory’s Stats tab in Default, or scroll down to the full stat panel in Default Modern. Other custom skins may be inaccurate. While enabled, opening Contribute starts item reading automatically, about once per second. A single recommended game window is selected; otherwise choose a source. OCR only fills existing items detected from chat or logs. Character stat reading starts from Character and temporarily owns that source. Screenshot files and pasted images use the same local OCR. Audio is never captured, and no video recording is saved.</p></details><p class="screen-reading-master-warning" data-screen-reading-warning>When unchecked, ALL screen reading is disabled: automatic and manual item reading, Character stat reading, screenshot capture and screenshot/clipboard OCR. Active readers stop immediately. Logs, text entry and inventory-file imports continue to work.</p><div class="capture-settings-controls" hidden><label>Source<select data-capture-source aria-label="Capture source"><option value="">Choose a window or display</option></select></label><div class="capture-actions"><button class="secondary-button" data-capture-sources>Choose source</button><button data-feature-ui="contributions" class="primary-button" data-capture-start>Start contribution capture</button><button class="secondary-button" data-capture-pause>Pause</button><button class="secondary-button" data-capture-stop>Stop all capture</button><button class="secondary-button" data-capture-calibrate disabled>Calibrate OCR area</button><button data-feature-ui="contributions" class="text-button" data-capture-import>Read a screenshot</button></div></div><p data-capture-status class="settings-helper" role="status">Screen reading disabled.</p>`;
+    settingsRoot.innerHTML=`<h2>Screen reading</h2><label class="check-control"><input type="checkbox" data-capture-opt-in> Enable screen reading</label><p class="settings-helper">Read item windows and Character stats locally. Uses your selected game window or display. No audio or video recording.</p><details><summary>Supported layouts and privacy</summary><p class="settings-helper">Screen reading uses local OCR to propose text from visible item tooltips, full examine windows and Character statistics. The reader automatically recognizes the Default and Default Modern game layouts. For Character stats, open Inventory’s Stats tab in Default, or scroll down to the full stat panel in Default Modern. Other custom skins may be inaccurate. While enabled, opening Contribute starts item reading automatically, about once per second. A single recommended game window is selected; otherwise choose a source. Automatic reading fills existing items detected from chat or logs. Check an open item works without a log entry. Character stat reading starts from Character and temporarily owns that source. Screenshot files and pasted images use the same local OCR. Audio is never captured, and no video recording is saved.</p></details><p class="screen-reading-master-warning" data-screen-reading-warning>When unchecked, ALL screen reading is disabled: automatic and manual item reading, Character stat reading, screenshot capture and screenshot/clipboard OCR. Active readers stop immediately. Logs, text entry and inventory-file imports continue to work.</p><div class="capture-settings-controls" hidden><label>Source<select data-capture-source aria-label="Capture source"><option value="">Choose a window or display</option></select></label><div class="capture-actions"><button class="secondary-button" data-capture-sources>Choose source</button><button data-feature-ui="contributions" class="primary-button" data-capture-start>Start contribution capture</button><button class="secondary-button" data-capture-pause>Pause</button><button class="secondary-button" data-capture-stop>Stop all capture</button><button class="secondary-button" data-capture-calibrate disabled>Calibrate OCR area</button><button data-feature-ui="contributions" class="text-button" data-capture-import>Read a screenshot</button></div></div><p data-capture-status class="settings-helper" role="status">Screen reading disabled.</p>`;
     characterRoot.innerHTML=`<div class="capture-toolbar panel"><div><label class="character-profile-select">Character Select<select data-character-select aria-label="Character Select"></select></label><p>Import your inventory and achievements, read your displayed stats and share your character. Keep all your gear equipped.</p></div></div>
         <section class="panel character-walkthrough" aria-label="Character capture walkthrough"><ol data-walkthrough-steps></ol><div data-walkthrough-stage></div><p data-walkthrough-status role="status"></p><div class="capture-actions"><button class="text-button" data-walkthrough-back>Back</button><button class="text-button" data-character-stop>Cancel walkthrough</button></div></section><p data-character-status role="status"></p>
         <details class="character-workbench" data-character-workbench open><summary>Character inventory</summary><div class="character-sheet"><aside class="character-profile-panel"><div data-character-identity></div></aside><section class="character-equipment-panel"><div class="panel-heading"><h3>Equipment</h3><button class="text-button" data-character-reimport>Import files</button></div><p class="settings-helper">Equipment comes from your inventory export. You can still adjust your saved layout here.</p><div class="character-slots" data-character-slots aria-label="Equipment slots"></div><div class="capture-actions" data-character-placement-status role="status"></div></section><section class="character-totals-panel"><div class="character-mini-stats" data-character-stat-summary></div><p class="character-estimate-note">Recorded game stats · ? unread. Changing saved items does not recalculate these values.</p></section></div><section class="character-bags"><div class="panel-heading"><h3>Inventory <small data-character-inventory-count></small></h3><div class="capture-actions"><button class="text-button" data-character-add>Add item</button><button class="character-clear-inventory" data-character-clear>Clear inventory</button></div></div><p class="settings-helper">Items from your export stay saved. <span data-feature-ui="contributions">Missing wiki entries can be submitted through Contribute; their exported slots stay empty.</span></p><div class="character-inventory" data-character-inventory data-loose-inventory aria-label="Loose inventory"></div></section><section class="character-selection" data-character-editor aria-label="Selected item"></section>
@@ -319,11 +321,28 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         }
         renderContributionStorage();const saved=reviewCandidate();if(saved){renderedCandidateSignature=editorSignature(saved);renderReviewState();}return saved;
     }
-    function selectContribution(id){if(!id||publishing||!queueRows().some(candidate=>candidate.id===id))return false;setContributionTab('discoveries');cancelAutomaticContribution();saveCandidate();selectedId=id;iconPage=0;invalidatePlan();renderQueue();renderCandidate();return true;}
+    function selectContribution(id){
+        if(!id||publishing)return false;
+        if(!queueRows().some(candidate=>candidate.id===id)){
+            if(!queueSearch||!visibleContributionQueue(visibleQueueCandidates(),enabledGaps).some(entry=>entry.id===id))return false;
+            queueSearch='';$('[data-queue-search]').value='';
+        }
+        setContributionTab('discoveries');cancelAutomaticContribution();saveCandidate();selectedId=id;iconPage=0;invalidatePlan();renderQueue();renderCandidate();return true;
+    }
     function addManualContribution(input,existingId=null){
         const candidate=queue.add(input,true);
         if(!candidate||existingId&&candidate.id!==existingId){renderContributionStorage();return false;}
+        if(queueSearch){queueSearch='';$('[data-queue-search]').value='';}
         selectedId=candidate.id;invalidatePlan();renderQueue();renderCandidate();return true;
+    }
+    function openItemDraft(name,fields){
+        if(!enabled('contributions')||publishing||entityIgnored({kind:'item',name}))return false;
+        saveCandidate();cancelAutomaticContribution();setContributionTab('discoveries');
+        const existing=queue.snapshot().find(entry=>entry.kind==='item'&&normalizeWikiIdentity(entry.name)===normalizeWikiIdentity(name));
+        if(existing?.planId||existing?.status==='submitted')return false;
+        // Opening a second reading must never overwrite an earlier draft.
+        if(!addManualContribution({kind:'item',name,fields:existing?{}:fields}))return false;
+        navigate('contribute');loadWiki();return true;
     }
     function sourceInstanceLabel(source,candidate){
         const instance=['normal','raid'].includes(source.instance)?source.instance:candidate.instance;
@@ -359,7 +378,11 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
     function renderQueue(){
         const attention=root.querySelector('.contribution-latest-result[data-automatic-review-key]');
         const unclassified=attention?.hasAttribute('data-unclassified-review'),drafts=unclassified?queue.snapshot():undefined;
-        const all=visibleQueueCandidates(drafts),candidates=visibleContributionQueue(all,enabledGaps),counts=contributionQueueCounts(all),filters=$('[data-contribution-filters]'),list=$('[data-contribution-list]');
+        const all=visibleQueueCandidates(drafts),candidates=visibleContributionQueue(all,enabledGaps,queueSearch),counts=contributionQueueCounts(all),filters=$('[data-contribution-filters]'),list=$('[data-contribution-list]');
+        for(const button of root.querySelectorAll('[data-pages]')){
+            const keys=pageFilterKeys(button.dataset.pages);
+            button.setAttribute('aria-pressed',String(keys.length===enabledGaps.length&&keys.every(key=>enabledGaps.includes(key))));
+        }
         renderContributionStorage();
         if(unclassified){
             const draft=unclassifiedReviewDraft(attention.dataset.automaticReviewKey,drafts,attention.dataset.reviewDraftId);
@@ -385,15 +408,22 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
             if(view.node.classList.contains('is-active')!==(c.id===selectedId))view.node.classList.toggle('is-active',c.id===selectedId);
             const before=previous?previous.nextSibling:list.firstChild;if(before!==view.node)list.insertBefore(view.node,before);previous=view.node;
         }
-        if(!candidates.length){let empty=list.querySelector(':scope > .empty-state');if(!empty){empty=document.createElement('p');empty.className='empty-state';list.append(empty);}const text=all.length?'No entries match these filters. Check a gap type above to show it.':'New discoveries from your game log appear here.';if(empty.textContent!==text)empty.textContent=text;}
+        if(!candidates.length){let empty=list.querySelector(':scope > .empty-state');if(!empty){empty=document.createElement('p');empty.className='empty-state';list.append(empty);}const text=queueSearch?'No matching entries. Try another name, zone or filter.':all.length?'No entries match these filters. Choose All or adjust More filters.':'New discoveries from your game log appear here.';if(empty.textContent!==text)empty.textContent=text;}
         if(restoreFocus&&document.activeElement!==focused){const target=focused.isConnected?focused:[...list.querySelectorAll('[data-candidate-id]')].find(button=>button.dataset.candidateId===selectedId);target?.focus({preventScroll:true});}
         for(const {node,top,left} of scrolls){if(node.scrollTop!==top)node.scrollTop=top;if(node.scrollLeft!==left)node.scrollLeft=left;}
         updateQueueNavigation(candidates);
     }
     function updateQueueNavigation(ordered=queueRows()){
         const label=$('[data-queue-position]');if(!label)return;
-        const position=ordered.findIndex(entry=>entry.id===selectedId),text=(position>=0?position+1:0)+' / '+ordered.length;if(label.textContent!==text)label.textContent=text;
-        for(const [selector,direction] of [['[data-candidate-previous]',-1],['[data-candidate-next]',1]])$(selector).onclick=()=>{const rows=queueRows(),index=rows.findIndex(entry=>entry.id===selectedId);selectContribution(rows[(index+direction+rows.length)%rows.length]?.id);};
+        const position=ordered.findIndex(entry=>entry.id===selectedId),text=position<0?ordered.length+' in view':(position+1)+' / '+ordered.length;if(label.textContent!==text)label.textContent=text;
+        for(const [selector,direction] of [['[data-candidate-previous]',-1],['[data-candidate-next]',1]]){
+            const button=$(selector);button.disabled=!ordered.length||ordered.length===1&&position===0;
+            button.onclick=()=>{
+                const rows=queueRows(),index=rows.findIndex(entry=>entry.id===selectedId);
+                const next=index<0?(direction>0?0:rows.length-1):(index+direction+rows.length)%rows.length;
+                selectContribution(rows[next]?.id);
+            };
+        }
     }
     function syncQueueChildren(current,next){
         const children=[...next.childNodes];
@@ -444,12 +474,20 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         const candidate=liveCandidate||leasedReviewCandidate(),host=$('[data-contribution-editor]');
         // Repeated gate receipts and equivalent OCR frames must not tear down
         // the open form, icon finder, focus, expanded sections or scroll state.
-        const signature=editorSignature(candidate);
+        const signature=candidate?editorSignature(candidate):'observation:'+selectedId;
         if(!liveCandidate&&candidate&&host.querySelector('[data-candidate-form]')?.dataset.reviewCandidateId===candidate.id){renderReviewState();return;}
         if(onlyChanged&&signature===renderedCandidateSignature){renderReviewState();return;}
         renderedCandidateSignature=signature;
         itemBaseUi?.dispose();itemBaseUi=null;contributionIcons?.dispose();contributionIcons=null;contributionChoices?.dispose();contributionChoices=null;
-        if(!candidate){liveMatchesView?.dispose();liveMatchesView=null;host.innerHTML='<p class="empty-state">Choose a discovery to review. For an item you were given, use <strong>Add a page manually</strong> and enter its details. Screen Reading fills drafts from loot messages or item links in chat.</p>';return;}
+        if(!candidate){
+            liveMatchesView?.dispose();liveMatchesView=null;
+            const local=raw&&queueRows().find(row=>row.id===raw.id&&row.provisional);
+            if(local){
+                host.innerHTML='<div class="capture-actions contribution-iterate"><button type="button" class="text-button" data-candidate-previous>← Previous</button><span data-queue-position></span><button type="button" class="text-button" data-candidate-next>Next →</button></div>'+contributionReviewControls(local);
+                updateQueueNavigation();
+            }else host.innerHTML='<p class="empty-state">Choose a discovery to review. For an item you were given, use <strong>Add a page manually</strong> and enter its details. Screen Reading fills drafts from loot messages or item links in chat.</p>';
+            return;
+        }
         const summary=contributionUpdateSummary(candidate),isNewZone=candidate.kind==='zone'&&!summary.updating,candidateEra=contributionEraForCandidate(candidate,{legacy:true}),displayEra=summary.updating?candidateEra:publicationEraAtTime();
         const fields=isNewZone?zoneCreationFields(candidate.fields):candidate.kind==='item'?withDefaultItemStatLines(candidate.fields):{...candidate.fields};
         const keys=candidate.kind==='npc'?['notable','level','race','class','location','respawnTime','AC','HP','special','knownLoot']:candidate.kind==='zone'?['whoName','knownNPCs','knownLoot']:candidate.kind==='spell'?['castTime','duration','effect','mana']:['classes','slots','races','iconId','amplifyNegatives','effectName','effectType','effectCastTime','effectLevel'];
@@ -545,6 +583,14 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
     function areaPoint(event){const rect=areaDialog.querySelector('[data-area-stage]').getBoundingClientRect();return{x:Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),y:Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height))};}
     function dragArea(event){if(!areaDrag||event.pointerId!==areaDrag.id)return;const point=areaPoint(event),x=Math.min(areaDrag.start.x,point.x),y=Math.min(areaDrag.start.y,point.y);areaDraft={x,y,width:Math.abs(point.x-areaDrag.start.x),height:Math.abs(point.y-areaDrag.start.y)};paintArea();}
     function selectedSource(){return $('[data-capture-source]',settingsRoot).value;}
+    const itemCheck=mountItemCheck({root:settingsRoot,capture,wiki,enabled,openDraft:openItemDraft,source:()=>{
+        const sourceId=selectedSource()||captureState.source?.id||'';
+        const source=sources.find(entry=>entry.id===sourceId);
+        const area=source&&areaProfiles.find(profile=>profile.key===areaKey(source,'contribution'));
+        return {sourceId,...(area?{region:area.region,referenceSize:area.referenceSize}:{})};
+    }});
+    // A drained window closes after native capture has already shut down.
+    unsubscribers.push(()=>itemCheck.dispose({drained:replaySuspended}));
     async function chooseSources({recommend=true}={}){if(!capture)throw Error('Screen reading requires the desktop app.');const epoch=++sourceListEpoch;let listed;try{listed=await capture.sources();}catch(error){if(disposed||epoch!==sourceListEpoch)return;throw error;}if(disposed||epoch!==sourceListEpoch)return;const previous=selectedSource();sources=listed;$('[data-capture-source]',settingsRoot).innerHTML='<option value="">Choose a window or display</option>'+sources.map(source=>`<option value="${escape(source.id)}">${escape(source.name)} (${escape(source.type)})</option>`).join('');if(sources.some(s=>s.id===previous))$('[data-capture-source]',settingsRoot).value=previous;else $('[data-capture-source]',settingsRoot).value=recommend?sources.find(s=>s.recommended===true)?.id||'':'';renderWalkthrough();}
     function refreshSources(){void chooseSources().catch(error=>warning(error.message));}
     async function start(mode,{sourceId=selectedSource(),sessionId}={}){if(!capture)throw Error('Screen reading requires the desktop app.');if(!optIn)throw Error('Enable Screen reading in Settings, then choose a source.');if(!sourceId)throw Error('Choose the game window first.');closeArea();const epoch=walkthroughEpoch,source=sources.find(source=>source.id===sourceId),profile=areaProfiles.find(profile=>profile.key===areaKey(source,mode)),next=await capture.start({mode,sourceId,...(sessionId?{sessionId}:{}),...(profile?{region:profile.region,referenceSize:profile.referenceSize}:{})});if(disposed||mode==='character'&&epoch!==walkthroughEpoch)return next;captureState=next;renderCapture();return next;}
@@ -846,6 +892,7 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         if(!enabled('character'))return;
         repositoryClient?.retainSelection(selectedCard);
         characterRefreshPending=preserveEditor||preserveSlots||preserveStats;renderCharacterSelect();seedProfile();reconcileCharacterCatalog();renderWalkthrough();
+        characterRoot.dispatchEvent(new document.defaultView.Event('eoz-equipment-change'));
         const snapshot=character.snapshot(),form=$('[data-character-metadata]',characterRoot);
         if(form){
             for(const [key,value]of Object.entries(snapshot.metadata)){if(key==='classes')continue;const input=form.elements.namedItem(key);if(input&&document.activeElement!==input)input.value=value??'';}
@@ -1213,7 +1260,39 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
             if(complete)await finishWalkthrough(walkthrough.snapshot(),walkthroughEpoch);
         }finally{setPublishing(false);}
     }
-    listen($('[data-contribution-filters]'),'change',event=>{const input=event.target.closest('[data-gap-filter]');if(!input||publishing)return;saveCandidate();enabledGaps=input.checked?[...new Set([...enabledGaps,input.dataset.gapFilter])]:enabledGaps.filter(key=>key!==input.dataset.gapFilter);try{preferenceStorage?.setItem(filterKey,JSON.stringify(enabledGaps));}catch{}const visible=queueRows();if(!visible.some(candidate=>candidate.id===selectedId))selectedId=visible[0]?.id||'';matches=null;invalidatePlan();renderQueue();renderCandidate();});
+    function chooseGaps(keys){
+        if(publishing)return;
+        saveCandidate();enabledGaps=keys;
+        try{preferenceStorage?.setItem(filterKey,JSON.stringify(enabledGaps));}catch{}
+        const visible=queueRows();if(!visible.some(candidate=>candidate.id===selectedId))selectedId=visible[0]?.id||'';
+        matches=null;invalidatePlan();renderQueue();renderCandidate();
+    }
+    function pageFilterKeys(scope){
+        return CONTRIBUTION_FILTERS.map(filter=>filter.key).filter(key=>scope==='all'||key.startsWith('new-')===(scope==='new'));
+    }
+    const shortcuts=document.createElement('div');
+    shortcuts.className='capture-actions';shortcuts.setAttribute('role','group');shortcuts.setAttribute('aria-label','Filter by page action');
+    shortcuts.innerHTML='<button type="button" class="text-button" data-pages="all">All</button><button type="button" class="text-button" data-pages="new">New pages</button><button type="button" class="text-button" data-pages="updates">Updates</button>';
+    const search=document.createElement('input');
+    search.type='search';search.className='search-input';search.dataset.queueSearch='';search.maxLength=160;
+    search.placeholder='Search by name or zone';search.setAttribute('aria-label','Search the discovery queue');
+    const fieldset=$('[data-contribution-filters]').closest('fieldset');
+    const advanced=document.createElement('details');advanced.innerHTML='<summary>More filters</summary>';
+    fieldset.before(search,shortcuts,advanced);advanced.append(fieldset);
+    listen(search,'input',()=>{queueSearch=search.value;renderQueue();});
+    listen(search,'keydown',event=>{
+        if(event.key!=='Enter'||event.isComposing)return;
+        event.preventDefault();
+        const first=queueRows()[0];if(first)selectContribution(first.id);
+    });
+    listen(shortcuts,'click',event=>{
+        const scope=event.target.closest('[data-pages]')?.dataset.pages;
+        if(scope)chooseGaps(pageFilterKeys(scope));
+    });
+    listen($('[data-contribution-filters]'),'change',event=>{
+        const input=event.target.closest('[data-gap-filter]');if(!input)return;
+        chooseGaps(input.checked?[...new Set([...enabledGaps,input.dataset.gapFilter])]:enabledGaps.filter(key=>key!==input.dataset.gapFilter));
+    });
     listen(root,'click',event=>{const check=event.target.closest('[data-review-gap]');if(check){if(!publishing&&!busy)void act(()=>reviewObservation(check.dataset.reviewGap,check.dataset.reviewInstance));return;}const dismiss=event.target.closest('[data-dismiss-discovery]'),forever=event.target.closest('[data-ignore-forever]');if(dismiss||forever){event.preventDefault();event.stopPropagation();if(forever)void act(()=>ignoreForever(forever.dataset.ignoreForever));else dismissDiscovery(dismiss.dataset.dismissDiscovery);return;}const row=event.target.closest('[data-candidate-id]');if(row&&!publishing){matches=null;selectContribution(row.dataset.candidateId);}});
     listen($('[data-process-contribution-queue]'),'click',()=>{
         if(publishing||busy)return;
@@ -1403,6 +1482,12 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
     }
     function setFeatures(value){
         const next=normalizeFeatures(value),previous=availability;availability=next;const epoch=++featureEpoch;
+        if(next.screenReading!==previous.screenReading||next.contributions!==previous.contributions)itemCheck.featuresChanged();
+        if(!next.character&&!next.contributions){
+            ignoreMatcher=ignoreMatcherPack=contributionResolverCache=catalogPackItems=null;
+            matchResults=[];queue.releaseCatalog();characterCatalog.refresh();
+            augmentCatalog?.dispose();augmentCatalog=null;
+        }
         root.inert=publishing||!enabled('contributions');characterRoot.inert=publishing||!enabled('character');
         if(!enabled('contributions')){ignoreLoadEpoch++;ignoreLoad=null;ignoresReady=typeof wiki?.contributionIgnores!=='function';contributionHistory.setActive(false);cancelAutomaticContribution();resetDiscoveryChecks();contributionReaderEpoch++;contributionReaderSuppressed=true;discoveryRequests.clear();liveMatchesView?.dispose();liveMatchesView=null;}
         if(!enabled('screenReading')){walkthroughEpoch++;sourceListEpoch++;contributionReaderEpoch++;contributionReaderSuppressed=true;manualItemRead=null;closeArea();}
@@ -1496,7 +1581,7 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         listen(document.defaultView,'beforeunload',event=>{if(closing||!repositoryClient.status.pending)return;event.preventDefault();event.returnValue=false;void repositoryClient.flush().then(()=>{closing=true;document.defaultView.close();}).catch(error=>warning(error.message));});
         if(enabled('character'))void repositoryClient.start().catch(()=>{});
     }
-    return{dropObservationIdentity:()=>{const selected=profiles.list().find(profile=>profile.id===profiles.activeId());return selected?{name:selected.name,server:selected.server}:null;},setFeatures,prepareFeatureChange:async patch=>{if(patch.character===false)await repositoryClient?.flush();},beginDiscoveryContribution,cancelDiscoveryContribution,setDiscoveryNotable,flushCharacter:()=>repositoryClient?.flush()||Promise.resolve(),drainForClose,resumeAfterCloseDrain,consumeLog(event,context){
+    return{planningContext:()=>({snapshot:character.snapshot(),client:repositoryClient,selectedCard,activeId:profiles.activeId()}),dropObservationIdentity:()=>{const selected=profiles.list().find(profile=>profile.id===profiles.activeId());return selected?{name:selected.name,server:selected.server}:null;},setFeatures,prepareFeatureChange:async patch=>{if(patch.character===false)await repositoryClient?.flush();},beginDiscoveryContribution,cancelDiscoveryContribution,setDiscoveryNotable,flushCharacter:()=>repositoryClient?.flush()||Promise.resolve(),drainForClose,resumeAfterCloseDrain,consumeLog(event,context){
         if(!enabled('contributions'))return null;
         if(disposed||!event||context?.live!==true)return;
         const source=String(context.logId||'current');

@@ -1,4 +1,27 @@
-# Validation report — v1.0.28
+# Validation report — v1.1.0
+
+## 1.1.0 Navigation, planning and Parse
+
+The Windows Electron checks used isolated profiles and synthetic data. They
+covered opening the correct loot source from Overview, copying a waypoint
+and showing confirmation, native map and Parse overlays, combatant details,
+gear comparisons, bank matches, quest planning, death recap and Item Check.
+The clipboard check used a substitute clipboard. Item Check used a synthetic
+examine window and wiki.
+
+The desktop preview exercised all ten tour pages with default features,
+checked button visibility, skipped a section, exited early and replayed from
+Settings. The DOM tests covered hidden features, keyboard controls and focus
+restoration. The viewer bridge test verified that a background path updates
+the overlay snapshot immediately, including when a shortened map label
+resolves to its full name in the owner.
+
+The map tests exercised overlapping destination requests, fresh logged
+locations, failed clipboard access, routing with the map disabled and
+repeated starts on a synthetic floor. They do not measure performance in
+a live game zone. Door state, real log frequency and map coverage still matter.
+Amplified Haste remains excluded from upgrade rankings pending another reading.
+
 
 ## 1.0.28 Item previews and contributions
 

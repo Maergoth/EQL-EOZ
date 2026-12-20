@@ -1,5 +1,41 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## 1.1.0 From a nearby NPC to a fight
+
+Use `v1.1.0` with a disposable profile and sample data.
+
+Select **Take a tour** on Overview. **Next Page** advances one page.
+**Skip Section** should move directly to the first page of the next topic.
+**Skip tutorial** should restore the starting view and keyboard focus.
+Use **Settings → About Eye of Zomm → Replay tour** and follow all ten
+pages. Disable a feature and check that its topic disappears.
+
+1. In Overview, click a nearby NPC and repeat using Tab and Enter.
+   Verify the name, zone, instance and drops. Try two targets with the
+   same name and different instances. A missing raid location must stay
+   unknown even when the normal spawn has coordinates.
+2. Start a route to a known spawn in First person, then Top down. Check
+   both the drawn path and the copied waypoint. Change destination during
+   loading. After the second click, replace the clipboard value and update
+   `/loc` several times. Check that the latest route wins, a cancelled path
+   stays cleared and refreshes leave the new clipboard value untouched.
+3. Turn Live Map off. Request a known destination and paste into a text
+   editor. Verify `/waypoint Y, X, Z` in game coordinate order, with Z
+   omitted when unknown. Confirm the 3D viewer stays closed. Repeat in flat Map.
+   Change the clipboard and trigger a refresh. It must stay unchanged.
+4. Compare a ring against both fingers, star it and find it in Zone & loot.
+   Switch servers with the same character name. Check that the saved list
+   and bank counts stay private to the first profile.
+5. In Parse, sort by damage and select a combatant. Switch to Healing and
+   Taken, then check that new hits can change rank without changing the
+   selection. Press Escape to close the details. Check active DPS and
+   a confirmed pet pairing against unchanged overall damage.
+6. In What's new, switch back to 1.0.28 and return. Verify that the
+   illustrations load and that the feature buttons open the matching views.
+7. With Screen Reading off, check that Item Check cannot read a window.
+   Enable it in the test profile. Check one synthetic item, review the
+   differences and close without submitting anything.
+
 ## 1.0.28 Item previews
 
 In `v1.0.28`, sync the wiki catalog. Open Character and find Bracer of the
@@ -707,7 +743,7 @@ Pass: the player can identify and start navigating to an interesting current-zon
 3. Search by named mob, toggle **My Class**, and verify selected tier, distance and item details. Class-filtered loot excludes statless/weight-only items.
 4. On a mob with more than five matching drops, **Show More** must reveal every matching item; **Show Less** must survive subsequent session snapshots. Repeat after class/era/tier/zone/data refresh to reject stale cached drops.
 5. Consider and kill a listed named mob. Its Intel row must select, scroll and expand with a mild flash/blip; reduced-motion mode suppresses animation. The game must retain OS focus. No Consider popup opens.
-6. Copy `/waypoint Y X [Z]` and verify coordinate order in a safe text field. Route respects the routing opt-in and keeps the native workspace active; opening full details is explicit.
+6. Copy `/waypoint Y, X[, Z]` and verify coordinate order in a safe text field. Route respects the routing opt-in and keeps the native workspace active; opening full details is explicit.
 7. Check the native Map's client line geometry, labels, current location, floors, follow and zoom. A shared validated route/selected source must agree with the full Map Explorer. First/Top/Map controls appear only on the main Map page.
 8. In Items, **Through era** includes the chosen era and earlier eras. Options must correspond to eras present in this pack. Compare known Classic-only and later-era items and verify selection survives view changes.
 

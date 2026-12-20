@@ -68,7 +68,7 @@ import { installViewerZoneCache } from '../viewer-zone-cache.js';
 import { installMiniMapControls } from '../minimap-controls.js';
 import { installOverlayMode, installViewerTopPan } from './overlay-mode.js';
 import { installViewerPlayerState, knownViewerLocation } from './player-state.js';
-import {installViewerFrameServer,postViewerEvent} from '../viewer-frame-rpc.js';
+import {installViewerFrameServer,postViewerEvent,postViewerRouteReady} from '../viewer-frame-rpc.js';
 
 const overlayMode=new URLSearchParams(window.location.search).get('overlay')==='1';
 const isolatedMode=new URLSearchParams(window.location.search).get('isolated')==='1'&&window.location.hostname==='localhost';
@@ -297,9 +297,10 @@ function startRouteWithoutChangingPresentation(start) {
 
 async function pathToWikiLocation(label, location) {
     if (!app?.currentZoneRecord || !Array.isArray(location) || location.length < 2) return false;
+    if (!location.slice(0, 2).every(value => typeof value === 'number' || typeof value === 'string' && value.trim())) return false;
     const [worldX, worldY, rawEqZ] = location.map(Number);
     if (![worldX, worldY].every(Number.isFinite)) return false;
-    const hasTrustedElevation = Number.isFinite(rawEqZ);
+    const hasTrustedElevation = location[2] != null && String(location[2]).trim() !== '' && Number.isFinite(rawEqZ);
     const eqZ = hasTrustedElevation ? rawEqZ : 0;
 
     const point = app.eqWorldToThree(worldX, worldY, eqZ);
@@ -315,13 +316,20 @@ async function pathToGroundedLocation(label, point, ground) {
     const start = app.navigationStartPoint();
     const key = `${label}:${ground.x.toFixed(2)}:${ground.y.toFixed(2)}:${ground.z.toFixed(2)}`;
     const previous = app.navigationTarget;
-    if (previous?.key === key && previous.requestStart && start.distanceToSquared(previous.requestStart) < .0001) return true;
-
-    app.clearNavigationGuide();
+    const refresh = previous?.key === key && !app.navigationBuildActive && app.navigationPath?.length >= 2;
+    if (refresh && previous.requestStart && start.distanceToSquared(previous.requestStart) < .0001) return true;
+    // Preserve the already validated ribbon while refreshing the same
+    // destination. A different target revokes all pending work immediately.
+    if (refresh) {
+        app.navigationBuildToken++;
+        previous.requestStart = start.clone();
+    } else {
+        app.clearNavigationGuide();
+        app.navigationTarget = { key, label, point:point.clone(), ground:ground.clone(), requestStart:start.clone() };
+        app.addNavigationBeam(ground, label);
+        app.lastPick = syncedNavigationGround() || ground.clone();
+    }
     const token = app.navigationBuildToken;
-    app.navigationTarget = { key, label, point:point.clone(), ground:ground.clone(), requestStart:start.clone() };
-    app.addNavigationBeam(ground, label);
-    app.lastPick = ground.clone();
     app.setNavigationBuildActive(true);
     app.setStatus(`Preparing a path to ${label} from your current location…`, .01);
     app.updateNavigationOverlay();
@@ -338,6 +346,10 @@ async function pathToGroundedLocation(label, point, ground) {
     }
     if (token !== app.navigationBuildToken) return false;
     app.setNavigationBuildActive(false);
+    if (refresh) {
+        removeRenderedPath();
+        app.navigationPath = [];
+    }
     if (route?.length >= 2) {
         app.addNavigationPath(route);
         const distance = route.slice(1).reduce((sum, point, index) => sum + point.distanceTo(route[index]), 0);
@@ -346,10 +358,40 @@ async function pathToGroundedLocation(label, point, ground) {
         app.setStatus(`${label} is marked; no navigable route was found.`, 0);
     }
     app.updateNavigationOverlay();
+    app.drawMiniMap?.();
     app.requestRender();
     renderRouteGuidance();
     return true;
 }
+
+function resolveLocalMapLabel(label) {
+    if (!app?.currentZoneRecord || overlayMode) return null;
+    const needle = normalizedNpcName(label);
+    if (!needle) return null;
+    const injected = new Set(rareGotoEntries);
+    let best = null;
+    const origin = syncedNavigationGround();
+    for (const entry of app.gotoNpcEntries || []) {
+        if (injected.has(entry) || !entry.point) continue;
+        const name = normalizedNpcName(entry.label);
+        const rank = name === needle || normalizedNpcName(entry.rawLabel) === needle ? 0 :
+            name.startsWith(needle) ? 1 : name.includes(needle) ? 2 : -1;
+        if (rank < 0 || best && rank > best.rank) continue;
+        const {x,y,z} = entry.point;
+        if (![x,y].every(Number.isFinite)) continue;
+        const point = app.eqMapToThree(x,y,Number.isFinite(z) ? z : 0);
+        const world = app.threeToEq(point);
+        const destination = Number.isFinite(z) ? [world.x, world.y, world.z] : [world.x, world.y];
+        if (!destination.every(Number.isFinite)) continue;
+        const distance = origin ? origin.distanceToSquared(point) : 0;
+        if (!best || rank < best.rank || distance < best.distance) {
+            best = { label:entry.label, destination, distance, rank };
+        }
+    }
+    return best;
+}
+
+let pathRequest = null;
 
 function currentRouteGuidance() {
     return routeGuidance(
@@ -448,6 +490,10 @@ let candidateRouteState = { status:'idle' };
 let establishedRouteState = { status:'idle' };
 
 installEstablishedRouteGuard(app, {
+    quickWalk:true,
+    cachedWalk:(start,goal) => recastRouteClient.refresh({
+        corridorKey:JSON.stringify([loadedZoneIdentity, app.navigationTarget?.key]), start:plainPoint(start), goal:plainPoint(goal)
+    }),
     getGeometry:() => ensureCollisionGeometryExport(),
     getZoneIdentity:() => loadedZoneIdentity,
     onState:state => { establishedRouteState = state; }
@@ -474,6 +520,7 @@ function candidateStateFrom(result = {}, previous = candidateRouteState) {
 }
 
 const recastRouteClient = new RecastRouteClient({
+    timeoutMs:4000,
     onState:state => { candidateRouteState = candidateStateFrom(state); }
 });
 
@@ -495,7 +542,7 @@ function resetSpatialRouteState() {
 
 function cancelCandidateRoute(reason = 'cancelled') {
     candidateRouteSerial += 1;
-    recastRouteClient.cancel(reason, { restartWorker:true });
+    recastRouteClient.cancel(reason, { restartWorker:reason !== 'rerouting' || Boolean(recastRouteClient.pending) });
     candidateRouteState = candidateStateFrom({ status:'cancelled', reason }, { status:'idle' });
 }
 
@@ -602,12 +649,12 @@ function replacePathWithCandidate(result, label) {
     const distance = guidance.active ? guidance.remainingDistance : points.slice(1)
         .reduce((sum, point, index) => sum + point.distanceTo(points[index]), 0);
     app.setStatus?.(`Path to ${label} updated · ${Math.round(distance).toLocaleString()} units.`, 0);
-    postViewerEvent({
+    postViewerRouteReady({
         type:'eoz-route-candidate-ready',
         name:String(label || ''),
         distance,
         guidance
-    });
+    }, window.eqlEyeOfZommViewer);
     return true;
 }
 
@@ -627,10 +674,24 @@ function scheduleCandidateRoute(label) {
         fallbackAvailable:fallbackPath.length >= 2
     };
 
+    // Bound the entire fallback, including export, cropping and any certified
+    // retry. A timed-out export must be retryable on the next deliberate click.
+    const deadline = setTimeout(() => {
+        if (serial !== candidateRouteSerial || zoneIdentity !== loadedZoneIdentity || app.navigationTarget?.key !== targetKey) return;
+        candidateRouteSerial++;
+        recastRouteClient.cancel('timeout', {restartWorker:true});
+        if (!collisionGeometry) {
+            collisionExportSerial++;
+            collisionGeometryPromise = null;
+            collisionGeometryState = { status:'error', reason:'timeout' };
+        }
+        candidateRouteState = candidateStateFrom({status:'fallback', reason:'timeout'});
+    }, 4500);
     void (async () => {
         const fullGeometry = await ensureCollisionGeometryExport();
         if (!fullGeometry || serial !== candidateRouteSerial || zoneIdentity !== loadedZoneIdentity || app.navigationTarget?.key !== targetKey) {
             if (serial === candidateRouteSerial && !fullGeometry) {
+                collisionGeometryPromise = null;
                 candidateRouteState = candidateStateFrom({ status:'fallback', reason:'collision-geometry-unavailable' });
             }
             return;
@@ -669,6 +730,7 @@ function scheduleCandidateRoute(label) {
             corridorMargin:finiteMetric(cropped.stats?.margin)
         };
         let result = await recastRouteClient.route({
+            corridorKey:JSON.stringify([zoneIdentity,targetKey]),
             geometry:cropped.geometry,
             start,
             goal
@@ -684,6 +746,7 @@ function scheduleCandidateRoute(label) {
         if (certifiedDrop.ok && !result.ok && ['goal-unreachable', 'validation-failed'].includes(result.reason)) {
             const first = result;
             result = await recastRouteClient.route({
+                corridorKey:JSON.stringify([zoneIdentity,targetKey]),
                 geometry:{ ...cropped.geometry, offMeshConnections:[...(cropped.geometry.offMeshConnections || []), certifiedDrop.connection] },
                 start,
                 goal
@@ -701,7 +764,7 @@ function scheduleCandidateRoute(label) {
         if (serial === candidateRouteSerial && zoneIdentity === loadedZoneIdentity) {
             candidateRouteState = candidateStateFrom({ status:'fallback', reason:'candidate-orchestration-failed' }, candidateRouteState);
         }
-    });
+    }).finally(() => clearTimeout(deadline));
     return true;
 }
 
@@ -1069,46 +1132,58 @@ window.eqlEyeOfZommViewer = {
         return { ok:true, mode:mode === 'top' ? 'top' : 'first' };
     },
 
-    async pathTo(label, wikiLocation = null) {
+    resolveMapDestination(label) {
+        const match = resolveLocalMapLabel(label);
+        return match ? { ok:true, label:match.label, destination:match.destination } : {ok:false};
+    },
+
+    async pathTo(label, wikiLocation = null, options = {}) {
         if(overlayMode)return {ok:false,reason:'routing-owned-by-main'};
         if (!app?.currentZoneRecord || !label) return { ok:false };
-        // Invalidate a previous-start candidate before awaiting the line
-        // worker, including when the destination key will stay the same.
-        cancelCandidateRoute('rerouting');
-        const wanted = normalizedNpcName(label);
-        const hasLocalMapLabel = (app.gotoNpcEntries || []).some(entry =>
-            !rareGotoEntries.includes(entry) && normalizedNpcName(entry.label) === wanted
-        );
-        const previousTarget = app.navigationTarget;
-        const pending = startRouteWithoutChangingPresentation(() => app.gotoNpcLabel(String(label), { teleport:false }));
-        const token = app.navigationBuildToken;
-        let ok;
-        try {
-            ok = await pending;
-        } catch (error) {
-            if (token !== app.navigationBuildToken) return { ok:false, source:'' };
-            throw error;
-        }
-        // A cancelled/superseded map request returns false too. It must not
-        // recreate the old destination through the wiki-location fallback.
-        if (token !== app.navigationBuildToken) return { ok:false, source:'' };
-        if (ok) {
-            // The upstream label router caches by destination only. Reuse its
-            // resolved map point, but refresh a cached target from the newest
-            // logged start before scheduling the spatial candidate.
-            if (previousTarget && app.navigationTarget === previousTarget &&
-                !await pathToGroundedLocation(previousTarget.label, previousTarget.point, previousTarget.ground)) {
-                return { ok:false, source:'' };
+        // Explicit sources (especially raid spawns) must never inherit a
+        // same-name local label or a different instance's marker.
+        const local = options?.exact ? null : resolveLocalMapLabel(label);
+        const useMap = local && (!wikiLocation || local.rank === 0);
+        const location = useMap ? local.destination : wikiLocation;
+        const name = useMap ? local.label : String(label);
+        const key = JSON.stringify([loadedZoneIdentity, name, location, Boolean(useMap)]);
+        const start = app.navigationStartPoint();
+        if (pathRequest?.key === key && pathRequest.token === app.navigationBuildToken) {
+            const unchanged = start.distanceToSquared(pathRequest.start) < .0001;
+            if (unchanged && pathRequest.pending) return pathRequest.pending;
+            const routed = app.navigationPath?.length >= 2;
+            // Frequent /loc updates must not repeatedly kill the only search
+            // capable of reaching the target. Guidance uses the live position.
+            if (routed && unchanged || !routed && ['waiting-geometry','preparing','calculating'].includes(candidateRouteState.status)) {
+                return { ...navigationResult(name,pathRequest.source), destination:location };
             }
-            const result = navigationResult(String(label), hasLocalMapLabel ? 'map-label' : 'wiki-location');
-            scheduleCandidateRoute(result.label || String(label));
-            return result;
         }
-        const wikiOk = await pathToWikiLocation(String(label), wikiLocation);
-        if (!wikiOk) return { ok:false, source:'' };
-        const result = navigationResult(String(label), 'wiki-location');
-        scheduleCandidateRoute(result.label || String(label));
-        return result;
+        cancelCandidateRoute('rerouting');
+        const source = useMap ? 'map-label' : 'wiki-location';
+        const previous = app.navigationTarget;
+        const pending = startRouteWithoutChangingPresentation(() => location || options?.exact
+            ? pathToWikiLocation(name, location)
+            : app.gotoNpcLabel(name, { teleport:false }));
+        const token = app.navigationBuildToken;
+        const request = pathRequest = { key, token, start, source };
+        request.pending = (async () => {
+            try {
+                if (!await pending || token !== app.navigationBuildToken) return {ok:false};
+                // The upstream goto control caches only by destination.
+                if (!location && previous && app.navigationTarget === previous &&
+                    !await pathToGroundedLocation(previous.label, previous.point, previous.ground)) return {ok:false};
+                if (pathRequest !== request) return {ok:false};
+                const result = navigationResult(name, source);
+                if (!establishedRouteState.direct && !establishedRouteState.cached) scheduleCandidateRoute(result.label || name);
+                return { ...result, destination:location };
+            } catch (error) {
+                if (token !== app.navigationBuildToken) return {ok:false};
+                throw error;
+            } finally {
+                request.pending = null;
+            }
+        })();
+        return request.pending;
     },
 
     clearPath() {
