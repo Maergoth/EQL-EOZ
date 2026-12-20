@@ -59,13 +59,20 @@
 
     <main class="content">
         <section id="player-tour" aria-label="Eye of Zomm walkthrough" hidden>
-            <div aria-live="polite" aria-atomic="true">
+            <div class="player-tour-body">
+              <div aria-live="polite" aria-atomic="true">
                 <div class="player-tour-progress" data-tour-progress>
                     <span data-tour-section></span>
                     <span data-tour-page></span>
                 </div>
                 <h2 id="player-tour-title"></h2>
                 <p id="player-tour-instruction"></p>
+              </div>
+              <label class="player-tour-choice" hidden>
+                <input type="checkbox" data-tour-disable>
+                <span data-tour-choice-label></span>
+              </label>
+              <p data-tour-status role="status" hidden></p>
             </div>
             <div class="player-tour-actions">
                 <button type="button" class="primary-button" data-tour-forward>Next Page</button>
@@ -73,6 +80,10 @@
                 <button type="button" class="text-button" data-tour-skip>Skip tutorial</button>
             </div>
         </section>
+        <figure id="player-tour-example" hidden>
+            <figcaption></figcaption>
+            <img alt="">
+        </figure>
         <section id="observation-visits" class="observation-visits" hidden aria-label="Zone reports">
             <div class="visit-question">
                 <strong data-visit-question aria-live="polite"></strong>
@@ -477,12 +488,15 @@
         </section>
     </main>
 </div>
-<div id="setup-overlay" class="setup-overlay" hidden>
+<div id="setup-overlay" class="setup-overlay" role="dialog" aria-modal="true" aria-labelledby="setup-title" hidden>
     <div class="setup-card">
         <span class="eyebrow">FIRST RUN</span>
-        <h1>Choose your EverQuest Legends folder</h1>
-        <p>Eye of Zomm will use its <strong>Logs</strong> folder and follow the newest <strong>eqlog_*.txt</strong> automatically.</p>
-        <button id="setup-choose-folder" class="primary-button" type="button">Choose EverQuest folder</button>
+        <h1 id="setup-title">Welcome to Eye of Zomm</h1>
+        <p>Choose your EverQuest Legends folder to follow the newest log in <strong>Logs</strong>. You can explore the app first and choose which tools to keep.</p>
+        <div class="hero-actions">
+            <button id="setup-choose-folder" class="primary-button" type="button">Choose EverQuest folder</button>
+            <button id="setup-player-tour" class="secondary-button" type="button" aria-controls="player-tour">Take a tour</button>
+        </div>
     </div>
 </div>
 <div id="item-tooltip" class="item-tooltip" role="tooltip" hidden></div>

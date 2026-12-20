@@ -30,18 +30,31 @@ for release history; this README covers using the app.
 1. Download the Windows `Setup-<version>-x64.exe`, Linux
    `<version>-x64.AppImage`, or Debian/Ubuntu `<version>-x64.deb` from
    [Releases](https://github.com/Maergoth/EQL-EOZ/releases/latest).
-2. Choose your EverQuest Legends folder. Enable logging in the game with
-   `/log on`. EoZ follows the newest `eqlog_*.txt` in `Logs`; use
-   **Settings → Choose log** to select a particular log.
+2. On first run, select **Take a tour** to explore before connecting, or
+   **Choose EverQuest folder** to connect now. Enable logging in the game with
+   `/log on`. EoZ follows the newest `eqlog_*.txt` in `Logs`. Use
+   **Settings → Game setup → Choose log** to follow a particular character.
 3. Type `/who` to establish your character, zone, level and classes, then
    `/loc` to place your last logged position on the map. EoZ reads these
    messages; it does not type commands for you.
-4. On **Overview**, select **Take a tour** to explore the app at your pace.
-   **Next Page** advances one page, **Skip Section** jumps to the next topic
-   and **Skip tutorial** exits. Replay it from **Settings → About Eye of Zomm**.
-   You can also select a nearby NPC on Overview to inspect its drops right away.
+4. On **Overview**, select a nearby NPC to inspect its drops, or choose
+   **Take a tour**. **Next Page** advances, **Skip Section** jumps to the
+   next topic and **Skip tutorial** exits. You can also replay the tour
+   from **Settings → Help and support → Replay tour**.
 5. Arrange floating panels with the header's **Overlays** control, or
    [choose the features you want](#features-and-settings) in Settings.
+
+On the last page of each optional section, check **Disable** and select
+**Next Page** to turn that feature off. Leave it unchecked to keep the
+feature. Skipping discards the choice on the current page. Your earlier
+choices stay saved. Restore a tool in **Settings → Features** to include
+it in your next tour.
+
+For example, disabling **Live Map** turns off the 3D map, minimap, routes
+and map file reading together. You can still copy a `/waypoint` for a known
+location and paste it in EverQuest.
+
+![The Live Map section offers an unchecked option to disable the map on Next Page. The preview uses a sample character.](docs/screenshots/player-tour.png)
 
 On Linux, make the AppImage executable or install the deb with your package
 manager. Choose the actual game directory inside your Wine/Proton prefix if

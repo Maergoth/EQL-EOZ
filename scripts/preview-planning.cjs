@@ -103,7 +103,13 @@ async function inspect(){
         const h=document.querySelector('[data-view-panel="items"] .eyebrow');
         if(h)h.textContent='LOCAL PREVIEW · ROWAN';});
     await wait(()=>run(()=>document.querySelector('[data-key="ashen band"] .plan-loss'))?.then(Boolean),'equipment comparison');
-    if(!check&&process.argv.includes('--playtest')){
+    const startTour=async()=>{
+        await click('[data-view="overview"]');
+        await click('#start-player-tour');
+        await wait(()=>run(()=>document.querySelector('#player-tour').dataset.step==='overview'),'opening tour page');
+    };
+    if(!check&&(process.argv.includes('--playtest')||process.argv.includes('--tour'))){
+        if(process.argv.includes('--tour'))await startTour();
         owner.setTitle('Eye of Zomm · Local preview · Rowan');
         owner.show();owner.focus();console.log('EOZ_PREVIEW_READY '+dir);return;
     }
@@ -206,8 +212,9 @@ async function inspect(){
     assert.match(await run(()=>document.querySelector('#travel-plan summary').textContent),/Trakanon/);
     await shot('travel');
     await click('[data-view="overview"]');
+    assert.match(await run(()=>document.querySelector('#recent-events').innerText),/Vault Keeper → (Rowan|You)/);
     const tourStep=()=>run(()=>document.querySelector('#player-tour').dataset.step);
-    await click('#start-player-tour');
+    await startTour();
     assert.deepEqual(await run(()=>[...document.querySelectorAll('#player-tour button')].map(el=>el.textContent)),
         ['Next Page','Skip Section','Skip tutorial']);
     assert.equal(await tourStep(),'overview');
@@ -217,16 +224,45 @@ async function inspect(){
     await click('[data-tour-skip]');
     assert(await run(()=>document.querySelector('#player-tour').hidden && document.activeElement.id==='start-player-tour'));
     await click('[data-view="settings"]');
-    await click('#replay-player-tour');
-    for(const id of ['overview','setup','nearby','sources','items','gear','encounters','parse','features','settings']){
-        assert.equal(await tourStep(),id);
-        assert(await run(()=>[...document.querySelectorAll('#player-tour button')].every(el=>{
-            const r=el.getBoundingClientRect();
-            return r.width>0 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight;
-        })));
-        await click('[data-tour-forward]');
+    const itinerary=['overview','setup','nearby','sources','location','route','items','tier','profile','inventory',
+        'loot','rates','encounters','recap','triggers','timers','panels','overlays','permission','check','queue','review',
+        'reports','visits','search','settings'];
+    const before=await run(()=>window.eyeOfZommFeatures.getState());
+    for(const [width,height,size] of [[1310,880,13],[1024,700,20]]){
+        owner.setSize(width,height);
+        await run(size=>{
+            const slider=document.querySelector('#settings-font-size');
+            slider.value=String(size);
+            slider.dispatchEvent(new Event('input',{bubbles:true}));
+        },size);
+        await wait(()=>run(size=>Math.abs(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-font-scale'))-size/13)<.01,size),'tour font size');
+        await click('#replay-player-tour');
+        for(const id of itinerary){
+            assert.equal(await tourStep(),id);
+            const issue=await run(async()=>{
+                const guide=document.querySelector('#player-tour'),target=document.querySelector('[data-tour-target]');
+                const example=document.querySelector('#player-tour-example');
+                if(!example.hidden)await example.querySelector('img').decode();
+                const visible=el=>{
+                    const r=el.getBoundingClientRect();
+                    return r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1;
+                };
+                if(guide.scrollWidth>guide.clientWidth+1 || guide.scrollHeight>guide.clientHeight+1)return 'guide overflow';
+                for(const button of guide.querySelectorAll('button'))if(!visible(button))return button.textContent;
+                if(!guide.querySelector('label').hidden&&!visible(guide.querySelector('input')))return 'opt-out';
+                const r=target?.getBoundingClientRect();
+                if(!r?.height||!r.width||r.top>=innerHeight||r.bottom<=0||r.left>=innerWidth)return 'highlight outside window';
+                if(target.closest('main')&&r.top<guide.getBoundingClientRect().bottom-1)return 'highlight behind guide';
+                if(document.querySelector('#zone-viewer').hasAttribute('src'))return 'map started';
+                return '';
+            });
+            if(issue)throw Error('Tour '+id+' at '+width+' × '+height+' ('+size+'px): '+issue);
+            if(['location','route','check'].includes(id))await shot('tour-'+id+'-'+width);
+            await click('[data-tour-forward]');
+        }
+        assert(await run(()=>document.querySelector('#player-tour').hidden && !document.querySelector('[data-tour-target]')));
+        assert.deepEqual(await run(()=>window.eyeOfZommFeatures.getState()),before);
     }
-    assert(await run(()=>document.querySelector('#player-tour').hidden && !document.querySelector('[data-tour-target]')));
     assert.deepEqual(errors,[]);
     app.once('will-quit',()=>console.log('EOZ_PREVIEW_CHECK_OK'));
     app.quit();

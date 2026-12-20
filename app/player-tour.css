@@ -1,3 +1,5 @@
+.setup-overlay{overflow:auto}
+.content:has(> #player-tour:not([hidden])){padding-top:0}
 #player-tour:not([hidden]){
     display:flex;
     align-items:center;
@@ -7,32 +9,55 @@
     position:sticky;
     top:0;
     z-index:8;
-    margin:0 0 20px;
+    margin:12px 0 20px;
     padding:14px 18px;
     border:1px solid var(--line);
     border-inline-start:3px solid var(--gold);
     border-radius:10px;
     background:linear-gradient(105deg,#1d2838,#101822);
     box-shadow:0 6px 20px #0004;
-    max-height:42vh;
+    max-height:52vh;
     overflow:auto;
 }
-#player-tour>div:first-child{flex:1 1 360px;min-width:0}
+.player-tour-body{flex:1 1 360px;min-width:0}
 .player-tour-progress,.player-tour-actions{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap}
 .player-tour-progress{margin-bottom:.45em;font-size:calc(11px * var(--ui-font-scale));font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
 .player-tour-progress [data-tour-section]{color:var(--gold);letter-spacing:.03em}
 .player-tour-progress [data-tour-page]{padding-inline-start:10px;border-inline-start:1px solid var(--line)}
 #player-tour-title{font:700 calc(18px * var(--ui-font-scale)) var(--ui-heading-family);color:var(--gold2);margin:0}
 #player-tour-instruction{font-size:calc(13px * var(--ui-font-scale));line-height:1.45;margin:.4em 0 0;overflow-wrap:anywhere}
+.player-tour-choice:not([hidden]){
+    display:flex;align-items:center;gap:.65em;
+    margin-top:.6em;padding:4px 0;
+    width:fit-content;cursor:pointer;
+    color:var(--gold2);font-size:calc(13px * var(--ui-font-scale));font-weight:600;
+}
+.player-tour-choice input{margin:0;accent-color:var(--gold);width:1.15em;height:1.15em;flex-shrink:0}
+.player-tour-choice:focus-within{outline:2px solid var(--gold);outline-offset:3px}
+[data-tour-status]{margin:.5em 0 0;color:#a8dec0;font-size:calc(12px * var(--ui-font-scale))}
+[data-tour-status].is-error{color:#ffb6a4}
+#player-tour-example:not([hidden]){
+    margin:0 0 20px;display:grid;justify-items:center;gap:12px;
+    background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;
+}
+#player-tour-example figcaption{font-size:calc(12px * var(--ui-font-scale));color:var(--muted)}
+#player-tour-example img{max-width:100%;max-height:56vh;object-fit:contain;border-radius:6px}
 .player-tour-actions{margin-inline-start:auto;max-width:100%;justify-content:flex-start}
 .player-tour-actions button{max-width:100%;overflow-wrap:anywhere}
 #player-tour button:focus-visible,#start-player-tour:focus-visible,#replay-player-tour:focus-visible{
     outline:2px solid var(--gold2);outline-offset:3px
 }
-.content:has(#player-tour:not([hidden])) #start-player-tour{display:none}
+.content:has(#player-tour:not([hidden])) :is(#start-player-tour,#replay-player-tour){display:none}
+.content:has(#player-tour-example:not([hidden])) .overview-hero,
+.content:has(#player-tour-example:not([hidden])) .overview-metrics,
+.content:has(#player-tour-example:not([hidden])) .overview-activity{display:none}
 [data-tour-target]{outline:2px solid var(--gold);outline-offset:4px;border-radius:8px}
 #item-list[data-tour-target]{outline:none}
 #item-list[data-tour-target]>:first-child{outline:2px solid var(--gold);outline-offset:-2px}
+@media(max-width:1150px){
+    #player-tour:not([hidden]){gap:8px 14px;padding:12px 14px}
+    .player-tour-actions{margin-inline-start:0}
+}
 @media(max-width:950px){
     .overview-hero{flex-wrap:wrap}
     #player-tour:not([hidden]){padding:12px}

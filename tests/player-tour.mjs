@@ -1,99 +1,188 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {JSDOM} from 'jsdom';
 import {mountPlayerTour} from '../app/player-tour.js';
-import {featureEnabled,featureForView,FEATURE_IDS} from '../app/feature-registry.js';
+import {mountFeatureControls} from '../app/feature-controls.js';
+import {featureEnabled, featureForView, FEATURE_CATALOG, FEATURE_IDS, normalizeFeatures} from '../app/feature-registry.js';
 
-const dom=new JSDOM(readFileSync(new URL('../app/index.html',import.meta.url),'utf8'));
-const {document,KeyboardEvent}=dom.window;
-const $=selector=>document.querySelector(selector);
-const features={},visited=[];
-function navigate(view){
-    assert(featureEnabled(features,featureForView(view)));
-    assert.notEqual(view,'map','Tour must never mount the 3D map');
+const dom = new JSDOM(readFileSync(new URL('../app/index.html',import.meta.url),'utf8'));
+const {document, KeyboardEvent} = dom.window;
+const $ = selector => document.querySelector(selector);
+$('#timer-settings').innerHTML = '<button data-timer-tab="triggers"></button><button data-timer-tab="running"></button>';
+const features = normalizeFeatures({}), writes = [], visited = [];
+let revision=0, notify, failure=false, blocked, prepared=0, changes=0;
+function navigate(view) {
+    assert(featureEnabled(features, featureForView(view)));
+    assert(!['map','contribute','character'].includes(view),'Do not open a viewer, reader or import');
     visited.push(view);
-    for(const button of document.querySelectorAll('.nav-button'))button.classList.toggle('is-active',button.dataset.view===view);
-    for(const panel of document.querySelectorAll('[data-view-panel]'))panel.classList.toggle('is-active',panel.dataset.viewPanel===view);
+    for (const button of document.querySelectorAll('.nav-button')) button.classList.toggle('is-active',button.dataset.view===view);
+    for (const panel of document.querySelectorAll('[data-view-panel]')) panel.classList.toggle('is-active',panel.dataset.viewPanel===view);
 }
-const api=mountPlayerTour({document,navigate,featureEnabled:id=>featureEnabled(features,id)});
-const tour=$('#player-tour'),start=$('#start-player-tour'),replay=$('#replay-player-tour');
-const next=$('[data-tour-forward]'),jump=$('[data-tour-skip-section]'),skip=$('[data-tour-skip]');
-const key=name=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:name,bubbles:true,cancelable:true}));
-const view=()=>$('.nav-button.is-active').dataset.view;
-const labels=['Next Page','Skip Section','Skip tutorial'];
-const run=expected=>{
-    const groups=Object.entries(expected);
-    for(const [i,[section,pages]] of groups.entries()){
-        assert(pages.length>1);
-        for(const [j,id] of pages.entries()){
-            assert.equal(tour.hidden,false);
-            assert.equal(document.querySelectorAll('[data-tour-target]').length,1);
-            assert.deepEqual([...tour.querySelectorAll('button')].map(button=>button.textContent),labels);
-            assert.equal(tour.dataset.section,section);
-            assert.equal(tour.dataset.step,id);
-            assert($('[data-tour-section]').textContent.startsWith('Section '+(i+1)+' of '+groups.length+' · '));
-            assert.equal($('[data-tour-page]').textContent,'Page '+(j+1)+' of '+pages.length);
-            next.click();
+const view = () => $('.nav-button.is-active').dataset.view;
+const controls = mountFeatureControls({
+    root:$('#feature-settings'),
+    api:{
+        onChanged(callback) { notify=callback; },
+        async set(patch) {
+            writes.push(patch);
+            if (blocked) await blocked;
+            if (failure) throw Error('Simulated disk failure');
+            const next={schemaVersion:1,revision:++revision,features:{...features,...patch}};
+            notify(next);
+            return next;
         }
+    },
+    beforeChange:async () => { prepared++; },
+    onChange:next => {
+        changes++;
+        Object.assign(features,next.features);
+        if (!featureEnabled(features,featureForView(view()))) navigate('overview');
+        tour.refresh();
     }
-    assert(tour.hidden,'Next Page must end the tutorial on the last page');
-    assert.equal(tour.dataset.step,undefined);
-    assert.equal(tour.dataset.section,undefined);
+});
+const tour = mountPlayerTour({document,navigate,featureEnabled:id=>featureEnabled(features,id),
+    disableFeature:id=>controls.change({[id]:false})});
+const guide=$('#player-tour'), start=$('#start-player-tour'), replay=$('#replay-player-tour');
+const next=$('[data-tour-forward]'), jump=$('[data-tour-skip-section]'), skip=$('[data-tour-skip]');
+const choice=$('.player-tour-choice'), box=$('[data-tour-disable]'), status=$('[data-tour-status]');
+const key=name=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:name,bubbles:true,cancelable:true}));
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const setFeatures=patch=>notify({schemaVersion:1,revision:++revision,features:{...features,...patch}});
+const order=['basics','npcIntel','map','items','character','drops','combat','triggers','overlays','screenReading','contributions','dropObservations','tools'];
+assert.deepEqual(order.slice(1,-1).sort(),[...FEATURE_IDS].sort(),'Every optional tool needs a tour section');
+function checkPage(id, page, index, length) {
+    assert(!guide.hidden);
+    assert.equal(guide.dataset.section,id);
+    assert.equal(document.querySelectorAll('[data-tour-target]').length,1,guide.dataset.step);
+    assert.deepEqual([...guide.querySelectorAll('button')].map(button=>button.textContent),['Next Page','Skip Section','Skip tutorial']);
+    assert($('[data-tour-section]').textContent.startsWith('Section '+(index+1)+' of '+length+' · '));
+    assert.equal($('[data-tour-page]').textContent,'Page '+page+' of 2');
+    const feature=FEATURE_CATALOG.find(entry=>entry.id===id);
+    assert.equal(!choice.hidden,Boolean(feature)&&page===2);
+    assert.equal(box.checked,false);
+    if (!choice.hidden) assert(choice.textContent.includes(feature.label));
+    if (!$('#player-tour-example').hidden) {
+        const img=$('#player-tour-example img');
+        assert(img.alt && existsSync(new URL('../app/'+img.getAttribute('src'),import.meta.url)));
+    }
+}
+function run(expected) {
+    for (const [index,id] of expected.entries()) {
+        checkPage(id,1,index,expected.length);
+        next.click();
+        checkPage(id,2,index,expected.length);
+        next.click();
+    }
+    assert(guide.hidden);
+    assert.equal(guide.dataset.step,undefined);
+    assert.equal(guide.dataset.section,undefined);
     assert.equal($('[data-tour-target]'),null);
-};
-const basics=['overview','setup'],targets=['nearby','sources'],tools=['features','settings'];
-assert.equal(tour.hidden,true);
+    assert($('#player-tour-example').hidden);
+}
+assert(guide.hidden);
 assert.deepEqual(visited,[]);
 $('.content').scrollTop=62;
 start.click();
 assert.equal(document.activeElement,next);
-run({basics,targets,items:['items','gear'],combat:['encounters','parse'],tools});
+run(order);
 assert.equal(view(),'overview');
 assert.equal(document.activeElement,start);
 assert.equal($('.content').scrollTop,62);
 assert.equal($('#zone-viewer').hasAttribute('src'),false);
+assert.deepEqual(writes,[]);
 
 navigate('settings');
 $('.content').scrollTop=850;
+$('.sidebar').scrollTop=45;
 replay.click();
-jump.click();assert.equal(tour.dataset.step,'nearby');
-navigate('npcs'); // A real NPC click activates the NPC view.
-await Promise.resolve();
-assert.equal(tour.dataset.step,'sources');
-assert.equal($('[data-tour-page]').textContent,'Page 2 of 2');
-jump.click();assert.equal(view(),'items');assert.equal(tour.dataset.step,'items');
-jump.click();assert.equal(view(),'combat');assert.equal(tour.dataset.step,'encounters');
-jump.click();assert.equal(tour.dataset.step,'features');
-jump.click();assert(tour.hidden,'Skipping the last section ends the tutorial');
+jump.click();
+navigate('npcs');
+await tick();
+assert.equal(guide.dataset.step,'sources');
+box.click();
+jump.click();
+assert.equal(guide.dataset.step,'location');
+next.click();
+assert.match($('#player-tour-instruction').textContent,/minimap/);
+box.click();
+skip.click();
 assert.equal(document.activeElement,replay);
 assert.equal(view(),'settings');
 assert.equal($('.content').scrollTop,850);
-replay.click();key('ArrowRight');assert.equal(tour.dataset.step,'setup');
-key('Escape');assert(tour.hidden);assert.equal(document.activeElement,replay);
-replay.click();jump.click();skip.click();assert(tour.hidden);assert.equal(view(),'settings');
+assert.equal($('.sidebar').scrollTop,45);
+assert.deepEqual(writes,[],'Skip Section and Skip tutorial discard unchecked or pending choices');
+replay.click(); key('ArrowRight'); assert.equal(guide.dataset.step,'setup');
+key('Escape'); assert(guide.hidden); assert.equal(document.activeElement,replay);
+replay.click(); navigate('drops'); await tick();
+assert(guide.hidden); assert.equal(view(),'drops','Do not override deliberate navigation');
 
-features.npcIntel=false;
-features.character=false;
-features.overlays=false;
-replay.click();
-run({basics,items:['items','tier'],combat:['encounters','events'],tools});
-replay.click();jump.click();assert.equal(tour.dataset.step,'items');
-features.items=false;
-api.refresh();
-assert.equal(view(),'overview');
-run({basics,combat:['encounters','events'],tools});
+navigate('overview');
+start.click();jump.click();jump.click();next.click();box.click();
+failure=true;next.click();next.click();key('ArrowRight');await tick();
+assert.equal(guide.dataset.step,'route');
+assert.equal(features.map,true);
+assert.match(status.textContent,/Could not turn off Live Map/);
+assert(box.checked&&!box.disabled&&document.activeElement===box);
+assert.deepEqual(writes,[{map:false}]);
+failure=false;
+let release;
+blocked=new Promise(resolve=>{release=resolve;});
+next.click();await tick();
+assert(next.disabled && jump.disabled && box.disabled && !skip.disabled);
+assert.equal(guide.dataset.step,'route');
+release();await tick();blocked=null;
+assert.equal(features.map,false);
+assert.equal(guide.dataset.step,'items');
+assert.equal(changes,1,'Host notification and reply must only apply once');
+assert.equal(prepared,2,'The tour uses the Settings save hook even on a retry');
+assert.match(status.textContent,/Live Map is off/);
+assert.equal($('[data-feature-setting="map"]').checked,false);
+skip.click();
+start.click();jump.click();next.click();
+assert.match($('#player-tour-instruction').textContent,/Copy \/waypoint/);
+jump.click();assert.equal(guide.dataset.section,'items','Replay omits disabled tools');
+setFeatures({items:false});
+assert.equal(guide.dataset.section,'character','An external disable must not reset the tour');
+skip.click();
 
-for(const id of FEATURE_IDS)features[id]=false;
-replay.click();
-run({basics,tools});
-features.drops=true;
-replay.click();
-navigate('drops');
-await Promise.resolve();
-assert.equal(tour.hidden,true);
-assert.equal(view(),'drops','Keep the player on a deliberately chosen tool');
-navigate('overview');start.click();api.dispose();
-assert(tour.hidden);assert.equal($('[data-tour-target]'),null);
-start.click();assert(tour.hidden);
+// A late save can update the underlying setting, but cannot advance a replay.
+start.click();jump.click();next.click();box.click();
+blocked=new Promise(resolve=>{release=resolve;});
+next.click();await tick();skip.click();start.click();
+release();await tick();blocked=null;
+assert.equal(guide.dataset.step,'overview');
+assert(!features.npcIntel && !next.disabled);
+skip.click();
+
+setFeatures(normalizeFeatures({}));
+const before=writes.length;
+start.click();jump.click();
+for (const [index,id] of order.entries()) {
+    if (!FEATURE_IDS.includes(id)) continue;
+    checkPage(id,1,index,order.length);
+    next.click();
+    checkPage(id,2,index,order.length);
+    box.click();next.click();await tick();
+    assert.equal(features[id],false);
+    assert.deepEqual(writes.at(-1),{[id]:false});
+    assert.equal(guide.dataset.section,order[index+1]);
+    assert.equal(document.activeElement,next);
+}
+assert.equal(writes.length-before,FEATURE_IDS.length);
+jump.click();assert(guide.hidden);
+start.click();
+assert.match($('#player-tour-instruction').textContent,/paused/);
+run(['basics','tools']);
+setFeatures({overlays:true,items:true});
+start.click();jump.click();
+assert(!$('#player-tour-instruction').textContent.includes('star'));
+jump.click();assert.equal($('[data-tour-target]').id,'feature-settings');
+skip.click();
+$('#feature-settings').setAttribute('data-settings-filtered','');
+start.click();jump.click();jump.click();
+assert.equal($('[data-tour-target]').id,'settings-search');
+tour.dispose();controls.dispose();
+assert(guide.hidden);assert.equal($('[data-tour-target]'),null);
+start.click();assert(guide.hidden);
 dom.window.close();
-console.log('Player tutorial passed three controls, page and section progress, skip, replay, keyboard, focus and scroll restoration, disabled tools and cleanup.');
+console.log('Player tour passed all 11 opt-outs, skip/replay, duplicate and late replies, failure recovery, consent boundaries, focus and feature filtering.');

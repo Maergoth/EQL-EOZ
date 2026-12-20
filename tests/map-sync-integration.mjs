@@ -98,11 +98,13 @@ function harness() {
 // location sync across the preparation awaits instead of copying their guards.
 function sourceOwners(h){
     const polls=[];
+    h.node('#setup-overlay').hidden=true;
+    h.node('#player-tour').hidden=true;
     Object.assign(h.context,{logOffset:0,pollInFlight:false,pollPending:false,logCatchupBurst:0,nativeMapVisible:false,viewerFolderPath:'synthetic-root-a',
         whatsNew:{refresh(){}},mapDataLoader:{invalidations:0,invalidate(){this.invalidations++;}},
         document:{body:{classList:{contains(){return false;}}}},
         locationPollDelay:()=>100,schedulePoll:delay=>polls.push(delay),renderAll(){},renderLiveLocation(){},updateViewerFolderStatus(){}});
-    vm.runInContext(between(source,'async function pollLog(', 'function consumeText(')+between(source,'async function applyLogSelection(', 'async function chooseEqFolder('),h.context);
+    vm.runInContext(between(source,'async function pollLog(', 'function consumeText(')+between(source,'function syncGameSetup(', 'async function chooseEqFolder('),h.context);
     return polls;
 }
 

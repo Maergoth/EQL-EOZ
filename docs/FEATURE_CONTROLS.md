@@ -11,6 +11,18 @@ them again. Search shows settings for the tools that are currently available.
 Changes wait for local data that must be saved before stopping. If that save
 fails, the setting stays on and reports the error.
 
+The tour uses the same eleven switches. On the last page of an optional
+section, check the box and choose **Next Page** to disable that tool. A
+confirmation tells you where to restore it. If saving fails, retry or clear
+the box to keep going. **Skip Section**, **Skip tutorial** and Escape
+discard the unsubmitted choice. When you replay the tour, it skips tools
+that are already off.
+
+The tour uses labeled examples for Live Map, Character and wiki review so
+you can see what these tools do without opening them. Empty views can also
+show examples. No example data is written to your history. Taking the tour
+never grants screen reading or observation sync permission.
+
 Settings has topic links for Features, Game setup, Appearance and windows, Maps
 and combat, Screen reading, Updates and wiki, and Help and support. **Find a
 setting** searches the section names, labels and descriptions. Choosing a topic
@@ -18,7 +30,7 @@ clears the search and moves keyboard focus to that section.
 
 | Feature | What the switch controls |
 | --- | --- |
-| Live Map | Map views, map-file reading, location display and route drawing. Explicit requests for a known location can still copy `/waypoint` when Live Map is off. |
+| Live Map | 3D map, minimap, map-file reading, location display and routes. Explicit requests for a known location can still copy `/waypoint` when Live Map is off. |
 | NPC intelligence | NPC browsing, target intelligence and the Intel overlay. |
 | Item browser | The Items view and its cached item comparisons. |
 | Drop history | Recording and displaying personal loot in the Drops view. |

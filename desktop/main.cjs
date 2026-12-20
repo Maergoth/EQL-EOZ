@@ -375,7 +375,7 @@ async function resolveLogPath(config) {
     finally{clearTimeout(warning);}
 }
 
-async function selectEqRoot({ firstRun = false } = {}) {
+async function selectEqRoot() {
     const config = await readConfig();
     const knownRoot = String(config.eqRootPath || inferEqRootPath(config.logPath));
     const standardLegendsRoot = process.platform === 'win32' && fs.existsSync('C:\\EverQuest Legends')
@@ -383,7 +383,7 @@ async function selectEqRoot({ firstRun = false } = {}) {
         : '';
     appLog.record('log.choose',{stage:'game-folder'});
     const result = await dialog.showOpenDialog(windowRef || undefined, {
-        title: firstRun ? 'Choose your EverQuest Legends folder' : 'Change EverQuest Legends folder',
+        title: knownRoot ? 'Change EverQuest Legends folder' : 'Choose your EverQuest Legends folder',
         message: 'Choose the folder that contains Logs, Maps, and the EverQuest game files.',
         buttonLabel: 'Use this folder',
         defaultPath: knownRoot || standardLegendsRoot || undefined,
@@ -1219,11 +1219,8 @@ async function bootstrap() {
     featureControls=new FeatureControls({registry:featureRegistry,initial:config.features,persist:features=>updateConfig({features}),prepare:prepareFeatureState,apply:applyFeatureState,
         allowed:event=>Boolean(windowRef&&!windowRef.isDestroyed()&&event.sender===windowRef.webContents&&event.senderFrame===windowRef.webContents.mainFrame&&event.senderFrame?.url===`http://${HOST}:${port}/`),
         onChanged:state=>{if(windowRef&&!windowRef.isDestroyed())windowRef.webContents.send('eye-of-zomm:features-changed',state);}});
-    recordStartupStage('game-folder');
-    if (!config.eqRootPath || !fs.existsSync(config.eqRootPath)) {
-        await selectEqRoot({ firstRun: true });
-        config = await readConfig();
-    }
+    // The first-run card lets players take the tour before choosing a folder.
+    // Only a player's explicit folder action should open the system picker.
 
     // Never delay first paint on remote data. The cached/bootstrap pack loads immediately;
     // a tiny GitHub manifest check runs now and hourly while EoZ stays open.

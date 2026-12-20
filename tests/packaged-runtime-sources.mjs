@@ -8,6 +8,7 @@ import { packagedArchivePaths, PACKAGED_RUNTIME_SOURCES, PACKAGED_RUNTIME_IMAGES
 
 const bootstrapPath = 'app/data/eye-of-zomm-pack.bootstrap.json';
 const requiredModules = [
+    'app/player-tour.js','app/player-tour.css','app/feature-controls.js','desktop/feature-controls.cjs',
     'app/item-check.js','app/item-check-view.js','app/item-check.css','desktop/item-check.cjs',
     'app/profile-preferences.js', 'desktop/profile-preferences.cjs', 'desktop/legacy-preferences.cjs',
     'app/appearance.js', 'app/appearance-presets.json', 'app/appearance-presets.generated.js', 'desktop/appearance.cjs', 'desktop/linux-runtime.cjs', 'desktop/log-selection.cjs', 'desktop/log-read-window.cjs', 'desktop/atomic-write-json.cjs',

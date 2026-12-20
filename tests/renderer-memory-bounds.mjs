@@ -41,6 +41,14 @@ const parser=new EQLogParser();parser.character='Synthetic';parser.zone='Synthet
 for(let index=0;index<30000;index++){parser.currentLineAt=1800000000000+Math.floor(index/200)*1000;parser.noteDamage('Synthetic Training Dummy',index+1,'hit','melee');}
 const snapshot=parser.snapshot(),original=snapshot.encounters[0],total=30000*30001/2;
 assert.equal(original.events.length,30000);assert.equal(snapshot.totalDamage,total);
+const eventText=vm.runInNewContext(between('function eventText(', 'function renderEvents(')+'\neventText');
+const taken={type:'taken',attacker:'Vault Keeper',target:'Rowan',source:'Claws',amount:144};
+assert.equal(eventText(taken),'Vault Keeper → Rowan · Claws');
+assert.equal(eventText(taken,true),'Vault Keeper · Claws','The table already has a target and amount column');
+assert.equal(eventText({...taken,attackerKnown:false}),'Unknown attacker → Rowan · Claws');
+const effect=new EQLogParser().parse('Your Scorch spell has worn off of Vault Keeper.');
+assert.equal(eventText(effect),'Scorch wore off Vault Keeper');
+
 const dom=new JSDOM('<div id="combat-encounters"></div><h2 id="encounter-detail-title"></h2><div id="death-recap"></div><div id="combat-events"></div>');
 try{
     const document=dom.window.document,escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));

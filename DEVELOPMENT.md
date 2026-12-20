@@ -27,6 +27,22 @@ desktop fixtures also need the platform dependencies and a display; follow
 [validation](VALIDATION.md), the [Windows acceptance guide](docs/WINDOWS_MANUAL_TEST.md)
 and the [Linux runtime/display guide](docs/FONTS_LINUX.md).
 
+### Test the player tour
+
+Build the workers and fetch the verified public catalog with
+`npm run fetch:bootstrap -- --required` if you do not have one locally.
+Use `npm run preview:planning -- --tour` to open an isolated desktop
+profile with a synthetic character, gear, log and zone. This preview
+blocks external network requests inside the app. The real
+first-run prompt is covered separately by `npm run test:window-lifecycle`.
+
+Keep optional sections in `app/player-tour.js` keyed by the corresponding
+`FEATURE_CATALOG` ID. The ID supplies the label and the Settings change.
+Use the shared save hook so pending edits are flushed before a tool stops.
+Run `node tests/player-tour.mjs` for branching and save failures,
+`npm run test:planning` for desktop layout and example images, and
+`npm run test:feature-controls` for native changes and restart behavior.
+
 ## Build-tool archive compatibility
 
 The lockfile updates `cross-spawn` to 7.1.2 and `ws` to 8.23.1 within their

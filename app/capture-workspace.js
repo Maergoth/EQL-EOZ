@@ -186,7 +186,20 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         <details class="panel"><summary>Search the wiki item catalog</summary><section class="character-catalog" data-character-catalog aria-label="Character item catalog"></section></details>
         <section class="panel" data-feature-ui="contributions" data-character-wiki-gaps></section><details class="panel character-stats"><summary>Review recorded game stats</summary><div data-stat-proposal></div><div data-character-stats></div></details><button class="secondary-button" data-character-preview>Preview current snapshot</button></details>`;
     const dialog=document.createElement('dialog');dialog.className='character-share-dialog';dialog.dataset.featureUi='character';dialog.setAttribute('aria-label','Review character snapshot');dialog.innerHTML='<div class="panel-heading"><h2>Review character inspect</h2><button class="text-button" data-share-close>Close</button></div><p>Your interactive character sheet appears on your wiki user page. Sharing again updates that character’s sheet. Hover or focus gear to inspect it; click an item to open its wiki page.</p><section class="character-screenshot-picker" data-share-photo aria-label="Optional character screenshot"></section><section data-share-inspect></section><details><summary>PNG export preview</summary><img data-share-image alt="Character equipment and total statistics"></details><div class="capture-actions"><button class="primary-button" data-share-copy>Copy PNG</button><button class="secondary-button" data-share-save>Save PNG</button></div><label>Caption<textarea data-share-caption maxlength="1000" rows="2"></textarea></label><button class="secondary-button" data-share-upload>Share on my User page</button><p data-share-status role="status"></p>';document.body.append(dialog);
-    const screenshotPicker=mountCharacterScreenshotPicker({root:dialog.querySelector('[data-share-photo]'),api:wiki,getContextKey:()=>{const {name,server}=character.snapshot().metadata;return profiles.activeId()+'\n'+JSON.stringify([name,server]);},onBusy:value=>{dialog.querySelector('[data-share-upload]').disabled=value;},onChange:()=>{uploadId=null;dialog.querySelector('[data-share-upload]').disabled=false;dialog.querySelector('[data-share-upload]').textContent='Share on my User page';}});
+    const uploadButton=dialog.querySelector('[data-share-upload]');
+    let shareComplete=false;
+    const screenshotPicker=mountCharacterScreenshotPicker({
+        root:dialog.querySelector('[data-share-photo]'),api:wiki,
+        getContextKey:()=>{const {name,server}=character.snapshot().metadata;return profiles.activeId()+'\n'+JSON.stringify([name,server]);},
+        onBusy:value=>{uploadButton.disabled=value||shareComplete;},
+        onChange:()=>{
+            // Keep Share disabled until the filename review finishes. Merely
+            // viewing a photo should never re-enable a completed submission.
+            uploadId=null;shareComplete=false;
+            uploadButton.textContent='Share on my User page';
+            shareStatus('Review your selection before sharing the updated character sheet.');
+        }
+    });
     listen(dialog,'close',()=>screenshotPicker.close());
     const areaDialog=document.createElement('dialog');areaDialog.className='ocr-area-dialog';areaDialog.setAttribute('aria-labelledby','ocr-area-title');areaDialog.innerHTML=`<h2 id="ocr-area-title">Calibrate OCR area</h2><p data-area-source></p><p>Select the complete item tooltip, examine window or Inventory/stat pane, including its item name or heading, metadata and footer. Keep it visible until an editable proposal appears. Drag over the pane, or enter its percentages below. Only this area will be read. The preview is the last frame from your selected source; it is never saved.</p><div class="ocr-area-stage" data-area-stage><img data-area-image alt="Last frame from the current capture source" draggable="false"><div class="ocr-area-selection" data-area-selection></div></div><form data-area-form><fieldset><legend>Area as a percentage of the full frame</legend><div class="ocr-area-fields">${[['x','Left'],['y','Top'],['width','Width'],['height','Height']].map(([key,label])=>`<label>${label} (%)<input data-area-percent="${key}" name="${key}" type="number" min="${key==='width'||key==='height'?'0.1':'0'}" max="100" step="0.1" required></label>`).join('')}</div></fieldset><p data-area-status role="status"></p><div class="capture-actions"><button class="primary-button" type="submit" data-area-save>Save area</button><button class="secondary-button" type="button" data-area-full>Full frame</button><button class="text-button" type="button" data-area-cancel>Cancel</button></div></form>`;document.body.append(areaDialog);
     const itemTooltip=document.createElement('aside');itemTooltip.className='character-item-tooltip';itemTooltip.hidden=true;itemTooltip.setAttribute('role','dialog');itemTooltip.setAttribute('aria-label','Item inspect');document.body.append(itemTooltip);
@@ -1240,7 +1253,7 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         shareImage=await renderCharacterShare(snapshot,{document,appearance:getAppearance(),resolveIcon:id=>getPack().icons?.[id]});shareSheet=sheet;uploadId=null;
         dialog.querySelector('[data-share-inspect]').innerHTML=characterInspectMarkup(sheet,{icons:getPack().icons,items:getPack().items});
         dialog.querySelector('[data-share-image]').src=shareImage.dataUrl;dialog.querySelector('[data-share-caption]').value='';
-        dialog.querySelector('[data-share-upload]').disabled=false;dialog.querySelector('[data-share-upload]').textContent='Share on my User page';
+        shareComplete=false;uploadButton.disabled=false;uploadButton.textContent='Share on my User page';
         shareStatus('Review your equipment, Exaltations, totals and achievements. Raw OCR text and loose inventory stay private.');dialog.showModal();await screenshotPicker.open(sheet.metadata);
     }
     async function uploadSnapshot(){
@@ -1256,7 +1269,7 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
             const complete=result.status==='applied';
             shareStatus(complete?(result.reused?'This character sheet is already up to date.':'Your interactive character sheet is shared on your wiki User page.'):'The wiki has not confirmed the character update'+(result.error?.message?': '+result.error.message:'.')+' Retry checks the existing sheet before editing again.',!complete);
             const host=dialog.querySelector('[data-share-status]'),link=document.createElement('a');link.textContent='Open my User page';link.href='https://eqlwiki.com/'+encodeURIComponent('User:'+account.user.name);link.target='_blank';link.rel='noopener';host.append(document.createTextNode(' · '),link);
-            const button=dialog.querySelector('[data-share-upload]');button.textContent=complete?'Character shared':'Retry character update';button.disabled=complete;
+            shareComplete=complete;uploadButton.textContent=complete?'Character shared':'Retry character update';uploadButton.disabled=complete;
             if(complete)await finishWalkthrough(walkthrough.snapshot(),walkthroughEpoch);
         }finally{setPublishing(false);}
     }

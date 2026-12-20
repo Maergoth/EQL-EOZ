@@ -1,4 +1,46 @@
-# Validation report — v1.1.0
+# Validation report
+
+## Local follow-up to 1.1.0, December 20, 2026
+
+The baseline was the published v1.1.0 tag at `4ed4147`. This follow-up
+was tested on Windows x64 with Electron 43.8.3, Node 25.7.0 and PHP 8.3.
+It has no new tag, installer or public release.
+
+| Check | Result |
+| --- | --- |
+| Source suite | All 250 commands in `npm test` passed, including parser, settings, tour, worker, storage, map and packaging checks. |
+| Windows desktop | All 43 distinct desktop checks passed with isolated profiles. These covered first launch, map startup and routing, overlays, OCR, character imports, combat, contributions, log changes and restart. |
+| Player tour | All 26 pages passed at 1310 × 880 with 13 px text and 1024 × 700 with 20 px text. The checks covered visible buttons, targets, image decoding, no unwanted viewer startup and unchanged defaults. The README image is a capture of the desktop preview with synthetic data. |
+| First launch | A player can take the full tour without a game directory, cancel the picker, replay, then select a directory from the tutorial. Empty Drops and Combat views showed labeled examples. |
+| Choices | The native test disabled all 11 tools one at a time through the tour. It checked the exact settings after every change and verified retained data and consent after a second launch. DOM checks covered skip, Escape, focus, filtering, failed saves, retries and late replies. |
+| Character photo | The local wiki fixture passed with and without screenshots. Expanding a completed submission kept Share disabled. Reopening the review reused the image with one upload total, two edits and zero OCR calls. |
+| Unpacked Windows app | The unsigned build passed `test:artifact`, including runtime source and image checks, the verified public catalog and 238 files in 14 offline OCR packages. Six packaged checks covered feature settings across restart, appearance, fonts, Character storage, drop observations and native screen reading. |
+
+An additional packaged capture run timed out while switching from item
+tooltips to the character fixture. The timeout bypassed clipboard cleanup.
+The test now brings the synthetic window back into view before waiting for
+its next frame and verifies the native image with an in-memory clipboard.
+This keeps test runs off the system clipboard even if the process exits early.
+The packaged and source reruns passed with the existing timing and OCR assertions.
+
+### Data and verification limits
+
+The public dataset `20261219T083416Z-5a4e0635649b` passed the catalog
+checks with 137 zones, 9,870 NPCs and 11,626 item records. All 11,780
+titles in its broader loot index had incomplete source counts. The catalog
+check now warns about this condition. A lower bound of six distinct monsters
+still proves Common for 1,390 titles. The pack alone cannot prove Unique.
+The exporter or its source data needs investigation before the next refresh.
+
+The project's dependency audit passed its high-severity threshold. npm
+reported 12 moderate findings in development dependencies. The suggested
+forced fix would downgrade electron-builder across major versions. The
+lockfile is unchanged.
+
+The desktop checks used sample logs, synthetic characters and local wiki
+fixtures. Live gameplay, public writes, Linux behavior, signing and upgrade
+installation remain unverified for this follow-up. The original release
+results below describe the earlier builds.
 
 ## 1.1.0 Navigation, planning and Parse
 

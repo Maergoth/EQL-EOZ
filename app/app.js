@@ -26,7 +26,7 @@ catch{featureState={schemaVersion:1,revision:0,features:window.eyeOfZommFeatures
 let features=normalizeFeatures(featureState.features);
 const featureVisibility=mountFeatureVisibility({root:document,features});
 const featureEnabled=id=>registryEnabled(features,id);
-const featureApi=window.eyeOfZommFeatures||{async set(patch){validateFeaturePatch(patch);const next={...features,...patch};localStorage.setItem(fallbackFeatureKey,JSON.stringify(next));return {schemaVersion:1,revision:++featureState.revision,features:next};}};
+const featureApi=window.eyeOfZommFeatures||{async set(patch){validateFeaturePatch(patch);const next={...features,...patch};localStorage.setItem(fallbackFeatureKey,JSON.stringify(next));return {schemaVersion:1,revision:featureState.revision+1,features:next};}};
 import { conForLevel } from './con-colors.js';
 import { catalogBaseStats, scaledItemStats } from './item-scaling.js';
 import { itemHasClassStats, itemHasZoneSource, itemMatchesClasses, scoreItemForBrowse } from './item-browse.js';
@@ -579,7 +579,7 @@ async function connectBridge() {
         $('#settings-log-path').textContent = bridgeInfo.logPath || 'No log selected';
         $('#settings-log-mode').textContent = bridgeInfo.logSelection === 'manual' ? 'Specific file' : 'Newest log automatically';
         $('#automatic-log').hidden = bridgeInfo.logSelection !== 'manual';
-        $('#setup-overlay').hidden = Boolean(bridgeInfo.eqRootExists);
+        syncGameSetup();
         renderPackSyncStatus(bridgeInfo.dataPack);
         applyWindowSettings(bridgeInfo.windowState || {});
         if (!logOffset) logOffset = 0;
@@ -1288,11 +1288,12 @@ function renderHeader(s, profile) {
     $('#top-character').textContent = s.character || '—';
     $('#top-classes').textContent = profile.classes.length ? profile.classes.join('/') : '—';
     $('#top-level').textContent = profile.level || '—';
-    $('#top-zone').textContent = s.zone || 'Waiting for log';
-    $('#hero-zone').textContent = s.zone || 'Waiting for EverQuest log…';
+    const tracking = needsLog(features);
+    $('#top-zone').textContent = tracking ? s.zone || 'Waiting for log' : 'Log paused';
+    $('#hero-zone').textContent = tracking ? s.zone || 'Waiting for EverQuest log…' : 'Log paused';
     const zr = zoneRecord(s.zone);
     const link = $('#zone-wiki-link');
-    if (zr || s.zone) {
+    if (tracking && (zr || s.zone)) {
         link.href = wikiUrl(zr?.wikiTitle || s.zone);
         link.style.display = '';
     } else {
@@ -1314,7 +1315,12 @@ function renderMetrics(s, profile) {
 
 function renderOverviewNpcs(s, profile) {
     const host = $('#overview-npcs');
-    let npcs = allNpcsForState(s).filter(n => !s.zone || zoneKey(n.zone) === zoneKey(s.zone));
+    if (!s.zone) {
+        host.className = 'list-stack empty-state';
+        host.textContent = 'Type /who in EverQuest to show nearby NPCs, or choose View all to browse every zone.';
+        return;
+    }
+    let npcs = allNpcsForState(s).filter(n => zoneKey(n.zone) === zoneKey(s.zone));
     npcs = npcs.filter(n => eraAllowed(n.era) || n.observed);
     npcs.sort((a,b) => {
         const da = a.avgLevel ? Math.abs(a.avgLevel - profile.level) : 999;
@@ -1342,23 +1348,36 @@ function renderOverviewNpcs(s, profile) {
     if(focused)[...host.children].find(row=>row.dataset.npcKey===focused)?.focus({preventScroll:true});
 }
 
-function eventText(e) {
+function eventText(e, separateTarget=false) {
     if (e.type === 'zone') return `Entered ${e.zone}`;
     if (e.type === 'death') return e.killer ? 'Slain by '+e.killer : 'You died';
     if (e.type === 'profile') return `${e.character || 'Character'} detected at level ${e.level} · ${(e.classes||[]).join('/')}`;
     if (e.type === 'location') return formatWorldLocationForPlayer(e.location, 1);
     if (e.type === 'consider') return `${e.target.name} considered at level ${e.target.level}`;
-    if (e.type === 'damage') return `${e.source}: ${e.amount} → ${e.victim}`;
-    if (e.type === 'heal') return `${e.source}: healed ${e.target}`;
-    if (e.type === 'kill') return `Slain ${e.victim}`;
-    if (e.type === 'rune') return `Rune capacity granted: ${e.amount}`;
+    if (e.type === 'damage') return separateTarget ? e.source : `${e.source} → ${e.victim}`;
+    if (e.type === 'taken' || e.type === 'combatant-damage' || e.type === 'combatant-heal') {
+        const actor = e.type === 'taken' ? (e.attackerKnown === false ? 'Unknown attacker' : e.attacker)
+            : (e.actorKnown === false ? 'Unknown' : e.actor);
+        return separateTarget ? `${actor} · ${e.source}` : `${actor} → ${e.target} · ${e.source}`;
+    }
+    if (e.type === 'cast-begin' || e.type === 'combatant-cast-begin') return `${e.actor || 'You'} → ${e.spell}`;
+    if (e.type === 'cast-interrupt') return 'Casting interrupted';
+    if (e.type === 'combatant-cast-failed') return `${e.actor} failed to cast`;
+    if (e.type === 'dot-wearoff') return `${e.spell} wore off ${e.target}`;
+    if (e.type === 'aa-gain') return 'Ability point gained';
+    if (e.type === 'heal') return separateTarget ? e.source : `${e.source}: healed ${e.target}`;
+    if (e.type === 'kill') return separateTarget ? 'Slain' : `Slain ${e.victim}`;
+    if (e.type === 'rune') return 'Rune capacity granted';
     if (e.type === 'loot') return `${Number(e.quantity) > 1 ? `${e.quantity}× ` : ''}${e.item} · from ${e.source || 'Unknown'}`;
     return e.type;
 }
 
 function renderEvents(s) {
     // Repeated /loc lines drive the map but should not flood the Overview.
-    const events = s.recentEvents.filter(event => event.type !== 'location'&&(featureEnabled('combat')||!['damage','heal','taken','rune','combatant-damage','combatant-heal','aa-gain'].includes(event.type))&&(featureEnabled('drops')||event.type!=='loot')).slice(0,12);
+    const events = s.recentEvents.filter(event => event.type !== 'location' &&
+        (featureEnabled('combat') || !['damage','heal','taken','rune','combatant-damage','combatant-heal','aa-gain',
+            'kill','death','cast-begin','combatant-cast-begin','combatant-cast-failed','cast-interrupt','dot-wearoff'].includes(event.type)) &&
+        (featureEnabled('drops') || event.type !== 'loot')).slice(0,12);
     const html = events.map(e => `<div class="event-row"><span class="event-type">${esc(e.type)}</span><span>${esc(eventText(e))}</span><span class="event-value">${e.amount ? formatNum(e.amount) : ''}</span></div>`).join('');
     $('#recent-events').className = events.length ? 'event-feed' : 'event-feed empty-state';
     $('#recent-events').innerHTML = events.length ? html : 'Waiting for log activity.';
@@ -1416,7 +1435,7 @@ function renderEncounters(s) {
     const count=page===0?`Showing the latest ${formatNum(end-start)} of ${formatNum(events.length)} events.`:`Showing events ${formatNum(page*pageSize+1)}–${formatNum(page*pageSize+end-start)} of ${formatNum(events.length)}, newest first.`;
     const navigation=pageCount>1?`<div class="capture-actions"><button class="secondary-button" type="button" data-combat-events-newer ${page===0?'disabled':''}>← Newer</button><span class="settings-helper">Page ${page+1} of ${pageCount}</span><button class="secondary-button" type="button" data-combat-events-older ${page===pageCount-1?'disabled':''}>Older →</button></div>`:'';
     eventHost.innerHTML = (events.length?`<p class="settings-helper" role="status">${count} Encounter totals include all events.</p>${navigation}`:'')+events.slice(start,end).reverse().map(e => `
-        <div class="combat-line"><span>${esc(e.type)}</span><span>${esc(eventText(e))}</span><span>${esc(e.victim || e.target || '')}</span><span>${e.amount ? formatNum(e.amount) : ''}</span></div>`
+        <div class="combat-line"><span>${esc(e.type)}</span><span>${esc(eventText(e,true))}</span><span>${esc(e.victim || e.target || '')}</span><span>${e.amount ? formatNum(e.amount) : ''}</span></div>`
     ).join('') || '<div class="empty-state">No events recorded for this encounter.</div>';
     eventHost.querySelector('[data-combat-events-newer]')?.addEventListener('click',()=>{eventHost.dataset.eventPage=String(page-1);renderEncounters(state());});
     eventHost.querySelector('[data-combat-events-older]')?.addEventListener('click',()=>{eventHost.dataset.eventPage=String(page+1);renderEncounters(state());});
@@ -1908,6 +1927,7 @@ function applyFeatureAvailability(next){
     const view=$('.nav-button.is-active')?.dataset.view||'overview';if(!featureEnabled(featureForView(view)))setView('overview',{remember:false});
     void renderObservationStatus();renderAll();
     playerTour.refresh();
+    syncGameSetup();
 }
 
 function setView(view, options = {}) {
@@ -2559,6 +2579,16 @@ async function openAppLogs(){
     finally{button.disabled=false;}
 }
 
+function syncGameSetup() {
+    const setup = $('#setup-overlay');
+    const visible = bridgeInfo?.eqRootExists === false && needsLog(features) && $('#player-tour').hidden;
+    if (visible === !setup.hidden) return;
+    setup.hidden = !visible;
+    $('.app-shell').inert = visible;
+    if (visible) $('#setup-choose-folder').focus();
+    else if ($('#player-tour').hidden) $('.nav-button.is-active')?.focus({preventScroll:true});
+}
+
 async function applyLogSelection(info) {
     const previousRoot = String(bridgeInfo?.eqRootPath || '');
     const previousLog = String(bridgeInfo?.logPath || '');
@@ -2576,7 +2606,7 @@ async function applyLogSelection(info) {
     $('#app-version').textContent = info.version || bridgeInfo?.version || 'unknown';
     $('#titlebar-version').textContent = `v${info.version || bridgeInfo?.version || 'unknown'}`;
     $('#automatic-log').hidden = info.logSelection !== 'manual';
-    $('#setup-overlay').hidden = Boolean(info.eqRootExists);
+    syncGameSetup();
     if (previousRoot !== String(info.eqRootPath || '')) { viewerFolderPath = ''; mapDataLoader.invalidate(); }
     if (!info.eqRootExists) updateViewerFolderStatus('missing');
     else if (embeddedViewerNeeded()) void ensureViewerFolderConnected(false, previousRoot !== String(info.eqRootPath || ''));
@@ -2959,7 +2989,6 @@ const appUpdatesUi = mountAppUpdates({
     }
 });
 const whatsNew = mountWhatsNew({ storage:preferences.storage, button:$('#open-whats-new'), navigate:view => setView(view),getVersion:()=>bridgeInfo?.version });
-const playerTour = mountPlayerTour({featureEnabled, navigate:view => setView(view, {remember:false, sync:false})});
 let captureWorkspace={consumeLog(){},refresh(){},dispose(){}};
 window.eyeOfZommLifecycle?.onDrain(async () => {
     sessionDraining = true;
@@ -3015,6 +3044,12 @@ observationSettingsUi=mountDropObservationSettings({root:observationSettings,api
 const renderObservationStatus=()=>observationSettingsUi.refresh();
 const settingsNavigation=mountSettingsNavigation();
 const featureSettings=mountFeatureControls({root:$('#feature-settings'),api:featureApi,initial:featureState,beforeChange:patch=>captureWorkspace.prepareFeatureChange?.(patch),onChange:applyFeatureAvailability});
+const playerTour = mountPlayerTour({
+    featureEnabled,
+    onActiveChange:syncGameSetup,
+    navigate:view => setView(view, {remember:false, sync:false}),
+    disableFeature:id => featureSettings.change({[id]:false})
+});
 applyFeatureAvailability(featureState);
 window.addEventListener('pagehide', () => { planning.plans.dispose();clearTimeout(liveEntriesTimer);stopLiveWikiEntries?.();clearTimeout(observationRetry);observationSettingsUi.dispose();wikiDiscovery.dispose();void discoveryContributionFlow.dispose();featureSettings.dispose();featureVisibility.dispose();settingsNavigation.dispose();captureWorkspace.dispose();if(!sessionDraining)void characterStorage.flush();playerTour.dispose(); whatsNew.dispose(); appUpdatesUi.dispose(); timerSettings.dispose(); overlaySession.dispose(); overlayController.dispose(); timerAlerts.dispose(); }, { once:true });
 setView(settings.lastView || 'overview', { remember:false });

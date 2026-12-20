@@ -5,6 +5,12 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## Unreleased
+
+- Explore the app before choosing your game folder. The tour now covers all eleven optional features. Each section lets you turn its feature off. Settings keeps your saved data and lets you bring it back.
+- Overview waits for a zone before listing nearby NPCs. Combat events show who hit whom and which spell wore off.
+- Character sharing waits for the photo review to finish. Viewing an already shared photo keeps the completed Share button disabled.
+
 ## 1.1.0 - Find useful drops, route to a target and inspect a fight
 
 - Take the optional tour from Overview or select a nearby NPC to see its drops. Choose a path to draw a route and copy a ready-to-paste `/waypoint`. With Live Map off, copy the command alone. A notification confirms the copy.

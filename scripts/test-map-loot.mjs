@@ -61,15 +61,20 @@ try {
         const inspect=async()=>{
             owner=await until(()=>BrowserWindow.getAllWindows().find(window=>/^http:\/\/127\.0\.0\.1:\d+\/$/.test(window.webContents.getURL())),'main window');
             await until(()=>execute(owner,()=>document.querySelector('#bridge-status')?.textContent==='Live log'),'synthetic log cursor');
+            await until(()=>execute(owner,()=>document.querySelector('#overview-npcs').textContent.includes('/who')),'Wait for a zone before showing nearby NPCs');
+            assert.equal(await execute(owner,()=>document.querySelectorAll('#overview-npcs button').length),0);
             await append('[60 MNK/SHM] Fixture (Human) ZONE: The Castle of Mistmoore (mistmoore)');
             await until(()=>execute(owner,async()=>((await window.eyeOfZommOverlays.getState()).snapshot?.session?.zone==='Mistmoore Castle')),'logged fixture zone');
             await until(()=>execute(owner,()=>Boolean(document.querySelector('#overview-npcs button[data-npc-key$="|raid"]'))),'clickable raid NPC');
+            await execute(owner,()=>{document.querySelector('#start-player-tour').click();document.querySelector('[data-tour-skip-section]').click();});
             await execute(owner,()=>document.querySelector('#overview-npcs button[data-npc-key$="|raid"]').click());
             const picked=await execute(owner,()=>[document.querySelector('.nav-button.is-active').dataset.view,document.activeElement.dataset.itemTooltipSource,
                 document.querySelector('[data-npc-selected] .known-drop-name')?.textContent]);
             assert.deepEqual(picked,['npcs','mistmoore castle|synthetic keeper|raid','Synthetic raid-only prize']);
+            assert.equal(await execute(owner,()=>document.querySelector('#player-tour').dataset.step),'sources');
             assert.equal(clipboard.length,0,'Opening NPC details must not write the clipboard');
             await execute(owner,()=>document.querySelector('[data-view="map"]').click());
+            assert(await execute(owner,()=>document.querySelector('#player-tour').hidden));
             await until(()=>viewerFrame()&&viewerExecute(()=>Boolean(window.eqlEyeOfZommViewer?.setRareMobs)),'actual isolated viewer bridge');
             owner.setContentSize(1200,850);await clickMarker(false);
             await until(async()=>(await pane()).names.length===8,'all eight normal drops');
