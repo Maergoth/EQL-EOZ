@@ -16,6 +16,7 @@ for (const [name, entry] of Object.entries(index)) {
 assert.deepEqual(index['Spell: Torpor'], {min:60,max:60,wikiTitle:'Torpor'});
 assert.equal(index['Spell: Tears of Prexus'].wikiTitle, 'Spell:Tears of Prexus');
 assert.equal(index['Spell: Vocarate: Air'].min, 53);
+assert.deepEqual(index["Spell: Nature Walker's Behest"], index['Spell: Nature Walkers Behest']);
 assert.equal(index['Spell: Improved Superior Camo'], undefined, 'Unresolved class levels are not guessed');
 
 const normal={name:'Synthetic Scholar',zone:'Quiet Library',spellLoot:['Spell: Lens','Spell: Lull','Spell: Lull','Spell: Unknown','Fire','Spells']};
