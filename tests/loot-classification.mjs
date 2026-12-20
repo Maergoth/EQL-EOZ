@@ -73,6 +73,20 @@ assert.equal(classifyCachedLoot(spellings,'Keeper`s Ring').kind,'common');
 assert.equal(classifyCachedLoot(spellings,"Keeper's Ring").kind,'unique');
 assert.equal(classifyCachedLoot(spellings,'Powder Alias').kind,'common','Ordinary aliases still resolve to the canonical item');
 const twoCards=structuredClone(spellings);
+const untyped=pack(1),canonical="Captain's Badge",redirect='Captain`s Badge';
+untyped.lootSourceCounts={[canonical]:{lootSourceCount:1,lootSourceCountComplete:true,lootSourceNpcs:[npcNames[0]]}};
+untyped.wikiEntities.titles.push(canonical,redirect);
+assert.equal(classifyCachedLoot(untyped,canonical).kind,null,'Separate public titles remain ambiguous without a redirect proof');
+untyped.wikiEntities.titles.pop();
+untyped.wikiEntities.titles.push({name:redirect,wikiTitle:canonical});
+for(const name of [canonical,redirect]){
+    const resolved=createWikiResolver(untyped).resolve('item',name);
+    assert.equal(resolved.typed,false,'A generic redirect cannot authorize a contribution');
+    assert.equal(resolved.canonicalTitle,canonical);
+    assert.equal(classifyCachedLoot(untyped,name).kind,'unique');
+}
+untyped.wikiEntities.titles.push(redirect);
+assert.equal(classifyCachedLoot(untyped,canonical).kind,null,'An additional independent page still triggers review');
 twoCards.items.push({name:'Keeper`s Ring',wikiTitle:'Keeper`s Ring'});
 const review=cachedLootKindLabel(twoCards,"Keeper's Ring");
 assert.equal(review.proof.count,2,'Keep the exact recorded count under name ambiguity');
