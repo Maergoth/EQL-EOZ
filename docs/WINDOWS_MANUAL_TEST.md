@@ -1,5 +1,19 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## 1.1.1 Movement and tour choices
+
+Use `v1.1.1` with Live Map enabled and a fresh game log. Request a
+known NPC route in top-down view. Confirm the clipboard notice, zoom
+manually and log another `/loc` while moving. Step off course and stop
+while a replacement is calculating. Check the final route against the
+latest position. Check that the original zoom adjustment and clipboard
+contents survive the refresh.
+
+From Overview, replay the tour. On page two of Live Map check Disable,
+then choose Skip Section. Confirm the map stays enabled. Repeat using
+Next Page and confirm it stays disabled after restart. Restore it from
+Settings. Verify that Skip tutorial returns focus to the prior view.
+
 ## 1.1.0 From a nearby NPC to a fight
 
 Use `v1.1.0` with a disposable profile and sample data.

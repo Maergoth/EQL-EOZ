@@ -5,13 +5,19 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
-## Unreleased
+## 1.1.1 - Faster paths, clearer loot counts and a guided tour
+
+- Find path checks nearby streets and corners in the background and reuses verified routes as you move. Top-down view zooms in once for a new destination. Refreshes leave your zoom and clipboard alone.
+- Loot counts keep distinct wiki pages separate when names differ in capitalization or apostrophes. The exporter can now read monster lists on pages with repeated notes and recognize explicitly empty lists.
+- Take the tour before choosing a game folder. Each of the 13 sections has two pages. Skip any topic or leave at any time. Turn off optional features as you go and restore them later in Settings.
+
+### More changes
 
 - A wiki page containing only its own thumbnail no longer prevents unrelated items from receiving verified loot counts. The image alone does not confirm a drop.
-- Loot counts now keep distinct wiki pages separate when their names differ in capitalization or apostrophes. Ambiguous new sources still need review.
-- Explore the app before choosing your game folder. The tour now covers all eleven optional features. Each section lets you turn its feature off. Settings keeps your saved data and lets you bring it back.
 - Overview waits for a zone before listing nearby NPCs. Combat events show who hit whom and which spell wore off.
 - Character sharing waits for the photo review to finish. Viewing an already shared photo keeps the completed Share button disabled.
+
+**Known limits** — Live Map follows logged `/loc` updates. If the map cannot verify a walk, it shows the destination marker alone. Loot with incomplete or conflicting evidence can still have an unknown classification.
 
 ## 1.1.0 - Find useful drops, route to a target and inspect a fight
 

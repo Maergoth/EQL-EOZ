@@ -1,5 +1,11 @@
 # Eye of Zomm implementation status
 
+In `v1.1.1`, a dedicated worker reuses a verified corridor and searches
+for detours around corners. A slower search can finish after the initial
+response deadline. The optional tour covers eleven feature choices in
+thirteen two-page sections. Loot counts use exact wiki titles before
+falling back to an unambiguous alternate spelling.
+
 In `v1.1.0`, Overview opens a nearby NPC and its drops. Items compares
 against the matching character and server. An explicit route request copies
 a known waypoint and also draws the path when 3D is enabled. Parse lets

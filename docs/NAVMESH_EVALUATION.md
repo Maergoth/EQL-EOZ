@@ -1,8 +1,8 @@
 # Navmesh dependency and UX evaluation
 
-Status: guarded decoded-viewer integration checked against local zone assets; first-choice promotion remains deferred
+Status: the desktop preview tries a bounded mesh search before the line search in dense areas.
 
-Reviewed: 2026-10-21
+Reviewed 2026-12-20
 
 Candidate: [`recast-navigation` 0.43.1](https://github.com/isaac-mason/recast-navigation-js)
 
@@ -12,11 +12,22 @@ Candidate: [`recast-navigation` 0.43.1](https://github.com/isaac-mason/recast-na
 
 Paths approximate movement in game using local collision geometry. A request
 tries a new query against the last verified corridor for the same zone and
-target, then tests an unobstructed direct walk before starting the map-line
-search. Each result must pass exact-endpoint and collision checks. The initial
-search has a 1.2 second budget. An independent 4.5 second limit covers the
-entire background candidate, including geometry preparation and drop retries.
-Repeated location updates share a pending search. Changing targets cancels it.
+target, then tests an unobstructed direct walk. A worker searches nearby
+walkable surfaces and widens the search once for a disconnected corridor.
+On long, level routes with few triangles the validated map-line search runs
+first. The initial response has a 1.2 second budget. A separate 4.5 second
+deadline covers the background search, including a worker still in progress
+and any certified drop retry. Changing targets cancels pending work. When
+movement stops during a search the ready event checks the latest location
+against the original start.
+
+The worker requires a complete corridor. Every visible line passes a fresh
+collision and clearance check against the original triangles. A wall can put
+the exact logged point inside the actor's clearance radius. The visible line
+may start or end up to four units away only on the same continuously supported
+landing with an unobstructed connection. The marker and waypoint retain the
+requested coordinates. The initial top-down framing leaves manual zoom alone
+during refreshes. A marker alone means no verified walk is available.
 
 The worker retains a single successful corridor. Long routes can use larger
 search cells within the existing allocation limit. The final check still uses
@@ -26,7 +37,7 @@ and validation and 0.5 ms median for 15 subsequent starts. That floor exceeded
 the old fixed grid budget. These timings exclude file loading, rendering and
 game log latency. In-game performance varies by zone and machine.
 
-### Original integration decision
+### Historical integration decision from October 2026
 
 The pinned `recast-navigation` 0.43.1 worker passed the shared geometry corpus and now runs as a guarded candidate against decoded viewer collision geometry. The established collision-validated pathfinder still produces the first visible route when its result passes the independent pre-draw guard. Recast may install or atomically replace the rendered ribbon after full-goal, collision-surface, body-clearance, and directed-elevation validation. Do not make it first choice or add a player-facing engine toggle until the proprietary-zone and responsiveness gates pass.
 

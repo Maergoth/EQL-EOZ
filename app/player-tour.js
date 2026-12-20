@@ -57,11 +57,11 @@ function tourSections(enabled) {
         ]},
         {id:'combat', pages:[
             {id:'encounters', view:'combat', target:'#combat-encounters', title:'Review a fight',
-                copy:'Select a recent encounter. The event list shows the newest hits and heals first. A fight appears after combat reaches your log.'},
+                copy:'Select a fight to see its latest hits and heals. A fight appears after combat reaches your log.'},
             {id:'recap', view:'combat', target:'#combat-events', title:'Trace a killing blow',
                 sample: {unless:'#death-recap summary', image:'1.1.0/recap',
-                    copy:'In this example, the final hit was 144 damage. Expand Death recap on a recorded death to see the hits and heals leading up to it.'},
-                copy:'For a recorded death, expand Death recap to see the last hits and heals. Look for Taken to identify incoming damage.'}
+                    copy:'The last hit here dealt 144 damage. Expand Death recap to see recent hits and heals. Disabling combat ends the current fight.'},
+                copy:'Expand Death recap to see the last hits and heals. Taken shows incoming damage. Disabling combat ends the current fight.'}
         ]},
         {id:'triggers', pages:[
             {id:'triggers', view:'timers', target:'[data-timer-tab="triggers"]', title:'Test a log trigger',
@@ -115,6 +115,7 @@ export function mountPlayerTour({document=globalThis.document, featureEnabled, n
     const choice = $('.player-tour-choice'), checkbox = $('[data-tour-disable]'), status = $('[data-tour-status]');
     const example = $('#player-tour-example'), picture = example.querySelector('img');
     const currentView = () => $('.nav-button.is-active')?.dataset.view || 'overview';
+    const usesLog = () => needsLog(Object.fromEntries(FEATURE_CATALOG.map(({id}) => [id, featureEnabled(id)])));
     const listeners = [];
     let session = null, target = null;
     function listen(el, type, fn) {
@@ -156,7 +157,7 @@ export function mountPlayerTour({document=globalThis.document, featureEnabled, n
             if (rect.top < top || rect.bottom > bottom) content.scrollTop += rect.top - top;
         }
     }
-    function show(index, page=0, moveFocus=true, notice='') {
+    function show(index, page=0, {moveFocus=true, notice='', refresh=false}={}) {
         const {sections} = session;
         while (index < sections.length && !sections[index].name && !featureEnabled(sections[index].id)) {
             index++;
@@ -164,6 +165,7 @@ export function mountPlayerTour({document=globalThis.document, featureEnabled, n
         }
         if (index >= sections.length) return close();
         const section = sections[index], step = section.pages[page];
+        const samePage = refresh && session.step === step;
         const label = featureLabels.get(section.id);
         Object.assign(session, {index, page, step});
         if (currentView() !== step.view) navigate(step.view);
@@ -175,7 +177,7 @@ export function mountPlayerTour({document=globalThis.document, featureEnabled, n
             target = example;
             copy = step.sample.copy;
         }
-        if (section.id === 'basics' && !session.usesLog) {
+        if (section.id === 'basics' && !usesLog()) {
             copy = page === 0 ? 'Log tracking is paused because the tools that use it are off. You can still search the wiki and change your settings.'
                 : 'Choose a game folder and log here. Tracking resumes when you turn on a tool that uses the log in Settings → Features.';
         }
@@ -197,10 +199,11 @@ export function mountPlayerTour({document=globalThis.document, featureEnabled, n
         $('#player-tour-title').textContent = step.title;
         $('#player-tour-instruction').textContent = copy;
         choice.hidden = !label || page !== section.pages.length-1;
-        checkbox.checked = false;
+        if (!samePage) checkbox.checked = false;
         $('[data-tour-choice-label]').textContent = choice.hidden ? '' : 'Disable '+label+' when I select Next Page';
-        message(notice);
+        if (!samePage) message(notice);
         illustrate(useSample ? step.sample.image : step.example);
+        if (samePage) return;
         guide.scrollTop = content.scrollTop = 0;
         reveal();
         if (moveFocus) forward.focus({preventScroll:true});
@@ -230,10 +233,9 @@ export function mountPlayerTour({document=globalThis.document, featureEnabled, n
     }
     function begin(event) {
         if (session) return;
-        const available = Object.fromEntries(FEATURE_CATALOG.map(({id}) => [id, featureEnabled(id)]));
         const setup = event.currentTarget.id === 'setup-player-tour';
         session = {view:setup ? 'overview' : currentView(), scroll:setup ? 0 : content.scrollTop, sidebarScroll:sidebar.scrollTop,
-            button:event.currentTarget, sections:tourSections(featureEnabled), usesLog:needsLog(available)};
+            button:event.currentTarget, sections:tourSections(featureEnabled)};
         guide.hidden = false;
         onActiveChange(true);
         saving(false);
@@ -250,20 +252,21 @@ export function mountPlayerTour({document=globalThis.document, featureEnabled, n
         const label = featureLabels.get(section.id);
         saving(true);
         message('Turning off '+label+'…');
-        let saved = false;
         try {
-            saved = await disableFeature(section.id);
+            await disableFeature(section.id);
         } catch { /* Keep the choice available for retry. */ }
         // Closing, replaying or navigating away while the host flushes must
         // never advance the new tour or steal focus from another tool.
         if (session !== active) return;
         saving(false);
-        if (!saved || featureEnabled(section.id)) {
+        // The same tool may have changed independently while saving. The
+        // acknowledged Settings state determines whether a retry is needed.
+        if (featureEnabled(section.id)) {
             message('Could not turn off '+label+'. Try again, or uncheck the box to continue.', true);
             checkbox.focus();
             return;
         }
-        show(index+1, 0, true, label+' is off. Restore it in Settings → Features.');
+        show(index+1, 0, {notice:label+' is off. Restore it in Settings → Features.'});
     }
 
     const observer = new document.defaultView.MutationObserver(() => {
@@ -271,19 +274,24 @@ export function mountPlayerTour({document=globalThis.document, featureEnabled, n
         const section = session.sections[session.index];
         // Disabling the current view falls back to Overview before the reply.
         if (session.saving && currentView() === 'overview' && !featureEnabled(section.id)) return;
-        if (session.step.id === 'nearby' && currentView() === 'npcs') show(session.index, 1, false);
+        if (session.step.id === 'nearby' && currentView() === 'npcs') show(session.index, 1, {moveFocus:false});
         else close(false);
     });
     listen($('#start-player-tour'), 'click', begin);
     listen($('#setup-player-tour'), 'click', begin);
     listen($('#replay-player-tour'), 'click', begin);
+    listen(checkbox, 'change', () => {
+        if (!checkbox.checked && status.classList.contains('is-error')) message('');
+    });
     listen(forward, 'click', () => advance());
     listen(jump, 'click', () => advance(true));
     listen(skip, 'click', () => close());
     listen(document, 'keydown', event => {
         if (!session || event.defaultPrevented || event.target.closest?.('dialog[open]')) return;
         if (event.key === 'Escape') { event.preventDefault(); close(); }
-        else if (event.key === 'ArrowRight' && guide.contains(event.target) && !event.repeat) {
+        // Only explicit activation of Next Page may submit a checked choice.
+        else if (event.key === 'ArrowRight' && event.target === forward && !checkbox.checked &&
+            !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
             event.preventDefault();
             void advance();
         }
@@ -291,9 +299,8 @@ export function mountPlayerTour({document=globalThis.document, featureEnabled, n
     return {
         refresh() {
             if (!session || session.saving) return;
-            const {index, page, step} = session, checked = checkbox.checked;
-            show(index, page, guide.contains(document.activeElement));
-            if (session?.step === step) checkbox.checked = checked;
+            const {index, page} = session;
+            show(index, page, {moveFocus:guide.contains(document.activeElement), refresh:true});
         },
         dispose() { close(false); listeners.forEach(remove => remove()); }
     };

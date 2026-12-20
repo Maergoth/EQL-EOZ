@@ -1,5 +1,15 @@
 # Browsable release history
 
+The 1.1.1 illustration shows the second Live Map page with its optional
+choice unchecked. The Windows Electron capture used the synthetic Rowan
+profile and the offline tour check in `scripts/preview-planning.cjs`.
+The release version was displayed during capture. No game files or
+personal logs were used.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.1/tour.png` | 1160 × 755 | `2f1d1ec95685ed631dce993120dbe6dbeac8b57dbfd6909367a705af49e201b8` |
+
 The two 1.1.0 illustrations are native captures from a hidden Windows
 Electron window. A disposable profile used the synthetic Rowan and
 Vault Keeper fixtures from `scripts/preview-planning.cjs`, with an added

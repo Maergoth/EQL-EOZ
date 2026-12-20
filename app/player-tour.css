@@ -44,7 +44,7 @@
 #player-tour-example img{max-width:100%;max-height:56vh;object-fit:contain;border-radius:6px}
 .player-tour-actions{margin-inline-start:auto;max-width:100%;justify-content:flex-start}
 .player-tour-actions button{max-width:100%;overflow-wrap:anywhere}
-#player-tour button:focus-visible,#start-player-tour:focus-visible,#replay-player-tour:focus-visible{
+#player-tour button:focus-visible,#start-player-tour:focus-visible,#replay-player-tour:focus-visible,#setup-overlay button:focus-visible{
     outline:2px solid var(--gold2);outline-offset:3px
 }
 .content:has(#player-tour:not([hidden])) :is(#start-player-tour,#replay-player-tour){display:none}

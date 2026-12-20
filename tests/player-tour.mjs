@@ -1,13 +1,20 @@
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {JSDOM} from 'jsdom';
 import {mountPlayerTour} from '../app/player-tour.js';
 import {mountFeatureControls} from '../app/feature-controls.js';
-import {featureEnabled, featureForView, FEATURE_CATALOG, FEATURE_IDS, normalizeFeatures} from '../app/feature-registry.js';
+import {featureEnabled, featureForView, FEATURE_CATALOG, FEATURE_IDS, normalizeFeatures, needsCatalog, needsLog} from '../app/feature-registry.js';
 
 const dom = new JSDOM(readFileSync(new URL('../app/index.html',import.meta.url),'utf8'));
 const {document, KeyboardEvent} = dom.window;
 const $ = selector => document.querySelector(selector);
+const source=readFileSync(new URL('../app/app.js',import.meta.url),'utf8');
+function implementation(start,end) {
+    const from=source.indexOf(start),to=source.indexOf(end,from+1);
+    assert(from>=0 && to>from,'Missing app code for '+start);
+    return source.slice(from,to);
+}
 $('#timer-settings').innerHTML = '<button data-timer-tab="triggers"></button><button data-timer-tab="running"></button>';
 const features = normalizeFeatures({}), writes = [], visited = [];
 let revision=0, notify, failure=false, blocked, prepared=0, changes=0;
@@ -40,7 +47,10 @@ const controls = mountFeatureControls({
         tour.refresh();
     }
 });
-const tour = mountPlayerTour({document,navigate,featureEnabled:id=>featureEnabled(features,id),
+const setup={$: $,features,needsLog,bridgeInfo:{eqRootExists:true},setupDeferred:false,setView:navigate};
+runInNewContext(implementation('function syncGameSetup(','async function applyLogSelection(')+
+    implementation("$('#setup-later').addEventListener","$('#update-pack').addEventListener"),setup);
+const tour = mountPlayerTour({document,navigate,onActiveChange:setup.syncGameSetup,featureEnabled:id=>featureEnabled(features,id),
     disableFeature:id=>controls.change({[id]:false})});
 const guide=$('#player-tour'), start=$('#start-player-tour'), replay=$('#replay-player-tour');
 const next=$('[data-tour-forward]'), jump=$('[data-tour-skip-section]'), skip=$('[data-tour-skip]');
@@ -91,6 +101,25 @@ assert.equal($('.content').scrollTop,62);
 assert.equal($('#zone-viewer').hasAttribute('src'),false);
 assert.deepEqual(writes,[]);
 
+setup.bridgeInfo.eqRootExists=false;
+setup.syncGameSetup();
+assert(!$('#setup-overlay').hidden && $('.app-shell').inert);
+$('#setup-player-tour').click();
+assert($('#setup-overlay').hidden && !$('.app-shell').inert);
+next.click();skip.click();
+assert.equal(document.activeElement,$('#setup-player-tour'));
+key('Escape');
+assert($('#setup-overlay').hidden && !$('.app-shell').inert);
+assert.equal(view(),'overview');
+assert.equal(document.activeElement,$('.nav-button.is-active'));
+setup.syncGameSetup();
+assert($('#setup-overlay').hidden,'A refresh must respect a deferred setup');
+setup.setupDeferred=false;setup.syncGameSetup();
+$('#setup-later').click();
+assert($('#setup-overlay').hidden && !$('.app-shell').inert);
+assert.deepEqual(writes,[],'Deferring setup must not change any feature');
+setup.bridgeInfo.eqRootExists=true;
+
 navigate('settings');
 $('.content').scrollTop=850;
 $('.sidebar').scrollTop=45;
@@ -113,6 +142,24 @@ assert.equal($('.sidebar').scrollTop,45);
 assert.deepEqual(writes,[],'Skip Section and Skip tutorial discard unchecked or pending choices');
 replay.click(); key('ArrowRight'); assert.equal(guide.dataset.step,'setup');
 key('Escape'); assert(guide.hidden); assert.equal(document.activeElement,replay);
+replay.click();jump.click();next.click();box.click();
+for (const control of [box,next,jump,skip]) {
+    control.focus();
+    key('ArrowRight');
+    await tick();
+    assert.equal(guide.dataset.step,'sources','An arrow key cannot submit a checked opt-out');
+    assert(box.checked&&!next.disabled);
+    assert.deepEqual(writes,[]);
+}
+box.focus();
+guide.scrollTop=16;
+tour.refresh();
+assert.equal(guide.scrollTop,16);
+assert.equal(document.activeElement,box);
+assert(box.checked);
+key('Escape');
+assert(guide.hidden && document.activeElement===replay);
+assert.deepEqual(writes,[],'Escape discards the pending choice');
 replay.click(); navigate('drops'); await tick();
 assert(guide.hidden); assert.equal(view(),'drops','Do not override deliberate navigation');
 
@@ -124,6 +171,12 @@ assert.equal(features.map,true);
 assert.match(status.textContent,/Could not turn off Live Map/);
 assert(box.checked&&!box.disabled&&document.activeElement===box);
 assert.deepEqual(writes,[{map:false}]);
+setFeatures({});
+assert.equal(changes,0,'Rolling back to the existing settings must not reset other tools');
+assert.match(status.textContent,/Could not turn off Live Map/);
+assert(box.checked && document.activeElement===box);
+key('ArrowRight');await tick();
+assert.equal(writes.length,1,'A failed save needs an explicit retry');
 failure=false;
 let release;
 blocked=new Promise(resolve=>{release=resolve;});
@@ -137,6 +190,8 @@ assert.equal(changes,1,'Host notification and reply must only apply once');
 assert.equal(prepared,2,'The tour uses the Settings save hook even on a retry');
 assert.match(status.textContent,/Live Map is off/);
 assert.equal($('[data-feature-setting="map"]').checked,false);
+notify({schemaVersion:1,revision,features:normalizeFeatures({})});
+assert.equal(features.map,false,'A conflicting duplicate cannot silently turn a tool on');
 skip.click();
 start.click();jump.click();next.click();
 assert.match($('#player-tour-instruction').textContent,/Copy \/waypoint/);
@@ -185,4 +240,26 @@ tour.dispose();controls.dispose();
 assert(guide.hidden);assert.equal($('[data-tour-target]'),null);
 start.click();assert(guide.hidden);
 dom.window.close();
+
+// Exercise the renderer's actual opt-out effects while a route, fight and
+// camp are all active. Only those owners are replaced with recording stubs.
+const noOp=()=>{}, stopped=[];
+const runtime={
+    features:normalizeFeatures({}),normalizeFeatures,needsCatalog,needsLog,featureForView,mapFeatureEpoch:0,
+    featureEnabled:id=>featureEnabled(runtime.features,id),
+    $:()=>({dataset:{view:'overview'}}),$$:()=>[],
+    overlayController:{setEnabled:noOp},overlaySession:{setFeatures:noOp},captureWorkspace:{setFeatures:noOp},
+    featureVisibility:{setFeatures:noOp},planning:{plans:{id:'synthetic'},sync:noOp,updateCharacter:noOp},
+    parser:{suspendCombat:()=>stopped.push('combat')},camp:{reset:()=>stopped.push('camp')},
+    mapDataLoader:{invalidate:noOp},retireViewerLocation:noOp,unmountEmbeddedViewer:noOp,clearActiveRoute:()=>stopped.push('map'),
+    renderObservationStatus:noOp,renderAll:noOp,syncGameSetup:noOp,playerTour:{refresh:noOp}
+};
+const apply=runInNewContext(implementation('function applyFeatureAvailability(','function setView(')+'\napplyFeatureAvailability',runtime);
+const disable=id=>apply({features:{...runtime.features,[id]:false}});
+for (const id of ['overlays','items','drops','screenReading','dropObservations']) disable(id);
+assert.deepEqual(stopped,[],'An unrelated opt-out must preserve the active visit, fight and route');
+disable('map');
+disable('combat');
+disable('npcIntel');
+assert.deepEqual(stopped,['map','combat','camp'],'Only stop each owner on its transition to disabled');
 console.log('Player tour passed all 11 opt-outs, skip/replay, duplicate and late replies, failure recovery, consent boundaries, focus and feature filtering.');

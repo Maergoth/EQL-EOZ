@@ -312,10 +312,26 @@ async function pathToWikiLocation(label, location) {
     return pathToGroundedLocation(label, point, ground);
 }
 
+function frameRouteStart(start, goal) {
+    const camera=app.perspective, orbit=app.orbit;
+    if (app.mode!=='top' || app.mapFileVisible || !orbit?.target || !camera?.position || !camera.fov) return;
+    // At zone-wide zoom even a long ribbon may be thinner than a pixel.
+    // Move in once per destination. Leave a closer camera and later manual
+    // zoom changes alone, including during automatic off-course searches.
+    const viewHeight=Math.min(440,Math.max(150,start.distanceTo(goal)*1.4));
+    const limit=viewHeight/(2*Math.tan(camera.fov*Math.PI/360));
+    const offset=camera.position.clone().sub(orbit.target);
+    if (offset.length()<=limit) return;
+    camera.position.copy(orbit.target).add(offset.setLength(limit));
+    orbit.update();
+    app.requestRender();
+}
+
 async function pathToGroundedLocation(label, point, ground) {
     const start = app.navigationStartPoint();
     const key = `${label}:${ground.x.toFixed(2)}:${ground.y.toFixed(2)}:${ground.z.toFixed(2)}`;
     const previous = app.navigationTarget;
+    if (previous?.key !== key) frameRouteStart(start,ground);
     const refresh = previous?.key === key && !app.navigationBuildActive && app.navigationPath?.length >= 2;
     if (refresh && previous.requestStart && start.distanceToSquared(previous.requestStart) < .0001) return true;
     // Preserve the already validated ribbon while refreshing the same
@@ -485,12 +501,23 @@ let collisionExportSerial = 0;
 let collisionGeometry = null;
 let collisionGeometryPromise = null;
 let candidateRouteSerial = 0;
+let activeMeshSearch = null;
 let collisionGeometryState = { status:'idle' };
 let candidateRouteState = { status:'idle' };
 let establishedRouteState = { status:'idle' };
 
 installEstablishedRouteGuard(app, {
     quickWalk:true,
+    // Most turns only need a corridor query. Keep mesh generation, projection
+    // and body checks in the worker before trying the viewer's repair search.
+    meshWalk(start, goal, geometry, expired) {
+        const job = activeMeshSearch = { adopted:false };
+        const cancelled = () => activeMeshSearch !== job || (!job.adopted && expired());
+        job.work = searchCorridor(start,goal,geometry,cancelled).finally(() => {
+            if (activeMeshSearch === job) activeMeshSearch = null;
+        });
+        return job.work;
+    },
     cachedWalk:(start,goal) => recastRouteClient.refresh({
         corridorKey:JSON.stringify([loadedZoneIdentity, app.navigationTarget?.key]), start:plainPoint(start), goal:plainPoint(goal)
     }),
@@ -498,6 +525,32 @@ installEstablishedRouteGuard(app, {
     getZoneIdentity:() => loadedZoneIdentity,
     onState:state => { establishedRouteState = state; }
 });
+
+async function searchCorridor(start, goal, geometry, shouldCancel) {
+    const corridorKey = JSON.stringify([loadedZoneIdentity,app.navigationTarget?.key]);
+    // Some city streets go well outside the rectangle between the two
+    // locations. Try one wider crop only for a disconnected corridor.
+    for (const margin of [undefined,256]) {
+        const cropped = await cropCollisionGeometryForRoute(geometry,[start,goal],{margin,dropPath:[],shouldCancel});
+        if (!cropped.ok || shouldCancel()) return null;
+        // On long stretches of open terrain a handful of line bends is
+        // cheaper than rasterizing the whole rectangle. The line route
+        // still needs full clearance proof and retains its mesh fallback.
+        if (!margin && cropped.stats.selectedTriangles <= 256 &&
+            Math.hypot(goal.x-start.x, goal.z-start.z) >= 400 &&
+            Math.abs(goal.y-start.y) < 1) return null;
+        const result = await recastRouteClient.route({
+            corridorKey,geometry:cropped.geometry,start:plainPoint(start),goal:plainPoint(goal),
+            fast:true,allowApproach:true
+        }, {transferGeometry:true});
+        if (shouldCancel()) return null;
+        candidateRouteState=candidateStateFrom(result,{
+            sourceTriangles:cropped.stats.sourceTriangles,selectedTriangles:cropped.stats.selectedTriangles
+        });
+        if (!result.disconnected || cropped.stats.margin>=256) return result;
+    }
+    return null;
+}
 
 function finiteMetric(value) {
     if (value === null || value === undefined || value === '') return null;
@@ -530,6 +583,7 @@ function plainPoint(point) {
 }
 
 function resetSpatialRouteState() {
+    activeMeshSearch = null;
     collisionExportSerial += 1;
     candidateRouteSerial += 1;
     recastRouteClient.destroy();
@@ -541,6 +595,7 @@ function resetSpatialRouteState() {
 }
 
 function cancelCandidateRoute(reason = 'cancelled') {
+    activeMeshSearch = null;
     candidateRouteSerial += 1;
     recastRouteClient.cancel(reason, { restartWorker:reason !== 'rerouting' || Boolean(recastRouteClient.pending) });
     candidateRouteState = candidateStateFrom({ status:'cancelled', reason }, { status:'idle' });
@@ -679,6 +734,7 @@ function scheduleCandidateRoute(label) {
     const deadline = setTimeout(() => {
         if (serial !== candidateRouteSerial || zoneIdentity !== loadedZoneIdentity || app.navigationTarget?.key !== targetKey) return;
         candidateRouteSerial++;
+        activeMeshSearch = null;
         recastRouteClient.cancel('timeout', {restartWorker:true});
         if (!collisionGeometry) {
             collisionExportSerial++;
@@ -688,6 +744,17 @@ function scheduleCandidateRoute(label) {
         candidateRouteState = candidateStateFrom({status:'fallback', reason:'timeout'});
     }, 4500);
     void (async () => {
+        // A slow worker may still be finding the detour when the initial
+        // response times out. Finish that exact job under the fallback
+        // deadline, including its wider search, before starting new work.
+        const job = activeMeshSearch;
+        if (job) {
+            job.adopted = true;
+            candidateRouteState.status = 'calculating';
+            const result = await job.work;
+            if (serial !== candidateRouteSerial || zoneIdentity !== loadedZoneIdentity || app.navigationTarget?.key !== targetKey) return;
+            if (result?.ok && replacePathWithCandidate(result,label)) return;
+        }
         const fullGeometry = await ensureCollisionGeometryExport();
         if (!fullGeometry || serial !== candidateRouteSerial || zoneIdentity !== loadedZoneIdentity || app.navigationTarget?.key !== targetKey) {
             if (serial === candidateRouteSerial && !fullGeometry) {
@@ -731,6 +798,7 @@ function scheduleCandidateRoute(label) {
         };
         let result = await recastRouteClient.route({
             corridorKey:JSON.stringify([zoneIdentity,targetKey]),
+            allowApproach:true,
             geometry:cropped.geometry,
             start,
             goal
@@ -803,11 +871,18 @@ function renderRareMobs() {
         (firstPerson ? left.center - right.center : left.distance - right.distance)
     );
     const occupied = [];
+    // Protect the player from labels obscuring the beginning of the ribbon.
+    if (!firstPerson && lastSyncedGround && app.navigationTarget) {
+        const player=lastSyncedGround.clone().project(app.camera);
+        const x=(player.x*.5+.5)*width, y=(-player.y*.5+.5)*height;
+        occupied.push({left:x-24,right:x+24,top:y-24,bottom:y+24});
+    }
     const limit = firstPerson ? 28 : 70;
     let shown = 0;
     for (const candidate of candidates) {
         const markerWidth = Math.min(220, 64 + candidate.marker.name.length * 7);
-        const box = { left:candidate.x - markerWidth / 2, right:candidate.x + markerWidth / 2, top:candidate.y - 28, bottom:candidate.y + 3 };
+        const lift = candidate.marker.active && app.navigationTarget ? 32 : 0;
+        const box = { left:candidate.x - markerWidth / 2, right:candidate.x + markerWidth / 2, top:candidate.y - 28 - lift, bottom:candidate.y + 3 - lift };
         const overlaps = occupied.some(other => !(box.right < other.left || box.left > other.right || box.bottom < other.top || box.top > other.bottom));
         if (shown >= limit || (overlaps && !candidate.marker.active)) {
             candidate.marker.element.hidden = true;
@@ -816,7 +891,7 @@ function renderRareMobs() {
         occupied.push(box);
         shown += 1;
         candidate.marker.element.hidden = false;
-        candidate.marker.element.style.transform = `translate(-50%, -100%) translate(${candidate.x.toFixed(1)}px, ${candidate.y.toFixed(1)}px)`;
+        candidate.marker.element.style.transform = `translate(-50%, -100%) translate(${candidate.x.toFixed(1)}px, ${(candidate.y-lift).toFixed(1)}px)`;
         candidate.marker.element.style.opacity = String((firstPerson ? Math.max(.46, 1.08 - candidate.distance / 1800) : 1)*(candidate.marker.defeated ? .42 : 1));
     }
 }
@@ -1155,7 +1230,7 @@ window.eqlEyeOfZommViewer = {
             // Frequent /loc updates must not repeatedly kill the only search
             // capable of reaching the target. Guidance uses the live position.
             if (routed && unchanged || !routed && ['waiting-geometry','preparing','calculating'].includes(candidateRouteState.status)) {
-                return { ...navigationResult(name,pathRequest.source), destination:location };
+                return { ...navigationResult(name,pathRequest.source), destination:location, searchPending:!routed };
             }
         }
         cancelCandidateRoute('rerouting');
@@ -1174,7 +1249,7 @@ window.eqlEyeOfZommViewer = {
                     !await pathToGroundedLocation(previous.label, previous.point, previous.ground)) return {ok:false};
                 if (pathRequest !== request) return {ok:false};
                 const result = navigationResult(name, source);
-                if (!establishedRouteState.direct && !establishedRouteState.cached) scheduleCandidateRoute(result.label || name);
+                if (!establishedRouteState.direct && !establishedRouteState.cached && !establishedRouteState.mesh) scheduleCandidateRoute(result.label || name);
                 return { ...result, destination:location };
             } catch (error) {
                 if (token !== app.navigationBuildToken) return {ok:false};

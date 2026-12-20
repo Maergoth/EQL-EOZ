@@ -2,6 +2,27 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.1",
+  "title": "Faster paths, clearer loot counts and a guided tour",
+  "changes": [
+    "Find path checks nearby streets and reuses verified routes as you move. Automatic refreshes leave your zoom and clipboard alone.",
+    "Loot counts keep similarly named items separate and recognize more sources on wiki pages with repeated notes.",
+    "Explore the app before choosing a game folder. Skip any of the 13 sections or turn off optional tools as you go."
+  ],
+  "steps": [
+    {
+      "title": "Choose the tools you want",
+      "image": "1.1.1/tour",
+      "view": "overview",
+      "action": "Open Overview",
+      "copy": "Select Take a tour on Overview. On the second page of an optional section, check Disable and choose Next Page to turn that tool off. Skip Section leaves the setting alone.",
+      "alt": "The Live Map section shows the Plot a route page above Overview, with a checkbox and buttons for Next Page, Skip Section and Skip tutorial.",
+      "caption": "Leave the box unchecked to keep Live Map. You can bring a tool back from Settings → Features.",
+      "imageSha256": "2f1d1ec95685ed631dce993120dbe6dbeac8b57dbfd6909367a705af49e201b8"
+    }
+  ]
+},
+{
   "version": "1.1.0",
   "title": "Find useful drops, route to a target and inspect a fight",
   "changes": [

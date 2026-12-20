@@ -69,13 +69,13 @@
                 <p id="player-tour-instruction"></p>
               </div>
               <label class="player-tour-choice" hidden>
-                <input type="checkbox" data-tour-disable>
+                <input type="checkbox" data-tour-disable aria-describedby="player-tour-status">
                 <span data-tour-choice-label></span>
               </label>
-              <p data-tour-status role="status" hidden></p>
+              <p id="player-tour-status" data-tour-status role="status" hidden></p>
             </div>
             <div class="player-tour-actions">
-                <button type="button" class="primary-button" data-tour-forward>Next Page</button>
+                <button type="button" class="primary-button" data-tour-forward aria-describedby="player-tour-title player-tour-instruction">Next Page</button>
                 <button type="button" class="secondary-button" data-tour-skip-section>Skip Section</button>
                 <button type="button" class="text-button" data-tour-skip>Skip tutorial</button>
             </div>
@@ -488,14 +488,15 @@
         </section>
     </main>
 </div>
-<div id="setup-overlay" class="setup-overlay" role="dialog" aria-modal="true" aria-labelledby="setup-title" hidden>
+<div id="setup-overlay" class="setup-overlay" role="dialog" aria-modal="true" aria-labelledby="setup-title" aria-describedby="setup-description" hidden>
     <div class="setup-card">
         <span class="eyebrow">FIRST RUN</span>
         <h1 id="setup-title">Welcome to Eye of Zomm</h1>
-        <p>Choose your EverQuest Legends folder to follow the newest log in <strong>Logs</strong>. You can explore the app first and choose which tools to keep.</p>
+        <p id="setup-description">Choose your EverQuest Legends folder to follow your newest log. You can also explore first and connect later in <strong>Settings → Game setup</strong>.</p>
         <div class="hero-actions">
             <button id="setup-choose-folder" class="primary-button" type="button">Choose EverQuest folder</button>
             <button id="setup-player-tour" class="secondary-button" type="button" aria-controls="player-tour">Take a tour</button>
+            <button id="setup-later" class="text-button" type="button">Set up later</button>
         </div>
     </div>
 </div>

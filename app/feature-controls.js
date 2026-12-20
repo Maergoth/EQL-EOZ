@@ -7,9 +7,12 @@ export function mountFeatureControls({root,api,onChange=()=>{},initial={features
     function accept(next){
         if(disposed||!next||next.schemaVersion!==1||!Number.isSafeInteger(next.revision)||next.revision<state.revision)return false;
         const features=normalizeFeatures(next.features);
-        // The native notification and the reply to set() can carry the same revision.
-        if(next.revision===state.revision&&FEATURE_CATALOG.every(({id})=>state.features[id]===features[id]))return true;
+        // The native notification and reply can carry the same revision. A
+        // rollback can also advance the revision without changing any flag.
+        const changed=FEATURE_CATALOG.some(({id})=>state.features[id]!==features[id]);
+        if(next.revision===state.revision)return !changed;
         state={...next,features};
+        if(!changed)return true;
         render();
         onChange(state);
         return true;
@@ -38,6 +41,17 @@ export function mountFeatureControls({root,api,onChange=()=>{},initial={features
             if(!disposed)render();
         }
     }
-    const listener=event=>{const input=event.target.closest?.('[data-feature-setting]');if(input)void change({[input.dataset.featureSetting]:input.checked});};root?.addEventListener('change',listener);const unsubscribe=api?.onChanged?.(accept);render();
+    async function listener(event){
+        const input=event.target.closest?.('[data-feature-setting]');
+        if(!input)return;
+        const doc=input.ownerDocument,focused=doc.activeElement===input;
+        await change({[input.dataset.featureSetting]:input.checked});
+        // A disabled checkbox loses keyboard focus during the save. Only
+        // return focus if the player hasn't moved on to another control.
+        if(!disposed&&focused&&doc.activeElement===doc.body)input.focus({preventScroll:true});
+    }
+    root?.addEventListener('change',listener);
+    const unsubscribe=api?.onChanged?.(accept);
+    render();
     return {accept,change,snapshot:()=>state,dispose(){disposed=true;unsubscribe?.();root?.removeEventListener('change',listener);}};
 }

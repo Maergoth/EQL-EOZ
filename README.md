@@ -30,8 +30,8 @@ for release history; this README covers using the app.
 1. Download the Windows `Setup-<version>-x64.exe`, Linux
    `<version>-x64.AppImage`, or Debian/Ubuntu `<version>-x64.deb` from
    [Releases](https://github.com/Maergoth/EQL-EOZ/releases/latest).
-2. On first run, select **Take a tour** to explore before connecting, or
-   **Choose EverQuest folder** to connect now. Enable logging in the game with
+2. On first run, select **Take a tour** to explore, **Set up later** to
+   browse on your own, or **Choose EverQuest folder** to connect. Enable logging in the game with
    `/log on`. EoZ follows the newest `eqlog_*.txt` in `Logs`. Use
    **Settings → Game setup → Choose log** to follow a particular character.
 3. Type `/who` to establish your character, zone, level and classes, then
@@ -39,14 +39,15 @@ for release history; this README covers using the app.
    messages; it does not type commands for you.
 4. On **Overview**, select a nearby NPC to inspect its drops, or choose
    **Take a tour**. **Next Page** advances, **Skip Section** jumps to the
-   next topic and **Skip tutorial** exits. You can also replay the tour
+   next topic and **Skip tutorial** exits. The full tour has 13 sections
+   with two pages each. You can also replay the tour
    from **Settings → Help and support → Replay tour**.
 5. Arrange floating panels with the header's **Overlays** control, or
    [choose the features you want](#features-and-settings) in Settings.
 
 On the last page of each optional section, check **Disable** and select
 **Next Page** to turn that feature off. Leave it unchecked to keep the
-feature. Skipping discards the choice on the current page. Your earlier
+feature. Skipping or pressing Escape discards the choice on the current page. Your earlier
 choices stay saved. Restore a tool in **Settings → Features** to include
 it in your next tour.
 

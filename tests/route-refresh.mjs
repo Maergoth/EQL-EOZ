@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { installEstablishedRouteGuard } from '../app/established-route-guard.js';
 import { RecastRouteClient } from '../app/recast-route-client.js';
 import { RouteCorridor, runRecastRoute } from '../app/recast-route-engine.js';
-import { validateRouteGeometry } from '../app/route-validation.js';
+import { approachOnLanding, projectRouteToGeometry, validateRouteGeometry } from '../app/route-validation.js';
 import { routeGuidance } from '../app/route-guidance.js';
 
 const p = (x,z,y=0) => ({ x, y, z });
@@ -100,4 +100,44 @@ client.destroy();
 const floors = [p(0,0),p(100,0),p(100,0,50),p(0,0,50)];
 assert.equal(routeGuidance(floors,p(4,0,50)).nearestSegment,2);
 assert.equal(routeGuidance([p(0,0),p(100,0)],p(100,0,50)).cueKind,'off-route');
-console.log('Route refresh: early collision proofs, worker recovery, corridor reuse, full-goal validation and stacked floors passed.');
+// A shallow, supported channel can put both facing risers inside the same
+// footprint. Missing support, an uncapped wall or a taller lip stays blocked.
+function street({open=false,obstacle=false,wall=false,gap=false}={}) {
+    const positions=[],indices=[];
+    const quad=(a,b,c,d)=>{
+        const i=positions.length/3;
+        positions.push(...a,...b,...c,...d);
+        indices.push(i,i+1,i+2,i+2,i+1,i+3);
+    };
+    const flat=(x0,x1,y)=>quad([x0,y,-24],[x0,y,24],[x1,y,-24],[x1,y,24]);
+    const face=(x,low,high,left=-24,right=24)=>quad([x,low,left],[x,high,left],[x,low,right],[x,high,right]);
+    flat(-32,-1,0);flat(1,32,0);
+    if(gap){flat(-1,-.3,-1);flat(.3,1,-1);}
+    else if(!open)flat(-1,1,-1);
+    face(-1,-1,0);face(1,-1,0);
+    if(obstacle)face(0,-1,6,-2,2);
+    if(wall)face(25,0,15);
+    return {positions:new Float32Array(positions),indices:new Uint32Array(indices),generationBounds:[[-32,-2,-24],[32,18,24]]};
+}
+for(const options of [{},{open:true},{obstacle:true},{gap:true}]){
+    const req={geometry:street(options)};
+    for(const direction of [1,-1]){
+        const walk=projectRouteToGeometry(req,[p(-20*direction,-1),p(20*direction,1)]);
+        assert.equal(validateRouteGeometry(req,walk).valid,!options.open&&!options.obstacle&&!options.gap,'A recessed floor needs both risers, continuous support and clearance');
+    }
+}
+const landing=street({wall:true});
+const approach=approachOnLanding(landing,[p(10,0),p(23,0)]);
+assert(approach&&approach.at(-1).x<23&&approach.at(-1).x>=19);
+assert(validateRouteGeometry({geometry:landing},approach).valid);
+assert.equal(approachOnLanding(landing,[p(10,0),p(26,0)]),null,'Never stop on the wrong side of a wall');
+assert.equal(approachOnLanding(landing,[p(10,0),p(23,0,1)]),null,'No floor changes at an approach');
+const blockedApproach=await runRecastRoute({geometry:landing,start:p(10,0),goal:p(26,0),allowApproach:true,fast:true});
+assert(!blockedApproach.ok,'A nearby endpoint must not make a partial path eligible');
+const road={geometry:street(),start:p(-23,0),goal:p(23,0),fast:true,allowApproach:true};
+const result=await runRecastRoute(road);
+assert(result.ok,result.reason);
+assert(validateRouteGeometry(road,result.path).valid);
+assert.deepEqual(result.path[0],road.start);
+assert.deepEqual(result.path.at(-1),road.goal);
+console.log('Route refresh: worker recovery, corridor reuse, stacked floors, paired risers and same-floor approaches passed.');

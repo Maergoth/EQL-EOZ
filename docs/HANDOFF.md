@@ -1,5 +1,12 @@
 # Eye of Zomm contributor handoff
 
+For `v1.1.1`, exercise the corridor and fallback deadlines with
+`node tests/viewer-collision-lazy.mjs`. Run `node tests/route-refresh.mjs`
+and `node tests/map-sync-integration.mjs` to cover narrow gaps, movement
+and clipboard ownership. Use the verified production pack for
+`node scripts/check-catalog-relevance.mjs --release`. Keep local
+replays and game geometry out of the repository.
+
 For `v1.1.0`, run `node tests/player-planning.mjs`, `node tests/player-tour.mjs` and
 `npm run test:planning` with synthetic data. Check routing and combat
 with `npm run test:map-location-latency`, `npm run test:map-loot` and

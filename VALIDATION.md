@@ -1,5 +1,44 @@
 # Validation report
 
+## Eye of Zomm 1.1.1 release candidate
+
+On Windows, six replays fed 214 historical movement samples through a
+disposable log and the native Electron viewer using local zone geometry.
+Each sample reached the player marker. The table measures the first WebGL
+draw of the route after a click on a loaded map. Marker p95 includes the
+log reader. The game client was offline. Neither measure captures the
+delay before a game writes a new position or physical display latency.
+
+| Route | First draw | Marker p95 |
+| --- | ---: | ---: |
+| East Freeport, recorded endpoint | 337 ms | 128 ms |
+| East Freeport, Brek Stolrus | 762 ms | 98 ms |
+| Nektropos Castle | 65 ms | 123 ms |
+| Ak'Anon | 202 ms | 121 ms |
+| West Freeport | 174 ms | 93 ms |
+| East Commonlands | 99 ms | 104 ms |
+
+Opening the zone took 2.1–6.2 seconds in these runs. The 36-case route
+matrix retained all 20 earlier walks and found one more detour in Befallen.
+All 21 displayed lines passed a second check on full-zone collision
+geometry with exact endpoints. The other 15 cases retained a marker.
+Synthetic cases also cover a gap between two supported lips, a cancelled
+wider search, an in-flight handoff and stopping during a reroute.
+
+Both Windows preview launch modes passed. Six Windows packaged checks
+covered feature choices, capture with an isolated clipboard, system fonts,
+character storage, drop observations and appearance. A preliminary Linux
+source run covered the tour, settings persistence and window lifecycle.
+Local Linux package inspection passed before a disk-space failure
+interrupted runtime testing. The release workflows build both platforms
+independently from the tagged source and a shared public catalog.
+
+The [exporter change](https://github.com/Maergoth/EQLWiki/pull/221)
+passed 475 synthetic count checks and 268 producer checks. Offline review
+recovered 13 item pages with repeated notes and three explicit empty lists.
+All 69 reviewed pages with a mismatched item name stayed unverified. The
+local preview bundle and the replay data are excluded from the release.
+
 ## Global loot counts and preview shutdown, December 20, 2026
 
 The 09:34 UTC public pack `20261220T093412Z-592b13b643dc` marked

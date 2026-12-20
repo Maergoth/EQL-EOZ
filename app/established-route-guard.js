@@ -1,5 +1,5 @@
 import { cropCollisionGeometryForRoute } from './collision-geometry.js';
-import { validateRouteGeometryAsync } from './route-validation.js';
+import { approachOnLanding, validateRouteGeometryAsync } from './route-validation.js';
 import { MAX_NAVIGATION_CLIMB_Z } from './navigation-policy.js';
 
 // Test only the actual straight walk. Do not manufacture a directed drop
@@ -14,12 +14,18 @@ async function directWalk(start, goal, geometry, shouldCancel) {
     });
     if (!crop.ok || shouldCancel()) return null;
     const proof = await validateRouteGeometryAsync({ geometry:crop.geometry }, path, { shouldCancel });
-    return proof.valid && !shouldCancel() ? path : null;
+    if (shouldCancel()) return null;
+    if (proof.valid) return path;
+    const approach = approachOnLanding(crop.geometry, path);
+    if (!approach || approach.length < 2) return null;
+    const walk = await validateRouteGeometryAsync({geometry:crop.geometry}, approach, {shouldCancel});
+    if (!walk.valid || shouldCancel()) return null;
+    return approach.map(p => start.clone ? start.clone().set(p.x,p.y,p.z) : p);
 }
 
 /** No established planner result may reach its drawing caller unvalidated. */
 export function installEstablishedRouteGuard(app, { getGeometry, getZoneIdentity, onState = () => {},
-    quickWalk = false, cachedWalk, timeoutMs = 1200 }) {
+    quickWalk = false, cachedWalk, meshWalk, timeoutMs = 1200 }) {
     const original = app.findNavigationPath.bind(app);
     let expiredToken = null;
     // A raycast projection yields between samples. Stop its repair loop on
@@ -58,6 +64,14 @@ export function installEstablishedRouteGuard(app, { getGeometry, getZoneIdentity
                 if (direct) {
                     onState({ status:'ready', direct:true, violationCount:0 });
                     return direct;
+                }
+            }
+            if (meshWalk) {
+                const result = await meshWalk(args[0], args[1], geometry, shouldCancel);
+                if (shouldCancel()) return null;
+                if (result?.ok && result.path?.length >= 2) {
+                    onState({ status:'ready', mesh:true, violationCount:0 });
+                    return result.path.map(p => args[0].clone().set(p.x,p.y,p.z));
                 }
             }
             const path = await original(...args);

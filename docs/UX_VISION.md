@@ -1,5 +1,10 @@
 # Eye of Zomm — Product and UX Vision
 
+In `v1.1.1`, players can browse before choosing a folder and skip any
+part of the tour. A feature choice takes effect on Next Page. After
+the first route appears, movement updates guidance without resetting
+the player's zoom or copying the command again.
+
 In `v1.1.0`, a player can pick a nearby NPC from Overview, compare a
 drop with worn gear and start a route from its source. Copy a waypoint on
 an explicit route request and keep the clipboard untouched during automatic

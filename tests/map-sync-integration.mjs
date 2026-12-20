@@ -451,6 +451,13 @@ for (const outcome of ['failure', 'exception']) {
     c.npcNameKey=value=>value.toLowerCase();
     receive({data:{name:'Other target',distance:4}});
     assert.equal(c.activeRoute.status,'marked');
+    const earlierX=c.activeRoute.lastRoutedLocation.x;
+    snapshot.location.x+=40;
+    map.pathTo=async()=>({ok:true,routed:false,searchPending:true});
+    await c.calculateActiveRoute({automatic:true});
+    assert.equal(c.activeRoute.lastRoutedLocation.x,earlierX,'Sharing an older search must preserve its /loc');
+    receive({data:{name:'Vault Keeper',distance:39,guidance:{active:true,offRouteDistance:40}}});
+    assert.equal(jobs.length,1,'Finishing the older path still queues a reroute if movement stopped');
     receive({data:{name:'Vault Keeper',distance:6,guidance:{active:true,offRouteDistance:0}}});
     assert.equal(c.activeRoute.status,'ready','A partial label accepts the validated path for its resolved destination');
     assert.equal(waypointCommandForWorldLocation([2,null,3]),'');

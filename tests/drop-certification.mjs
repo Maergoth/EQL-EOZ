@@ -85,7 +85,7 @@ function harness({ source = geometry, from = start, to = goal, routeResult, cert
         app:{ navigationTarget:{ key:'synthetic-target', requestStart:from, ground:to }, navigationPath:[] },
         collisionGeometry:source, collisionGeometryPromise:null,
         ensureCollisionGeometryExport:()=>source,
-        loadedZoneIdentity:'synthetic:s3d', candidateRouteSerial:0,
+        loadedZoneIdentity:'synthetic:s3d', candidateRouteSerial:0, activeMeshSearch:null,
         candidateRouteState:{ status:'idle' },
         plainPoint:point => point && ({ x:Number(point.x), y:Number(point.y), z:Number(point.z) }),
         cropCollisionGeometryForRoute,

@@ -103,6 +103,7 @@ let lootByNpcName = new Map();
 let itemByName = new Map();
 let normalizedZoneKeys = new Map();
 let bridgeInfo = null;
+let setupDeferred = false;
 let logOffset = 0;
 let partialLine = '';
 let discardingOversizedLogLine = false;
@@ -1914,15 +1915,24 @@ function applyFeatureAvailability(next){
     for(const panel of $$('[data-view-panel]'))panel.hidden=!featureEnabled(featureForView(panel.dataset.viewPanel));
     if(!featureEnabled('combat')&&previous.combat)parser.suspendCombat();
     if(!featureEnabled('triggers')&&previous.triggers)timerAlerts.stop();
-    if(!featureEnabled('contributions')){cancelDiscoveryChecks();void discoveryContributionFlow?.cancelWhere(()=>true,{close:true});}
+    if(previous.contributions&&!features.contributions){cancelDiscoveryChecks();void discoveryContributionFlow?.cancelWhere(()=>true,{close:true});}
     if(previous.map!==features.map)mapFeatureEpoch++;
-    if (!featureEnabled('map')) {
+    if (previous.map && !features.map) {
         clearActiveRoute();
         mapDataLoader.invalidate();
         retireViewerLocation();
         unmountEmbeddedViewer();
     }
-    featureVisibility.setFeatures(features);overlaySession.setFeatures(features);captureWorkspace.setFeatures?.(features);planning.sync();planning.updateCharacter();camp.reset();
+    featureVisibility.setFeatures(features);
+    overlaySession.setFeatures(features);
+    captureWorkspace.setFeatures?.(features);
+    const planId = planning.plans.id;
+    planning.sync();
+    planning.updateCharacter();
+    // A gap in NPC or timer tracking invalidates respawn samples. Other
+    // switches can change during a camp without interrupting that visit.
+    if (planId !== planning.plans.id || (previous.npcIntel && !features.npcIntel) ||
+        (previous.triggers && !features.triggers)) camp.reset();
     if(!previous.dropObservations&&features.dropObservations)void flushObservations();
     const view=$('.nav-button.is-active')?.dataset.view||'overview';if(!featureEnabled(featureForView(view)))setView('overview',{remember:false});
     void renderObservationStatus();renderAll();
@@ -2450,7 +2460,7 @@ async function calculateActiveRoute(options = {}) {
         }
         const start=state().location;
         if(!start||!isCurrent())return false;
-        route.lastRoutedLocation={...start};
+        const requestedStart = {...start};
         route.moved=false;
         const npc=route.npc || npcRecordForName(route.name,route.zone,route.raidInstance);
         const world=wikiLocationToWorld(npc?.loc);
@@ -2459,6 +2469,13 @@ async function calculateActiveRoute(options = {}) {
         if(!retain)update('working',`Finding path to ${route.name}…`);
         const result=await apiObj.pathTo(route.name,dest,{exact:Boolean(dest)});
         if(!isCurrent())return false;
+        // A shared, still-running search began at an earlier /loc. Keep its
+        // origin so the ready event can detect a player who has since stopped.
+        if(result?.searchPending){
+            route.moved=false;
+            return retain ? false : update('marked',`Finding path to ${route.name}…`);
+        }
+        route.lastRoutedLocation=requestedStart;
         if(!result?.ok)return failed(`No usable destination found for ${route.name}.`);
         if(result.label)route.resolvedName=result.label;
         if(result.routed){
@@ -2473,7 +2490,7 @@ async function calculateActiveRoute(options = {}) {
             update('marked',`${result.label || route.name} marked from ${source}. No confirmed path yet.`);
         }
         const desiredMode=settings.mapMode||'first';
-        if(desiredMode!=='first'){
+        if(!automatic && desiredMode!=='first'){
             try{await apiObj.setView(desiredMode);}catch{ /* A view change is optional. */ }
         }
         if(!isCurrent())return false;
@@ -2581,7 +2598,7 @@ async function openAppLogs(){
 
 function syncGameSetup() {
     const setup = $('#setup-overlay');
-    const visible = bridgeInfo?.eqRootExists === false && needsLog(features) && $('#player-tour').hidden;
+    const visible = bridgeInfo?.eqRootExists === false && needsLog(features) && $('#player-tour').hidden && !setupDeferred;
     if (visible === !setup.hidden) return;
     setup.hidden = !visible;
     $('.app-shell').inert = visible;
@@ -2780,6 +2797,16 @@ function wireUi() {
     });
     $('#change-eq-folder').addEventListener('click', () => chooseEqFolder().catch(error => showNotice(`Unable to change folder: ${error.message}`, { tone:'error' })));
     $('#setup-choose-folder').addEventListener('click', () => chooseEqFolder().catch(error => showNotice(`Unable to choose folder: ${error.message}`, { tone:'error' })));
+    $('#setup-later').addEventListener('click', () => {
+        setupDeferred = true;
+        setView('overview', {remember:false});
+        syncGameSetup();
+    });
+    $('#setup-overlay').addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        event.preventDefault();
+        $('#setup-later').click();
+    });
     $('#update-pack').addEventListener('click', async () => {
         const button = $('#update-pack');
         button.disabled = true;
