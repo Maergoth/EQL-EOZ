@@ -1,4 +1,7 @@
 import { createCampJournal,raidStatus } from './camp-journal.js';
+import spellLootLevels from './spell-loot-levels.json' with {type:'json'};
+import {groupSpellLoot, intelLootResponse, isSpellScroll, spellLevel, spellRows} from './spell-loot.js';
+import {esc as escapeAttr} from './plan-markup.js';
 import { mountTravel } from './travel-planner.js';
 import { drawRecaps } from './combat-review.js';
 import { mountPlanningWorkspace } from './planning-workspace.js';
@@ -417,7 +420,7 @@ function replaceItemList(host,markup) {
     const current=host.contains(target)?target.closest('[data-item-tooltip-source]'):null;
     const source=current?.dataset.itemTooltipSource;
     const disclosure=el=>[el.closest('[data-item-tooltip-source]')?.dataset.itemTooltipSource,el.closest('details')?.className].join('|');
-    const identity=el=>[el.tagName,el.dataset.plan,el.dataset.value,el.name,disclosure(el)].join('|');
+    const identity=el=>[el.tagName,el.dataset.plan,el.dataset.value,el.name,el.dataset.spell,disclosure(el)].join('|');
     const focusAction=current?identity(target):'';
     const expanded=new Set([...host.querySelectorAll('details[open]')].map(disclosure));
     const savedScroll=host.scrollTop;
@@ -427,7 +430,7 @@ function replaceItemList(host,markup) {
     host.scrollTop=savedScroll;
     if(current && !focusKey) {
         const card=[...host.querySelectorAll('[data-item-tooltip-source]')].find(node=>node.dataset.itemTooltipSource===source);
-        const next=[...card?.querySelectorAll('button,input,summary')||[]].find(el=>identity(el)===focusAction);
+        const next=[...card?.querySelectorAll('button,input,summary,a[data-spell]')||[]].find(el=>identity(el)===focusAction);
         if(next&&draft!==null)next.value=draft;
         next?.focus({preventScroll:true});
     }
@@ -925,7 +928,8 @@ function overlaySessionSnapshot() {
         return [...source.allItems.filter(important),...shown.filter(item=>!important(item))];
     };
     const npcs = (featureEnabled('npcIntel')?sources:[]).map(source => {
-        const list=preview(source);
+        const relevant=preview(source);
+        const list=source.spellLabel?relevant.filter(item=>!isSpellScroll(item.name)):relevant;
         return {
         id:intelIdentity(source), name:source.name, raidInstance:raidVariant(source), defeated:crawlMode.isDefeated(crawlCandidate(source)), level:source.npc?.avgLevel || 0,
         levelMin:source.npc?.levelMin || 0, levelMax:source.npc?.levelMax || 0,
@@ -933,8 +937,9 @@ function overlaySessionSnapshot() {
         distance:Number.isFinite(source.distance) ? source.distance : null,
         waypoint:Boolean(waypointCommandForWorldLocation(source.loc)),
         dropCount:list.length,
+        ...(source.spellLabel ? {spellLabel:source.spellLabel} : {}),
         lockout:raidVariant(source)&&planning.plans.id?raidStatus(planning.plans.get().raids.find(row=>row.key===intelIdentity(source))):'',
-        saved:list.some(wanted),needed:list.some(planning.needed),
+        saved:relevant.some(wanted),needed:relevant.some(planning.needed),
         drops:list.slice(0, 3).map(item => overlayItemSummary(item,budget,planning.view.summary(item,Number(settings.itemTier)||0)))
     };});
     const selected = focusedIntelTarget && zoneKey(focusedIntelTarget.zone) === zoneKey(s.zone) ? focusedIntelTarget : null;
@@ -994,9 +999,10 @@ async function handleOverlayCommand({ action, panel, payload = {} }) {
     if (action === 'session:intel-drops') {
         const npc = resolveNpc(), profile = effectiveProfile(state());
         if(crawlMode.isDefeated({...npc,zone:requestedZone}))throw new Error('This mob is defeated in Crawl mode until you enter the zone again.');
-        const items = knownDropsForNpc(npc).filter(item => eraAllowed(item.era) && (planning.plans.get().stars.includes(itemKey(item.name)) || planning.needed(item) || !settings.intelMyClassOnly || (itemMatchesProfile(item,profile) && itemHasClassStats(item))));
+        const loot = npcLoot(npc,knownDropsForNpc(npc).filter(item=>eraAllowed(item.era)));
+        const items = loot.items.filter(item => planning.plans.get().stars.includes(itemKey(item.name)) || planning.needed(item) || !settings.intelMyClassOnly || (itemMatchesProfile(item,profile) && itemHasClassStats(item)));
         const budget = {remaining:1024*1024};
-        return {items:items.map(item => overlayItemSummary(item,budget,planning.view.summary(item,Number(settings.itemTier)||0))),total:items.length};
+        return intelLootResponse(items, loot.spells, item => overlayItemSummary(item,budget,planning.view.summary(item,Number(settings.itemTier)||0)));
     }
     if (action === 'session:select-npc') {
         const npc = resolveNpc(); focusedIntelTarget = {id:intelIdentity(npc),name:npc.name,zone:requestedZone,raidInstance:raidVariant(npc)}; intelFocusSequence++; return;
@@ -1017,7 +1023,15 @@ async function handleOverlayCommand({ action, panel, payload = {} }) {
         if(!command)throw Error('No waypoint is known for this NPC.');
         return {waypointNotice:await copyWaypoint(command)};
     }
-    if (action === 'session:wiki') { const npc = resolveNpc(); openExternal(wikiUrl(npc.wikiTitle || npc.name)); return; }
+    if (action === 'session:wiki') {
+        const npc = resolveNpc();
+        if (payload.spell !== undefined) {
+            const scroll = npcLoot(npc,[]).spells.find(row=>row.name===payload.spell);
+            if (panel !== 'intel' || !scroll) throw new Error('That spell is no longer listed for this NPC.');
+            openExternal(spellUrl(scroll));
+        } else openExternal(wikiUrl(npc.wikiTitle || npc.name));
+        return;
+    }
     if (action === 'session:route') {
         if (!settings.routingEnabled) throw new Error('Enable path controls in Settings before requesting a route.');
         const npc = resolveNpc();
@@ -1092,6 +1106,21 @@ function knownDropsForNpc(npc) {
     });
 }
 
+function npcLoot(npc, drops) {
+    return groupSpellLoot(npc, drops, pack.observedDrops, spellLootLevels);
+}
+
+function spellUrl(scroll) {
+    return scroll.wikiTitle ? wikiUrl(scroll.wikiTitle) : wikiSearchUrl(scroll.name.slice(7));
+}
+
+function npcSpellDetails(npc, loot, renderItem) {
+    if (!loot.label) return '';
+    const rows = spellRows(loot.spells, row=>renderItem(row.item,spellLevel(row) || 'Spell scroll'), (row,label)=>
+        `<a data-spell="${escapeAttr(row.name)}" href="${escapeAttr(spellUrl(row))}" target="_blank" rel="noopener">${label}</a>`);
+    return `<details class="spell-loot" data-item-tooltip-source="spells:${escapeAttr(intelIdentity(npc))}"><summary>${loot.label}</summary><div class="spell-list">${rows}</div></details>`;
+}
+
 function selectMapLoot(name, raidInstance) {
     const npc = npcRecordForName(name, state().zone, raidInstance);
     if (!npc) return;
@@ -1111,24 +1140,28 @@ function renderMapLootPane(s,profile) {
     mapLootTier=Number(settings.itemTier)||0;
     if (!host) return;
     if (!mapLootSelection || zoneKey(mapLootSelection.zone) !== zoneKey(s.zone)) {
-        mapLootSelection = null; host.hidden = true; host.replaceChildren(); return;
+        mapLootSelection = null; host.hidden = true; renderedItemLists.delete(host); host.replaceChildren(); return;
     }
     const npc = npcRecordForName(mapLootSelection.name,s.zone,mapLootSelection.raidInstance);
-    if (!npc) { mapLootSelection = null; host.hidden = true; host.replaceChildren(); return; }
-    const drops = knownDropsForNpc(npc).slice().sort((a,b) =>
+    if (!npc) { mapLootSelection = null; host.hidden = true; renderedItemLists.delete(host); host.replaceChildren(); return; }
+    const loot = npcLoot(npc,knownDropsForNpc(npc));
+    const drops = loot.items.sort((a,b) =>
         Number(itemMatchesProfile(b,profile))-Number(itemMatchesProfile(a,profile)) || String(a.name).localeCompare(String(b.name)));
     const location = wikiLocationToWorld(npc.loc);
-    const markup = `<div class="map-loot-heading"><div><span class="eyebrow">${raidVariant(npc)?'RAID ZONE':'NORMAL ZONE'}</span><h2>${esc(npc.name)}</h2><p class="sub">${npc.avgLevel?`Level ${esc(npc.avgLevel)} · `:''}${drops.length} known drops</p></div><button type="button" class="text-button" data-close-map-loot aria-label="Close loot pane">✕</button></div>
+    const renderDrop = (item,level) => {
+        const stats = scaledItemStats(item,mapLootTier,{amplified:settings.itemAmplified===true}),baseStats=catalogBaseStats(item);
+        return `<article class="data-card map-loot-item" data-item-tooltip-source="map-loot:${esc(item.wikiTitle||item.name)}">${advice.markers(item,mapLootTier)}<div class="item-card-heading">${itemIconHtml(item)}<div><h3 ${itemHoverAttrs(item)}>${esc(item.name)}</h3><div class="sub">${esc(level||(item.slots||[]).join(' · ')||'Unknown slot')}</div></div></div>
+            <div class="pill-row">${(item.classes||[]).map(c=>`<span class="pill">${esc(c)}</span>`).join('')}${item.era?`<span class="pill">${esc(item.era)}</span>`:''}</div>
+            <div class="stats">${Object.entries(stats).map(([key,value])=>`<div class="stat ${isItemStatModified(baseStats[key],value,mapLootTier)?'is-scaled':''}"><span>${esc(key.replace(/_/g,' '))}</span><strong>${formatNum(value)}</strong></div>`).join('')||'<span class="sub">Stats have not been recorded on the wiki.</span>'}</div>
+            ${item.notes?`<p class="sub">${esc(item.notes)}</p>`:''}<a class="mini-button" href="${wikiUrl(item.wikiTitle||item.name)}" target="_blank" rel="noopener">Item wiki</a></article>`;
+    };
+    const cards = drops.map(item=>renderDrop(item)).join('') + npcSpellDetails(npc,loot,renderDrop);
+    const knownCount = drops.length + loot.spells.filter(row=>!row.observed).length;
+    const markup = `<div class="map-loot-heading"><div><span class="eyebrow">${raidVariant(npc)?'RAID ZONE':'NORMAL ZONE'}</span><h2>${esc(npc.name)}</h2><p class="sub">${npc.avgLevel?`Level ${esc(npc.avgLevel)} · `:''}${knownCount} known drops</p></div><button type="button" class="text-button" data-close-map-loot aria-label="Close loot pane">✕</button></div>
         <div class="map-loot-controls"><label>Item tier <input type="range" min="0" max="11" step="1" value="${mapLootTier}" data-map-loot-tier><output>${mapLootTier?`Tier ${mapLootTier}`:'Base'}</output></label>
         <label ${mapLootTier===11?'':'hidden'}><input type="checkbox" data-map-amplified ${settings.itemAmplified===true?'checked':''}> Amplified</label>
         <div class="card-actions">${location?`<button type="button" class="mini-button" data-map-loot-route>${s.location?'Route':'Route · /loc'}</button>`:''}${location?`<button type="button" class="mini-button" data-map-loot-waypoint>Copy /waypoint</button>`:''}<a class="mini-button" href="${wikiUrl(npc.wikiTitle||npc.name)}" target="_blank" rel="noopener">Monster wiki</a></div></div>
-        <div class="map-loot-items">${drops.map(item => {
-            const stats = scaledItemStats(item,mapLootTier,{amplified:settings.itemAmplified===true}),baseStats=catalogBaseStats(item);
-            return `<article class="data-card map-loot-item" data-item-tooltip-source="map-loot:${esc(item.wikiTitle||item.name)}">${advice.markers(item,mapLootTier)}<div class="item-card-heading">${itemIconHtml(item)}<div><h3 ${itemHoverAttrs(item)}>${esc(item.name)}</h3><div class="sub">${esc((item.slots||[]).join(' · ')||'Unknown slot')}</div></div></div>
-                <div class="pill-row">${(item.classes||[]).map(c=>`<span class="pill">${esc(c)}</span>`).join('')}${item.era?`<span class="pill">${esc(item.era)}</span>`:''}</div>
-                <div class="stats">${Object.entries(stats).map(([key,value])=>`<div class="stat ${isItemStatModified(baseStats[key],value,mapLootTier)?'is-scaled':''}"><span>${esc(key.replace(/_/g,' '))}</span><strong>${formatNum(value)}</strong></div>`).join('')||'<span class="sub">Stats have not been recorded on the wiki.</span>'}</div>
-                ${item.notes?`<p class="sub">${esc(item.notes)}</p>`:''}<a class="mini-button" href="${wikiUrl(item.wikiTitle||item.name)}" target="_blank" rel="noopener">Item wiki</a></article>`;
-        }).join('')||'<div class="empty-state">No drops recorded in the current wiki dataset.</div>'}</div>`;
+        <div class="map-loot-items">${cards||'<div class="empty-state">No drops recorded in the current wiki dataset.</div>'}</div>`;
     host.hidden = false;
     if (replaceItemList(host,markup)) {
         host.querySelector('[data-close-map-loot]').onclick = () => {mapLootSelection=null;renderMapLootPane(state(),effectiveProfile(state()));};
@@ -1225,6 +1258,7 @@ function rareMobsForZone(s, profile, options = {}) {
                 return true;
             });
             source.items = source.allItems.filter(item => itemMatchesProfile(item, profile) && itemHasClassStats(item));
+            source.spellLabel = npcLoot(source.npc || source, source.allItems).label;
             source.loc = wikiLocationToWorld(source.npc?.loc);
         }
         catalog = Array.from(sources.values());
@@ -1555,12 +1589,16 @@ function renderNpcList(s, profile) {
     let markup = visible.map(n => {
         const con = conForLevel(n.avgLevel, profile.level);
         const selected=intelIdentity(n)===selectedNpcKey;
-        const knownDrops = knownDropsForNpc(n).filter(item => eraAllowed(item.era));
-        const drops = knownDrops.slice().sort((left, right) =>
+        const loot = npcLoot(n,knownDropsForNpc(n).filter(item => eraAllowed(item.era)));
+        const drops = loot.items.sort((left, right) =>
             Number(important(right))-Number(important(left)) ||
             Number(itemMatchesProfile(right, profile)) - Number(itemMatchesProfile(left, profile)) ||
             itemBrowsePriority(right, s.zone) - itemBrowsePriority(left, s.zone)
-        ).slice(0, selected ? knownDrops.length : 4);
+        ).slice(0, selected ? loot.items.length : 4);
+        const renderDrop = (item,level) => {
+            const icon = itemIconSource(item);
+            return `<a href="${wikiUrl(item.wikiTitle || item.name)}" target="_blank" rel="noopener" ${itemHoverAttrs(item)}>${icon ? `<img class="known-drop-icon" src="${esc(icon)}" alt="">` : '<span class="known-drop-icon item-icon-placeholder" aria-hidden="true">◇</span>'}<span class="known-drop-name">${saved.has(itemKey(item.name))?'★ ':''}${esc(item.name)}${planning.needed(item)?' · Needed':''}</span>${level ? `<small class="spell-level">${esc(level)}</small>` : ''}</a>`;
+        };
         const worldLocation = wikiLocationToWorld(n.loc);
         return `<article class="data-card npc-card npc-con-${con.key}" ${selected?'data-npc-selected tabindex="-1"':''} data-item-tooltip-source="${esc(intelIdentity(n))}">
             <div class="card-top">
@@ -1572,7 +1610,8 @@ function renderNpcList(s, profile) {
                 ${n.era && n.era !== 'Observed' ? `<span class="pill">${esc(n.era)}</span>` : ''}
                 ${n.observed ? '<span class="pill">Observed locally</span>' : ''}
             </div>
-            ${drops.length ? `<div class="known-drops"><span class="filter-label">Known drops</span>${drops.map(item => { const icon = itemIconSource(item); return `<a href="${wikiUrl(item.wikiTitle || item.name)}" target="_blank" rel="noopener" ${itemHoverAttrs(item)}>${icon ? `<img class="known-drop-icon" src="${esc(icon)}" alt="">` : '<span class="known-drop-icon item-icon-placeholder" aria-hidden="true">◇</span>'}<span class="known-drop-name">${saved.has(itemKey(item.name))?'★ ':''}${esc(item.name)}${planning.needed(item)?' · Needed':''}</span></a>`; }).join('')}</div>` : ''}
+            ${drops.length ? `<div class="known-drops"><span class="filter-label">Known drops</span>${drops.map(item=>renderDrop(item)).join('')}</div>` : ''}
+            ${npcSpellDetails(n,loot,renderDrop)}
             ${n.damageDone ? `<div class="sub" style="margin-top:9px">${formatNum(n.damageDone)} damage observed this session</div>` : ''}
             <div class="card-actions">
                 <a class="mini-button" href="${wikiUrl(n.wikiTitle || n.name)}" target="_blank" rel="noopener">Open on Wiki</a>

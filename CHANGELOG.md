@@ -5,6 +5,14 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.1.2 - Spell drops at a glance
+
+- NPC cards, map loot and Intel keep scrolls together in a closed list. Select the level range to see individual spells.
+- Check which levels can learn each spell, then select a spell to open its wiki page. The app includes the levels so you can browse them offline.
+- Matching scrolls appear once. Existing item cards keep their usual actions, and scrolls known only through loot reports carry an Observed label.
+
+**Known limits** — Levels vary by class. Spells without a verified level stay in the list and do not affect the range. Authored scrolls require the updated wiki dataset.
+
 ## 1.1.1 - Faster paths, clearer loot counts and a guided tour
 
 - Find path checks nearby streets and corners in the background and reuses verified routes as you move. Top-down view zooms in once for a new destination. Refreshes leave your zoom and clipboard alone.

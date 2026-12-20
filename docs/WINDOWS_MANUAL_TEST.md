@@ -1,5 +1,9 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## 1.1.2 Spell drops
+
+Use `v1.1.2` with the current dataset. Open a spell-dropping NPC in Old Sebilis, then check its map loot and Intel. Expand the level range with the keyboard. Confirm the links, levels, item actions and Observed labels work. Refresh filters and then switch instances. Check that a refresh preserves an open list and a different instance starts closed.
+
 ## 1.1.1 Movement and tour choices
 
 Use `v1.1.1` with Live Map enabled and a fresh game log. Request a

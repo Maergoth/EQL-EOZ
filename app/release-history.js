@@ -2,6 +2,27 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.2",
+  "title": "Spell drops at a glance",
+  "changes": [
+    "NPC cards, map loot and Intel group scrolls into one expandable list.",
+    "See the level range for a spell even when you're offline. Select its name to read more on EQLWiki.",
+    "A scroll appears once when the wiki and loot reports agree. The Observed label marks spells found only in reports."
+  ],
+  "steps": [
+    {
+      "title": "Check a monster's spell drops",
+      "image": "1.1.2/spells",
+      "view": "npcs",
+      "action": "Open NPCs",
+      "copy": "Under Known Drops, select the level range to see the spells. A range beside a spell means different classes learn it at different levels.",
+      "alt": "The Froglok Ilis Knight card shows three spells at levels 50 to 53. The nearby shaman's spell list is closed.",
+      "caption": "Spirit of Scale shows levels 52 to 53. Select a spell to see which level applies to your class.",
+      "imageSha256": "dd62b041eaff4d4066ee4394ea321f68743571ca5671e588edb5bddcb0c7c47b"
+    }
+  ]
+},
+{
   "version": "1.1.1",
   "title": "Faster paths, clearer loot counts and a guided tour",
   "changes": [

@@ -148,6 +148,12 @@ for nearby sources, or clear it to browse other zones. **Items** adds class,
 slot, era and tier filters. **Any** shows every class; **Auto** follows your
 detected/profile classes. This filter does not change your Character.
 
+In **NPCs**, map loot or Intel, select **Level 54-60 Spells** to open a
+monster's scroll list. The numbers reflect the levels at which classes
+learn those spells. Select a spell for details. **Observed** means the
+scroll is listed from loot reports alone. A missing level leaves the scroll
+in the list. When every level is unknown, the heading reads **Spells**.
+
 **Items** compares drops with the matching character and server. Open a
 name to compare slots, check ownership and see individual sources. A star
 saves the drop across Items, Zone & loot and map loot. **Keep** protects a

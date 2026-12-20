@@ -1,5 +1,7 @@
 # Eye of Zomm implementation status
 
+In `v1.1.2`, NPC cards, map loot and Intel use the bundled spell-level reference. They combine scoped item drops, explicit public scroll lists and matching observations. The disclosure uses the verified minimum and maximum across classes. Unverified levels stay blank.
+
 In `v1.1.1`, a dedicated worker reuses a verified corridor and searches
 for detours around corners. A slower search can finish after the initial
 response deadline. The optional tour covers eleven feature choices in

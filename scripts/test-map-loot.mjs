@@ -22,8 +22,13 @@ try {
     await writeFile(join(profile,'data','eye-of-zomm-pack.json'),JSON.stringify({
         meta:{schemaVersion:3,version:'map-loot-synthetic',sample:true,currentEra:'Classic'},icons:{fixture:icon},
         zones:[{name:'Mistmoore Castle',viewerName:'Mistmoore Castle',aliases:['mistmoore','The Castle of Mistmoore']},{name:'Befallen',viewerName:'Befallen',aliases:['befallen']}],
-        npcs:[{name:'Synthetic Keeper',wikiTitle:'Synthetic Keeper',zone:'Mistmoore Castle',raidInstance:false,avgLevel:26,loc:[10,20,0],era:'Classic'},
-            {name:'Synthetic Keeper',wikiTitle:'Synthetic Keeper',zone:'Mistmoore Castle',raidInstance:true,avgLevel:60,loc:[30,40,0],era:'Classic'},
+        observedDrops:{'Synthetic Keeper':[
+            {zone:'Mistmoore Castle',instance:'normal',items:[{item:'Spell: Aegis',reports:1},{item:'Spell: Torpor',reports:2}]},
+            {zone:'Mistmoore Castle',instance:'unknown',items:[{item:'Spell: Not assigned',reports:3}]},
+            {zone:'Befallen',instance:'normal',items:[{item:'Spell: Wrong zone',reports:1}]}
+        ]},
+        npcs:[{name:'Synthetic Keeper',wikiTitle:'Synthetic Keeper',zone:'Mistmoore Castle',raidInstance:false,avgLevel:26,loc:[10,20,0],era:'Classic',spellLoot:['Spell: Torpor']},
+            {name:'Synthetic Keeper',wikiTitle:'Synthetic Keeper',zone:'Mistmoore Castle',raidInstance:true,avgLevel:60,loc:[30,40,0],era:'Classic',spellLoot:['Spell: Aegis']},
             {name:'Synthetic Keeper',zone:'Befallen',raidInstance:false,avgLevel:30,loc:[50,60,0],era:'Classic'}],
         items:[...Array.from({length:8},(_,index)=>({name:`Synthetic normal item ${index+1}`,wikiTitle:`Synthetic normal item ${index+1}`,iconId:'fixture',classes:[index%2?'WAR':'MNK'],slots:['FINGER'],era:'Classic',stats:{HP:100,STR:5,AC:8,DMG:10,RANGE:20},dropSources:[{name:'Synthetic Keeper',zone:'Mistmoore Castle',raidInstance:false}]})),
             {name:'Synthetic raid-only prize',wikiTitle:'Synthetic raid-only prize',classes:['WAR'],slots:['PRIMARY'],stats:{HP:999},dropSources:[{name:'Synthetic Keeper',zone:'Mistmoore Castle',raidInstance:true}]},
@@ -72,6 +77,10 @@ try {
                 document.querySelector('[data-npc-selected] .known-drop-name')?.textContent]);
             assert.deepEqual(picked,['npcs','mistmoore castle|synthetic keeper|raid','Synthetic raid-only prize']);
             assert.equal(await execute(owner,()=>document.querySelector('#player-tour').dataset.step),'sources');
+            assert.deepEqual(await execute(owner,()=>{
+                const spells=document.querySelector('[data-npc-selected] .spell-loot');
+                return [spells.open,spells.querySelector('summary').textContent,spells.querySelector('a').href];
+            }),[false,'Level 57 Spells','https://eqlwiki.com/Aegis']);
             assert.equal(clipboard.length,0,'Opening NPC details must not write the clipboard');
             await execute(owner,()=>document.querySelector('[data-view="map"]').click());
             assert(await execute(owner,()=>document.querySelector('#player-tour').hidden));
@@ -81,7 +90,14 @@ try {
             let current=await pane();assert(current.routeHidden,'Selecting a marker must not start a route');assert(current.text.includes('NORMAL ZONE'));assert(!current.text.includes('raid-only')&&!current.text.includes('other-zone'));
             assert(current.names.includes('Synthetic normal item 8'),'More than six drops are kept');
             assert.equal(await execute(owner,()=>document.querySelectorAll('#map-loot-pane .pill').length),16,'Items outside the current classes remain listed');
+            assert.deepEqual(await execute(owner,()=>{
+                const spells=document.querySelector('#map-loot-pane .spell-loot');
+                const result=[spells.open,spells.querySelector('summary').textContent,[...spells.querySelectorAll('a')].map(a=>a.textContent),spells.querySelectorAll('small').length];
+                spells.querySelector('summary').click();
+                return result;
+            }),[false,'Level 57-60 Spells',['Aegis','Torpor'],1]);
             await execute(owner,()=>{const tier=document.querySelector('[data-map-loot-tier]');tier.value='7';tier.dispatchEvent(new Event('input',{bubbles:true}));tier.dispatchEvent(new Event('change',{bubbles:true}));});
+            assert(await execute(owner,()=>document.querySelector('#map-loot-pane .spell-loot').open),'A tier refresh preserves the spell disclosure');
             assert.equal(await execute(owner,()=>document.querySelector('#map-loot-pane .map-loot-item .stat strong').textContent),'170','Pane uses the existing tier scaling');
             await execute(owner,()=>{const target=document.querySelector('#map-loot-pane .item-hover');target.focus();target.dispatchEvent(new FocusEvent('focusin',{bubbles:true}));});
             await until(()=>execute(owner,()=>!document.querySelector('#item-tooltip').hidden),'keyboard item tooltip');
@@ -97,14 +113,30 @@ try {
             await execute(owner,()=>document.querySelector('[data-map-loot-waypoint]').click());await until(()=>clipboard.length===1,'explicit local waypoint copy');assert.equal(clipboard[0],'/waypoint 10, 20, 0','Wiki location retains its player-facing Y/X/Z command order');
             await execute(owner,()=>{const links=[...document.querySelectorAll('#map-loot-pane a')];links.find(link=>link.textContent==='Monster wiki').click();links.find(link=>link.textContent==='Item wiki').click();});
             await until(()=>external.length===2,'explicit wiki link dispatch');assert(external.every(url=>url.startsWith('https://eqlwiki.com/')));
+            await execute(owner,()=>window.eyeOfZommOverlays.control('show','intel'));
+            const intel=await until(()=>BrowserWindow.getAllWindows().find(win=>win.webContents.getURL().includes('overlay.html?panel=intel')),'Intel overlay');
+            await until(()=>execute(intel,()=>document.querySelector('[data-intel-section="normal"] .spell-loot summary')?.textContent==='Level 57-60 Spells'),'collapsed Intel spells');
+            await execute(intel,()=>document.querySelector('[data-intel-section="normal"] .spell-loot summary').click());
+            await until(()=>execute(intel,()=>document.querySelectorAll('[data-intel-section="normal"] .spell-loot[open] [data-spell]').length===2),'lazy spell list');
+            const previousKey=await execute(intel,()=>document.querySelector('[data-intel-section="normal"] [data-intel-key]').dataset.intelKey);
+            await execute(intel,()=>document.querySelector('#class-filter').click());
+            await until(()=>execute(intel,oldKey=>document.querySelector('[data-intel-section="normal"] [data-intel-key]').dataset.intelKey!==oldKey &&
+                document.querySelectorAll('[data-intel-section="normal"] .spell-loot[open] [data-spell]').length===2,previousKey),'Intel refresh keeps the disclosure open');
+            await execute(intel,()=>document.querySelector('[data-intel-section="normal"] [data-spell="Spell: Torpor"]').click());
+            await until(()=>external.includes('https://eqlwiki.com/Torpor'),'scoped Intel spell opens its effect article');
+            await execute(owner,()=>window.eyeOfZommOverlays.control('hide','intel'));
             await clickMarker(true);await until(async()=>(await pane()).names.length===1,'raid instance exact loot');
+            assert(await execute(owner,()=>{
+                const spells=document.querySelector('#map-loot-pane .spell-loot');
+                return !spells.open && spells.querySelector('summary').textContent==='Level 57 Spells' && !spells.textContent.includes('Torpor');
+            }),'Selecting a different instance resets the disclosure and drops prior reports');
             current=await pane();assert.deepEqual(current.names,['Synthetic raid-only prize']);assert(current.text.includes('RAID ZONE'));assert(current.routeHidden,'Raid marker selection also avoids auto-routing');
             await execute(owner,()=>{const sibling=document.createElement('iframe');sibling.id='synthetic-sibling';sibling.srcdoc='<script>parent.postMessage({type:"eoz-rare-mob-selected",name:"Synthetic Keeper",raidInstance:false},parent.location.origin)<\/script>';document.body.appendChild(sibling);});
             await wait(120);assert.deepEqual((await pane()).names,['Synthetic raid-only prize'],'A same-origin sibling frame cannot impersonate the map viewer');
             await clickMarker(false);await until(async()=>(await pane()).names.length===8,'normal loot restored');
             await execute(owner,()=>{document.querySelector('[data-view="settings"]').click();const family=document.querySelector('#settings-font-family');family.value='verdana';family.dispatchEvent(new Event('change',{bubbles:true}));const input=document.querySelector('#settings-font-size');input.value='20';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-view="map"]').click();});
             owner.setContentSize(1024,768);await wait(100);
-            const geometry=await execute(owner,()=>{const pane=document.querySelector('#map-loot-pane');const last=pane.querySelector('.map-loot-item:last-child a');last.scrollIntoView({block:'end'});last.focus();const rect=last.getBoundingClientRect(),panel=pane.getBoundingClientRect();return{window:innerWidth,paneWidth:pane.clientWidth,paneScrollWidth:pane.scrollWidth,paneBounds:{left:panel.left,right:panel.right,top:panel.top,bottom:panel.bottom},last:{left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom},count:pane.querySelectorAll('.map-loot-item').length};});
+            const geometry=await execute(owner,()=>{const pane=document.querySelector('#map-loot-pane');const last=[...pane.querySelectorAll('.map-loot-item a')].at(-1);last.scrollIntoView({block:'end'});last.focus();const rect=last.getBoundingClientRect(),panel=pane.getBoundingClientRect();return{window:innerWidth,paneWidth:pane.clientWidth,paneScrollWidth:pane.scrollWidth,paneBounds:{left:panel.left,right:panel.right,top:panel.top,bottom:panel.bottom},last:{left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom},count:pane.querySelectorAll('.map-loot-item').length};});
             assert(geometry.paneScrollWidth<=geometry.paneWidth+1,'Loot pane must not overflow horizontally at 1024px / 20px');assert(geometry.paneBounds.right<=geometry.window+1);assert(geometry.last.bottom<=geometry.paneBounds.bottom+1&&geometry.last.top>=geometry.paneBounds.top,'The eighth drop is keyboard reachable inside the scroll pane');assert.equal(geometry.count,8);
             await capture('map-loot-large-font-last-drop');
             await execute(owner,()=>document.querySelector('[data-map-loot-route]').click());

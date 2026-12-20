@@ -1,5 +1,7 @@
 # EQLWiki server-side dataset sync
 
+The optional `npc.spellLoot` field carries up to 512 distinct scroll titles, including the `Spell: ` prefix. The exporter reuses anonymous public loot fields, scoped to the applicable zone and instance. These names provide display evidence only. Global source counts and the item catalog are unchanged. Older datasets work without the field. The client ships a reviewed copy of `extensions/EQLClientData/resources/spell-loot-levels.json` from EQLWiki. Refresh it alongside the wiki using the instructions in `docs/EQL_DEVELOPMENT.md` there.
+
 These files build the **EQLWiki - Eye of Zomm** dataset directly from the production MediaWiki installation and mirror it to the public GitHub repository.
 
 No player/client requests are involved in this process, and the exporter itself makes **zero HTTP/API requests** back into EQLWiki.

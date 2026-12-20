@@ -92,3 +92,15 @@ button.plan-star:is([aria-pressed=true],:hover){color:var(--gold2,#ffda79)}
 .overview-npc.list-row>:last-child{font-size:1.2em;color:var(--muted)}
 .overview-npc.list-row:hover,.overview-npc.list-row:focus-visible,.npc-card[data-npc-selected]{border-color:var(--gold2)}
 .overview-npc:focus-visible,.npc-card[data-npc-selected]:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
+.spell-loot{min-width:0;margin-top:.5em;border-top:1px solid #d8b75c35}
+.spell-loot>summary{padding:.45em 0;color:var(--gold2);font-weight:600;cursor:pointer;overflow-wrap:anywhere}
+.spell-loot :is(summary,a,button):focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.spell-list{display:grid;grid-template-columns:minmax(0,1fr);gap:.25em;min-width:0}
+.spell-list a,.spell-link{color:var(--gold);text-decoration:none;text-align:left;overflow-wrap:anywhere}
+.spell-link{background:none;border:none;padding:.15em 0;min-width:0;font:inherit}
+.spell-list a:hover,.spell-link:hover{text-decoration:underline}
+.spell-row{display:flex;align-items:baseline;flex-wrap:wrap;gap:.25em .55em;min-width:0}
+.spell-row small,.spell-level{font-size:.86em;color:var(--muted)}
+.spell-level{margin-inline-start:auto;font-variant-numeric:tabular-nums}
+.spell-list>a{display:flex;align-items:center;gap:.5em}
+.spell-list .known-drop-icon{width:20px;height:20px}

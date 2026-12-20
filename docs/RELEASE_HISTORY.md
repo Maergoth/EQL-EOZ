@@ -1,5 +1,14 @@
 # Browsable release history
 
+The 1.1.2 capture shows the NPC view with the Froglok Ilis Knight spell
+list open. It was captured in Windows Electron using the offline Rowan
+profile, the local catalog and the NPC view in the planning preview.
+It contains no player logs or game files.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.2/spells.png` | 1160 × 755 | `dd62b041eaff4d4066ee4394ea321f68743571ca5671e588edb5bddcb0c7c47b` |
+
 The 1.1.1 illustration shows the second Live Map page with its optional
 choice unchecked. The Windows Electron capture used the synthetic Rowan
 profile and the offline tour check in `scripts/preview-planning.cjs`.

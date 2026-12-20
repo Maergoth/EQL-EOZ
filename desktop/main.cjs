@@ -509,6 +509,13 @@ function validatePack(pack) {
         Number(pack.meta?.schemaVersion) >= 3 &&
         Array.isArray(pack.zones) &&
         Array.isArray(pack.npcs) &&
+        pack.npcs.every(npc => {
+            const names = npc?.spellLoot;
+            return names === undefined || (Array.isArray(names) && names.length <= 512 &&
+                names.every(name => typeof name === 'string' && name.length <= 240 &&
+                    /^Spell: (?!\s)(?!.*\s$)[^\x00-\x1f<>\[\]{}|]+$/.test(name)) &&
+                new Set(names).size === names.length);
+        }) &&
         Array.isArray(pack.items)
     );
 }

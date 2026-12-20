@@ -1,5 +1,7 @@
 # Eye of Zomm contributor handoff
 
+For `v1.1.2`, keep `app/spell-loot-levels.json` byte-identical to the reviewed EQLClientData reference. Run `node tests/spell-loot.mjs` and the native map loot smoke test after changing the catalog or grouping logic. Check the NPC, map and Intel views.
+
 For `v1.1.1`, exercise the corridor and fallback deadlines with
 `node tests/viewer-collision-lazy.mjs`. Run `node tests/route-refresh.mjs`
 and `node tests/map-sync-integration.mjs` to cover narrow gaps, movement

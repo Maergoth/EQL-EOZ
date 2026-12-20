@@ -5,6 +5,7 @@
   ["tests/player-planning.mjs"],
   ["tests/route-refresh.mjs"],
   ["tests/player-tour.mjs"],
+  ["tests/spell-loot.mjs"],
   ["tests/system-fonts.mjs"],
   ["tests/item-stat-presentation.mjs"],
   ["tests/app-update-countdown.mjs"],

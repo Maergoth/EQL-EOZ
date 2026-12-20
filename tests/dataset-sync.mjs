@@ -69,7 +69,7 @@ async function runtime(fetchImpl, options = {}) {
     });
     vm.runInContext(source, context, { filename:mainPath });
     if(options.bundledPack){context.syntheticBootstrapPath=path.join(userData,'synthetic-bootstrap.json');await writeFile(context.syntheticBootstrapPath,JSON.stringify(options.bundledPack));vm.runInContext('bundledBootstrapPath=()=>syntheticBootstrapPath;',context);}
-    const api = vm.runInContext('({ updateStaticDataPack, startDataPackRefresh, stopDataPackRefresh, dataPackRefreshState, readPackState, readResponseBytes, productionPackPath, packStatePath, sendBuffer, automaticWikiCatalog })', context);
+    const api = vm.runInContext('({ validatePack, updateStaticDataPack, startDataPackRefresh, stopDataPackRefresh, dataPackRefreshState, readPackState, readResponseBytes, productionPackPath, packStatePath, sendBuffer, automaticWikiCatalog })', context);
     await mkdir(path.dirname(api.productionPackPath()), { recursive:true });
     return {
         ...api, calls,
@@ -120,6 +120,25 @@ async function runBootstrap(manifest, compressed) {
 
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
+
+test('optional NPC spell loot accepts only bounded, distinct scroll titles', async () => {
+    const schema = JSON.parse(await readFile(path.join(root, 'server/eye-of-zomm-pack.schema.json'), 'utf8'));
+    const field = schema.properties.npcs.items.properties.spellLoot;
+    assert.equal(field.uniqueItems, true);
+    assert.equal(field.maxItems, 512);
+    assert.equal(field.items.maxLength, 240);
+    await withRuntime(() => assert.fail('No network expected'), ({validatePack}) => {
+        const valid = spellLoot => validatePack({...pack('scrolls'), npcs:[{name:'Guardian', zone:'Vale', spellLoot}]});
+        assert.equal(valid(undefined), true);
+        assert.equal(valid(['Spell: Gale', "Spell: Seer's Sight"]), true);
+        for (const name of ['Gale', 'Spell: ', 'Spell:  Gale', 'Spell: Gale ', 'Spell: [[Gale]]', 'Spell: <tag>', 'Spell: Gale\n']) {
+            assert.equal(new RegExp(field.items.pattern).test(name), false);
+            assert.equal(valid([name]), false);
+        }
+        for (const value of [null, 'Spell: Gale', [null], ['Spell: Gale', 'Spell: Gale'], ['Spell: '+'x'.repeat(234)],
+            Array.from({length:513}, (_, i) => 'Spell: Gale '+i)]) assert.equal(valid(value), false);
+    });
+});
 
 test('refresh diagnostics distinguish network, inflation, parse and disk phases without dataset content',async()=>{
     const clock=fakeClock(),compressed=compressedPack('diagnostic-private-version');

@@ -1,4 +1,5 @@
 import { mountParseOptions } from './combat-review.js';
+import {spellRows} from './spell-loot.js';
 import { starMarkup,deltas } from './plan-markup.js';
 // A lightweight native-window renderer. Session ownership and all log reads stay
 // in the main app; opening or reloading a panel cannot create another parser.
@@ -183,12 +184,24 @@ export function renderItem(item = {}, index = 0, context = '') {
     const stats = Object.entries(item.stats || {}).filter(([,value]) => ['string', 'number'].includes(typeof value)).slice(0, 18);
     const statText=(key,value)=>key==='ACCURACY'&&itemAccuracyIsPercent(item)?`${Number(value)>0?'+':''}${value}%`:value;
     const hoverAttrs = `data-item-hover data-item-index="${index}" data-item-context="${attr(context)}" data-item-name="${attr(item.name || 'Unknown item')}" aria-describedby="intel-item-tooltip"`;
-    return `<div class="item-card"><div class="item-heading">${item.advice?.trackable?starMarkup(item.name,item.name,item.advice.saved):''}<button type="button" class="item-icon-button" ${hoverAttrs} aria-label="${attr(`Stats for ${item.name || 'Unknown item'}`)}">${icon ? `<img class="item-icon" src="${attr(icon)}" alt="">` : '<span class="item-icon item-icon-placeholder" aria-hidden="true">◇</span>'}</button><div><button type="button" class="item-name" ${hoverAttrs}>${escapeHtml(item.name || 'Unknown item')}</button><div class="item-meta">${escapeHtml((item.slots || []).join(' · ') || 'Item')}${number(item.tier) ? ` · Tier ${number(item.tier)}` : ' · Base'}</div></div></div>${item.advice?`<div class="plan-changes">${deltas(item.advice.changes||[])} ${escapeHtml(item.advice.owned||'')}${item.advice.needed?' · Needed':''}</div>`:''}${stats.length ? `<div class="item-stats">${stats.map(([key,value]) => `<span${isItemStatModified(item.baseStats?.[key],value,item.tier)?' class="is-scaled"':''}>${escapeHtml(characterItemboxStatLabel(key))} ${escapeHtml(statText(key,value))}</span>`).join(' · ')}</div>` : ''}</div>`;
+    return `<div class="item-card"><div class="item-heading">${item.advice?.trackable?starMarkup(item.name,item.name,item.advice.saved):''}<button type="button" class="item-icon-button" ${hoverAttrs} aria-label="${attr(`Stats for ${item.name || 'Unknown item'}`)}">${icon ? `<img class="item-icon" src="${attr(icon)}" alt="">` : '<span class="item-icon item-icon-placeholder" aria-hidden="true">◇</span>'}</button><div><button type="button" class="item-name" ${hoverAttrs}>${escapeHtml(item.name || 'Unknown item')}</button><div class="item-meta">${item.spellLevel?escapeHtml(item.spellLevel):escapeHtml((item.slots || []).join(' · ') || 'Item')}${item.spellLevel?'':number(item.tier) ? ` · Tier ${number(item.tier)}` : ' · Base'}</div></div></div>${item.advice?`<div class="plan-changes">${deltas(item.advice.changes||[])} ${escapeHtml(item.advice.owned||'')}${item.advice.needed?' · Needed':''}</div>`:''}${stats.length ? `<div class="item-stats">${stats.map(([key,value]) => `<span${isItemStatModified(item.baseStats?.[key],value,item.tier)?' class="is-scaled"':''}>${escapeHtml(characterItemboxStatLabel(key))} ${escapeHtml(statText(key,value))}</span>`).join(' · ')}</div>` : ''}</div>`;
 }
 export function renderItemTooltip(item = {}) {
     return catalogItemboxMarkup(item);
 }
-export function renderIntel(intel = {}, {query = '', expanded = new Set(), loading = new Set(), dropCache = new Map(), errors = new Map(), actionKey = '', collapsedSections = new Set()} = {}) {
+function intelSpells(npc, index, zone, cached, opened, error, key) {
+    if (!npc.spellLabel) return '';
+    const id = JSON.stringify([zone,npc.id || npc.name,isRaidSource(npc)]);
+    const rows = cached?.spells && spellRows(cached.spells,
+        row=>renderItem(cached.items[row.itemIndex],row.itemIndex,`intel:${index}`),
+        (row,label)=>`<button type="button" class="spell-link" data-spell="${attr(row.name)}" data-npc-action="wiki" data-npc-index="${index}">${label}</button>`);
+    const empty = error ? `<button type="button" class="show-more-drops" data-intel-retry="${attr(key)}">Retry loading spells</button>` :
+        cached ? 'No spells available.' : 'Loading spells…';
+    return `<details class="spell-loot" data-spell-source="${attr(id)}"${opened.has(id)?' open=""':''}>
+        <summary>${escapeHtml(npc.spellLabel)}</summary><div class="spell-list">${rows || empty}</div></details>`;
+}
+
+export function renderIntel(intel = {}, {query = '', expanded = new Set(), loading = new Set(), dropCache = new Map(), errors = new Map(), actionKey = '', collapsedSections = new Set(), openSpells = new Set()} = {}) {
     const needle = String(query).trim().toLocaleLowerCase();
     // Distances change as logged positions arrive. Keep the research list in a
     // stable name order while preserving the source index used by its actions.
@@ -201,13 +214,15 @@ export function renderIntel(intel = {}, {query = '', expanded = new Set(), loadi
             const defeated = crawlDefeated(npc,intel);
             const open = !defeated && expanded.has(key);
             const cached = dropCache.get(key);
-            const drops = Array.isArray(cached?.items) ? cached.items : Array.isArray(npc.drops) ? npc.drops : [];
+            const drops = Array.isArray(cached?.items) ? cached.items.slice(0,cached.total) : Array.isArray(npc.drops) ? npc.drops : [];
             const shown = defeated ? [] : open ? drops : drops.slice(0,3);
             const total = number(cached?.total ?? npc.dropCount ?? drops.length);
             const previewCount = Math.min(3,(npc.drops || []).length);
             const pending = open && loading.has(key) && drops.length < total;
             const focused = !defeated && Boolean(intel.focusedNpcId && String(npc.id || npc.name) === String(intel.focusedNpcId));
-            return `<article class="npc-row con-${conKey(npc.con)}${defeated ? ' is-defeated' : ''} ${focused ? 'is-focused' : ''}" data-intel-key="${attr(key)}" ${focused ? 'aria-current="true"' : ''}><div class="npc-summary${!defeated && actionKey === key ? ' is-actions-open' : ''}"><div class="npc-heading"><button type="button" class="npc-name" aria-label="${attr(defeated ? `${npc.name} · defeated in Crawl mode` : `Actions for ${npc.name}`)}" ${defeated ? 'disabled' : `aria-describedby="npc-actions-${index}"`}>${escapeHtml(npc.name)}</button>${raid ? '<span class="raid-source-badge">Raid</span>' : ''}<small>${npc.level || npc.levelMax ? `L${escapeHtml(npc.level || (npc.levelMin === npc.levelMax ? npc.levelMax : `${npc.levelMin}–${npc.levelMax}`))}` : ''}<span data-intel-distance-index="${index}">${Number.isFinite(npc.distance) ? ` · ${fmt(npc.distance)}u` : ''}</span></small></div><div class="npc-meta">${defeated ? 'Defeated · ' : ''}${npc.saved?'★ Saved · ':''}${npc.needed?'Needed · ':''}${npc.lockout?escapeHtml(npc.lockout)+' · ':''}${npc.named ? 'Named' : npc.rare ? 'Rare' : 'NPC'} · ${knownDropLabel({...npc,drops,dropCount:total},intel.myClassOnly,shown.length)}${npc.waypoint ? ' · waypoint available' : ''}</div><div id="npc-actions-${index}" class="row-actions"${defeated ? ' hidden inert' : ''} role="group" aria-label="${attr(`Actions for ${npc.name}`)}"><button type="button" data-feature-ui="npcIntel" data-npc-action="details" data-npc-index="${index}">Details</button><button type="button" data-feature-ui="map" data-npc-action="route" data-npc-index="${index}" ${!intel.canRoute || !npc.waypoint ? 'disabled title="Enable route controls and choose an NPC with a known location"' : ''}>Route</button><button type="button" data-feature-ui="npcIntel" data-npc-action="copy-waypoint" data-npc-index="${index}" ${!npc.waypoint ? 'disabled' : ''}>Copy /waypoint</button><button type="button" data-npc-action="wiki" data-npc-index="${index}">Wiki</button><button type="button" data-feature-ui="map" data-npc-action="map" data-npc-index="${index}" ${!npc.waypoint ? 'disabled title="No known location for this mob"' : 'title="Open native Map at this mob"'}>Map</button></div></div><div class="npc-drop-list" ${pending ? 'aria-busy="true"' : ''}>${shown.map((item,itemIndex) => renderItem(item,itemIndex,`intel:${index}`)).join('')}</div>${!defeated && total > previewCount ? `<button type="button" class="show-more-drops" data-intel-expand="${attr(key)}" data-npc-index="${index}" aria-expanded="${open}">${open ? 'Show Less' : `Show More (${Math.max(0,total - previewCount)})`}</button>` : ''}${pending ? '<div class="npc-meta">Loading remaining drops…</div>' : ''}${open && errors.has(key) ? `<div class="intel-drop-error" role="status">${escapeHtml(errors.get(key))}</div><button type="button" class="show-more-drops" data-intel-retry="${attr(key)}" data-npc-index="${index}">Retry loading drops</button>` : ''}</article>`;
+            return `<article class="npc-row con-${conKey(npc.con)}${defeated ? ' is-defeated' : ''} ${focused ? 'is-focused' : ''}" data-intel-key="${attr(key)}" ${focused ? 'aria-current="true"' : ''}><div class="npc-summary${!defeated && actionKey === key ? ' is-actions-open' : ''}"><div class="npc-heading"><button type="button" class="npc-name" aria-label="${attr(defeated ? `${npc.name} · defeated in Crawl mode` : `Actions for ${npc.name}`)}" ${defeated ? 'disabled' : `aria-describedby="npc-actions-${index}"`}>${escapeHtml(npc.name)}</button>${raid ? '<span class="raid-source-badge">Raid</span>' : ''}<small>${npc.level || npc.levelMax ? `L${escapeHtml(npc.level || (npc.levelMin === npc.levelMax ? npc.levelMax : `${npc.levelMin}–${npc.levelMax}`))}` : ''}<span data-intel-distance-index="${index}">${Number.isFinite(npc.distance) ? ` · ${fmt(npc.distance)}u` : ''}</span></small></div><div class="npc-meta">${defeated ? 'Defeated · ' : ''}${npc.saved?'★ Saved · ':''}${npc.needed?'Needed · ':''}${npc.lockout?escapeHtml(npc.lockout)+' · ':''}${npc.named ? 'Named' : npc.rare ? 'Rare' : 'NPC'} · ${knownDropLabel({...npc,drops,dropCount:total},intel.myClassOnly,shown.length)}${npc.waypoint ? ' · waypoint available' : ''}</div><div id="npc-actions-${index}" class="row-actions"${defeated ? ' hidden inert' : ''} role="group" aria-label="${attr(`Actions for ${npc.name}`)}"><button type="button" data-feature-ui="npcIntel" data-npc-action="details" data-npc-index="${index}">Details</button><button type="button" data-feature-ui="map" data-npc-action="route" data-npc-index="${index}" ${!intel.canRoute || !npc.waypoint ? 'disabled title="Enable route controls and choose an NPC with a known location"' : ''}>Route</button><button type="button" data-feature-ui="npcIntel" data-npc-action="copy-waypoint" data-npc-index="${index}" ${!npc.waypoint ? 'disabled' : ''}>Copy /waypoint</button><button type="button" data-npc-action="wiki" data-npc-index="${index}">Wiki</button><button type="button" data-feature-ui="map" data-npc-action="map" data-npc-index="${index}" ${!npc.waypoint ? 'disabled title="No known location for this mob"' : 'title="Open native Map at this mob"'}>Map</button></div></div><div class="npc-drop-list" ${pending ? 'aria-busy="true"' : ''}>${shown.map((item,itemIndex) => renderItem(item,itemIndex,`intel:${index}`)).join('')}</div>
+                ${defeated ? '' : intelSpells(npc,index,intel.zone,cached,openSpells,errors.has(key),key)}
+                ${!defeated && total > previewCount ? `<button type="button" class="show-more-drops" data-intel-expand="${attr(key)}" data-npc-index="${index}" aria-expanded="${open}">${open ? 'Show Less' : `Show More (${Math.max(0,total - previewCount)})`}</button>` : ''}${pending ? '<div class="npc-meta">Loading remaining drops…</div>' : ''}${open && errors.has(key) ? `<div class="intel-drop-error" role="status">${escapeHtml(errors.get(key))}</div><button type="button" class="show-more-drops" data-intel-retry="${attr(key)}" data-npc-index="${index}">Retry loading drops</button>` : ''}</article>`;
         }).join('') : `<div class="intel-empty">${needle ? 'No matching mobs.' : raid ? 'No raid-instance mobs in this zone.' : 'No matching named or rare mobs.'}</div>`}</div></section>`;
     }).join('');
 }
@@ -328,6 +343,13 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
     }
     const currentIntelNpc = key => (session().intel?.npcs || []).find(npc => intelNpcKey(npc,session().intel) === key);
     const defeatedIntelNpc = npc => session().crawl?.enabled === true && npc?.defeated === true;
+    function onSpellToggle(event) {
+        const group = event.currentTarget;
+        if (!group.open || !group.isConnected) return;
+        const key = group.closest('[data-intel-key]').dataset.intelKey;
+        const npc = currentIntelNpc(key);
+        if (npc && !intelDropCache.has(key) && !intelErrors.has(key)) void loadIntelDrops(npc,key);
+    }
     async function loadIntelDrops(npc,key) {
         if (disposed || defeatedIntelNpc(npc) || state.sessionAvailable !== true || intelLoading.has(key) || !bridge?.action) return;
         const token = Symbol(key);
@@ -336,7 +358,7 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
             const result = await bridge.action('session:intel-drops',{npc:npc.name,zone:session().intel?.zone || session().zone,raidInstance:isRaidSource(npc)});
             if (disposed || intelLoading.get(key) !== token || !currentIntelNpc(key) || defeatedIntelNpc(currentIntelNpc(key))) return;
             if (!Array.isArray(result?.items)) throw new Error(result?.error || 'The remaining drops could not be loaded.');
-            intelDropCache.set(key,{items:result.items,total:number(result.total ?? result.items.length)});
+            intelDropCache.set(key,{items:result.items,total:number(result.total ?? result.items.length),spells:result.spells});
             intelDropRevision++;
             // Keep memory bounded across long sessions with many visited zones.
             while (intelDropCache.size > 80) intelDropCache.delete(intelDropCache.keys().next().value);
@@ -528,11 +550,18 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
             const anchor=[...list.querySelectorAll('[data-intel-key]')].find(row=>row.getBoundingClientRect().bottom>listTop+2),anchorKey=anchor?.dataset.intelKey,anchorOffset=anchor?anchor.getBoundingClientRect().top-listTop:0;
             const active=document.hasFocus()?document.activeElement:null,activeRow=active&&list.contains(active)?active.closest('[data-intel-key]'):null;
             const activeStar=active?.classList?.contains('plan-star')&&active.dataset.value,activeAction=active?.dataset?.npcAction,activeItem=active?.dataset?.itemName,activeTag=active?.tagName,activeWasName=active?.classList?.contains('npc-name'),activeWasExpand=active?.hasAttribute?.('data-intel-expand'),activeWasRetry=active?.hasAttribute?.('data-intel-retry');
-            replace(list, renderIntel(intel,{query:intelQuery,expanded:expandedIntel,loading:intelLoading,dropCache:intelDropCache,errors:intelErrors,actionKey:intelActionKey,collapsedSections:collapsedIntelSections}));
+            const openSpells = new Set([...list.querySelectorAll('[data-spell-source][open]')]
+                .filter(group=>!newFocusEvent || group.closest('[data-intel-key]').dataset.intelKey===key)
+                .map(group=>group.dataset.spellSource));
+            replace(list, renderIntel(intel,{query:intelQuery,expanded:expandedIntel,loading:intelLoading,dropCache:intelDropCache,errors:intelErrors,actionKey:intelActionKey,collapsedSections:collapsedIntelSections,openSpells}));
+            for (const group of list.querySelectorAll('[data-spell-source]')) group.addEventListener('toggle',onSpellToggle);
             intelDistances=[...list.querySelectorAll('[data-intel-distance-index]')];
             if(!newFocusEvent){
                 const rows=[...list.querySelectorAll('[data-intel-key]')],newAnchor=rows.find(row=>row.dataset.intelKey===anchorKey);
-                if(activeRow&&!active?.isConnected){const row=rows.find(row=>row.dataset.intelKey===activeRow.dataset.intelKey),target=activeStar?[...row?.querySelectorAll('.plan-star')||[]].find(button=>button.dataset.value===activeStar):activeAction?[...row?.querySelectorAll('[data-npc-action]')||[]].find(button=>button.dataset.npcAction===activeAction):activeWasName?row?.querySelector('.npc-name'):activeWasExpand?row?.querySelector('[data-intel-expand]'):activeWasRetry?row?.querySelector('[data-intel-retry]'):activeItem?[...row?.querySelectorAll('[data-item-hover]')||[]].find(item=>item.dataset.itemName===activeItem&&item.tagName===activeTag):null;target?.focus({preventScroll:true});}
+                if(activeRow&&!active?.isConnected){const row=rows.find(row=>row.dataset.intelKey===activeRow.dataset.intelKey),target=
+                    active.dataset.spell?[...row?.querySelectorAll('[data-spell]')||[]].find(button=>button.dataset.spell===active.dataset.spell):
+                    active.matches('.spell-loot > summary')?row?.querySelector('.spell-loot > summary'):
+                    activeStar?[...row?.querySelectorAll('.plan-star')||[]].find(button=>button.dataset.value===activeStar):activeAction?[...row?.querySelectorAll('[data-npc-action]')||[]].find(button=>button.dataset.npcAction===activeAction):activeWasName?row?.querySelector('.npc-name'):activeWasExpand?row?.querySelector('[data-intel-expand]'):activeWasRetry?row?.querySelector('[data-intel-retry]'):activeItem?[...row?.querySelectorAll('[data-item-hover]')||[]].find(item=>item.dataset.itemName===activeItem&&item.tagName===activeTag):null;target?.focus({preventScroll:true});}
                 list.scrollTop=newAnchor?list.scrollTop+newAnchor.getBoundingClientRect().top-listTop-anchorOffset:previousScroll;
             }
             refreshItemTooltip();
@@ -686,6 +715,7 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
         if (button.dataset.npcAction) {
             const npc = s.intel?.npcs?.[Number(button.dataset.npcIndex)]; if (!npc || defeatedIntelNpc(npc)) return;
             const command = intelMobAction(button.dataset.npcAction,npc,s.intel?.zone || s.zone);
+            if (button.dataset.spell) command.payload.spell = button.dataset.spell;
             void action(command.action,command.payload);
         }
         if (button.dataset.intelExpand || button.dataset.intelRetry) {

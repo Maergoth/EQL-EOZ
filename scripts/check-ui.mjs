@@ -21,6 +21,9 @@ function visit(directory) {
 visit(root);
 
 for (const file of files) {
+    // Public spell names contain words that are retired in product copy.
+    // The spell-loot tests validate every name and level in this reference.
+    if (file === join(root, 'app/spell-loot-levels.json')) continue;
     const text = readFileSync(file, 'utf8');
     const retiredName = new RegExp(`\\b${'com' + 'panion'}\\b`, 'i');
     if (retiredName.test(text)) throw new Error(`Retired product wording remains in ${file.slice(root.length + 1)}.`);
