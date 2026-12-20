@@ -1,5 +1,66 @@
 # Validation report
 
+## Global loot counts and preview shutdown, December 20, 2026
+
+The 09:34 UTC public pack `20261220T093412Z-592b13b643dc` marked
+all 11,784 source counts incomplete. Two NPCs referenced articles containing
+only their own thumbnails. Replaying the four public revisions showed that
+either [Head of Guard Nash](https://eqlwiki.com/index.php?oldid=203775)
+or [Tier'Dal Chainmail Tunic](https://eqlwiki.com/index.php?oldid=204631)
+alone could make every item uncertain. The exporter treated each as a loot
+group whose membership could include any item.
+
+The [wiki fix](https://github.com/Maergoth/EQLWiki/pull/220) limits uncertainty
+to the matching article for a single, self-named image. It requires a public
+revision and creates no positive drop from the image. Ten PHP suites passed
+on the staging and production versions, including 341 checks for loot counts.
+The [production deployment](https://github.com/Maergoth/EQLWiki/actions/runs/50627480573)
+passed its health check. The installed PHP files matched the tested versions.
+
+### Public refresh
+
+The [public dataset](https://github.com/Maergoth/EQL-EOZ/blob/dataset/manifest.json)
+`20261220T131225Z-08e133a48f82` passed the normal download, SHA-256 and
+release catalog checks. It retained every earlier source list unchanged
+and added one item, Bloodbeast Tooth. Both thumbnail articles retained
+their public revision and an empty list of confirmed drops.
+
+| Evidence in the refreshed index | Titles | Desktop result |
+| --- | ---: | --- |
+| Complete count below six, unambiguous name | 9,937 | Unique |
+| Complete count below six, similar item names | 29 | Review exact titles |
+| Complete count of at least six | 858 | Common |
+| Incomplete count with at least six verified sources | 532 | Common |
+| Incomplete count with fewer than six verified sources | 429 | Review sources |
+
+In total, 10,824 of 11,785 counts were complete. The 961 remaining
+incomplete counts apply to individual items. They include 132 possible
+members of conditional loot groups and the legacy Research catalog.
+No incomplete count produced Unique. A Broken Vine changed from Unique
+at five sources to Common with a proposed sixth in an offline test.
+Players can obtain the new data in **Settings → Updates and wiki → Sync
+with Wiki**. The desktop code below remains unreleased.
+
+### Local desktop checks
+
+On the same 09:34 pack, v1.1.0 disagreed with 95 counts. Ten crossed the
+six-source Common threshold. Distinct wiki pages can share a search spelling.
+The new lookup preserved the exact source lists for all 11,784 titles.
+Resubmitting the NPCs in uppercase for counts below six added no duplicate
+sources across 7,765 checks. A genuine sixth source still establishes Common.
+The release check rejected this earlier pack and identified both unresolved
+groups. Against the refreshed pack the desktop agreed with all 11,785
+NPC lists. Tests also checked revalidation of saved drafts. Different item
+titles keep their own proposed sources, including on a partial retry.
+All 250 source checks passed. The unsigned Windows build passed
+`test:artifact` with the refreshed dataset.
+
+A hidden tour preview outlived its output pipe. Repeated `EPIPE` failures
+opened Electron error dialogs. The unattended preview now exits after its
+own assertions. Tests with connected and closed output pipes left no
+preview running and recorded no fatal error. The change is confined to
+the preview tool.
+
 ## Local follow-up to 1.1.0, December 20, 2026
 
 The baseline was the published v1.1.0 tag at `4ed4147`. This follow-up
@@ -27,10 +88,10 @@ The packaged and source reruns passed with the existing timing and OCR assertion
 
 The public dataset `20261219T083416Z-5a4e0635649b` passed the catalog
 checks with 137 zones, 9,870 NPCs and 11,626 item records. All 11,780
-titles in its broader loot index had incomplete source counts. The catalog
-check now warns about this condition. A lower bound of six distinct monsters
-still proves Common for 1,390 titles. The pack alone cannot prove Unique.
-The exporter or its source data needs investigation before the next refresh.
+titles in its broader loot index had incomplete source counts. At least six
+distinct monsters established Common for 1,390 titles. This earlier pack
+could not establish Unique. The December 20 investigation above covers the
+cause and the fix.
 
 The project's dependency audit passed its high-severity threshold. npm
 reported 12 moderate findings in development dependencies. The suggested

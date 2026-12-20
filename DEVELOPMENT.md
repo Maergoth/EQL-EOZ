@@ -36,6 +36,11 @@ profile with a synthetic character, gear, log and zone. This preview
 blocks external network requests inside the app. The real
 first-run prompt is covered separately by `npm run test:window-lifecycle`.
 
+For an unattended preview smoke test, use `npm run test:planning -- --tour`.
+It opens the first page, checks the Live Map opt-out and exits on its own.
+Use the full `npm run test:planning` for all 26 pages. A closed output
+pipe ends the unattended check without opening an Electron error dialog.
+
 Keep optional sections in `app/player-tour.js` keyed by the corresponding
 `FEATURE_CATALOG` ID. The ID supplies the label and the Settings change.
 Use the shared save hook so pending edits are flushed before a tool stops.
@@ -792,6 +797,14 @@ publication is tag-bound; an ordinary main build is not proof that a release
 was published. Preserve existing release assets/tags and use the existing updater
 selection rules. See [producer responsibilities](server/README.md),
 [shared formulas](docs/SHARED_ITEM_SCALING.md) and [signing](SIGNING.md).
+
+On a publishing run the release coordinator checks the shared public pack
+with `node scripts/check-catalog-relevance.mjs --release` before distributing
+it to the platform builds. A complete loss of verified global loot counts
+blocks publication. Ordinary catalog checks still report the affected
+groups and continue validating the other data. Both checks compare the
+desktop's resolved NPC titles with every list in the global index,
+including item titles with no browse card.
 
 ## Implementation style
 

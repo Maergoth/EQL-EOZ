@@ -713,19 +713,29 @@ class WikiClient {
         await this.persist();return{...safePlan(plan),skipped:true};
     }
     async revalidatePendingContribution(plan,{automaticAttempt=false,initialStates=null}={}){
-        const {contributionNpcLootEntries,contributionZoneLootEntries,contributionNpcReferences,contributionTemplates,contributionNpcLootSetCoverage,contributionZoneLootSetCoverage,contributionZoneHasLootRow,contributionItemHasStats,assertZoneCreationLayout}=await models(),{createWikiResolver,wikiPageTitleKey}=await import('../app/wiki-identity.js'),{classifyCachedLoot}=await import('../app/loot-classification.js'),{isOwnedPetName}=await import('../app/generated-pets.js');
+        const {contributionNpcLootEntries,contributionZoneLootEntries,contributionNpcReferences,contributionTemplates,contributionNpcLootSetCoverage,contributionZoneLootSetCoverage,contributionZoneHasLootRow,contributionItemHasStats,assertZoneCreationLayout}=await models(),{createWikiResolver,wikiPageTitleKey}=await import('../app/wiki-identity.js'),{classifyCachedLoot,lootItemTitle}=await import('../app/loot-classification.js'),{isOwnedPetName}=await import('../app/generated-pets.js');
         const {validateItemBaseReview}=await import('../app/item-base-review.js'),{tierZeroRecoveryNoteMatches}=await import('../app/contribution-tier-zero.js');
         const itemStats=source=>contributionTemplates(source,'Itempage').flatMap(template=>template.fields.filter(field=>field.name.toLowerCase()==='statsblock').map(field=>field.value.replace(/\r\n?/g,'\n').trim()));
         const catalog=await this.getItemCatalog?.()||{},resolver=createWikiResolver(catalog),states=new Map(),pending=new Map();
         const manualReview=plan.npcNameReview?.schemaVersion===1&&plan.npcNameReview.manual===true&&plan.matchesReviewed===true&&!plan.automaticSource&&!plan.automaticItem;
-        const identity=(kind,title)=>wikiPageTitleKey(resolver.resolve(kind,title).canonicalTitle||title),entryKey=entry=>entry.card+'|'+(entry.instance||'normal')+'|'+entry.kind+'|'+identity('item',entry.itemTitle),referenceKey=entry=>entry.kind+'|'+(entry.card||'')+'|'+(entry.instance||'normal')+'|'+identity('item',entry.itemTitle||'')+'|'+identity('npc',entry.npcTitle);
+        const identity=(kind,title)=>{
+            const resolved=resolver.resolve(kind,title);
+            return wikiPageTitleKey(kind==='item'?lootItemTitle(catalog,title,resolved):resolved.canonicalTitle||title);
+        };
+        const entryKey=entry=>entry.card+'|'+(entry.instance||'normal')+'|'+entry.kind+'|'+identity('item',entry.itemTitle),referenceKey=entry=>entry.kind+'|'+(entry.card||'')+'|'+(entry.instance||'normal')+'|'+identity('item',entry.itemTitle||'')+'|'+identity('npc',entry.npcTitle);
         const allLootEntries=source=>[...contributionNpcLootEntries(source),...contributionZoneLootEntries(source)];
         const itemStatsChecks=new Map(),verifyZoneItemStats=async title=>{
             if(contributionItemHasStats(catalog,title))return true;const key=identity('item',title);if(itemStatsChecks.has(key))return itemStatsChecks.get(key);
             const planned=plan.pages.find(page=>identity('item',page.title)===key&&contributionTemplates(page.afterText,'Itempage').length),source=planned?planned.afterText:(await this.page(title))?.content;
             const result=contributionItemHasStats(catalog,title,source||'');itemStatsChecks.set(key,result);return result;
         };
-        const addSource=(itemTitle,npcTitle)=>{if(!itemTitle||!npcTitle)return;const npc=resolver.resolve('npc',npcTitle).canonicalTitle||npcTitle;if(isOwnedPetName(npc))return;const key=identity('item',itemTitle);if(!pending.has(key))pending.set(key,[]);pending.get(key).push(npc);};
+        const addSource=(itemTitle,npcTitle)=>{
+            if(!itemTitle||!npcTitle||isOwnedPetName(resolver.resolve('npc',npcTitle).canonicalTitle||npcTitle))return;
+            const key=identity('item',itemTitle);
+            if(!pending.has(key))pending.set(key,[]);
+            // Preserve the submitted spelling for the classifier's ambiguity check.
+            pending.get(key).push(npcTitle);
+        };
         // Own confirmed edits remain positive evidence while the next GitHub
         // dataset is pending, including already-applied pages of this retry.
         for(const page of plan.pages){
@@ -769,7 +779,7 @@ class WikiClient {
                 const covered=(entry.sourceKind==='zone'?contributionZoneLootSetCoverage:contributionNpcLootSetCoverage)(page.beforeText,entry.itemTitle,entry.instance||'normal',{pack:catalog,resolver,card:entry.card});
                 if(covered)throw new WikiError('loot-review',entry.itemTitle+' is already covered by the listed '+covered.setTitle+' set. Prepare a fresh Preview without the redundant individual loot entry.');
                 if(beforeEntries.some(prior=>prior.card===entry.card&&(prior.instance||'normal')===(entry.instance||'normal')&&identity('item',prior.itemTitle)===identity('item',entry.itemTitle)&&prior.kind!==entry.kind))throw new WikiError('loot-review','This saved plan changes an existing authored loot classification. Prepare a fresh Preview preserving its current section.');
-                const proof=classifyCachedLoot(catalog,entry.itemTitle,pending.get(identity('item',entry.itemTitle))||[]);
+                const proof=classifyCachedLoot(catalog,entry.itemTitle,pending.get(identity('item',entry.itemTitle))||[],{resolver});
                 if(proof.kind!==entry.kind)throw new WikiError('loot-review',entry.itemTitle+': '+(proof.kind?'the cached global count now requires '+(proof.kind==='common'?'Common Loot':'Unique Loot')+'.':proof.reason)+' Prepare a fresh Preview before publishing this saved plan.');
                 if(entry.sourceKind==='zone'&&entry.kind==='unique'){
                     if(!contributionZoneHasLootRow(page.beforeText,'unique',{card:entry.card}))throw new WikiError('loot-review','Automatic zone Unique Items population needs a pre-existing summary row. Prepare a fresh Preview without adding this section.');

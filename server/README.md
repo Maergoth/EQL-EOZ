@@ -279,6 +279,21 @@ both `source`/`possibleSource` revisions; a literal self-title stub uses
 and never establish a positive member/drop cross-product. Unsupported or missing
 catalogs fail closed. These additive fields retain count v2 and set v1 schemas.
 
+A self-title stub may be a single literal image whose filename matches
+its article. Supported extensions include PNG, JPEG, JPG, GIF and WebP.
+Only the bare image or a single `thumb` or `thumbnail` option qualifies.
+The filename alone never creates a drop. The exporter records the public
+revision, keeps the article uncertain and leaves unrelated counts intact.
+Captions, different names, extra markup and hidden sources do not qualify.
+
+The build log reports how many global counts were verified and the
+aggregate reasons for an incomplete scan. If coverage falls to zero,
+`npm run test:catalog` lists unbounded group examples with their public
+revision IDs. After refreshing the pack, run
+`npm run test:catalog -- --release` to verify the publication check.
+Individual counts can still be incomplete. A pack with no complete
+counts is unsuitable for a new desktop release.
+
 The curated zone/map catalog is augmented from canonical current public
 Category:Zones pages, including normal zones without raids. New records have no
 invented viewer ID/name. Only a single literal normal-overview `/who` row can

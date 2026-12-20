@@ -7,6 +7,8 @@ describe behavior at that release, including workflows replaced in later version
 
 ## Unreleased
 
+- A wiki page containing only its own thumbnail no longer prevents unrelated items from receiving verified loot counts. The image alone does not confirm a drop.
+- Loot counts now keep distinct wiki pages separate when their names differ in capitalization or apostrophes. Ambiguous new sources still need review.
 - Explore the app before choosing your game folder. The tour now covers all eleven optional features. Each section lets you turn its feature off. Settings keeps your saved data and lets you bring it back.
 - Overview waits for a zone before listing nearby NPCs. Combat events show who hit whom and which spell wore off.
 - Character sharing waits for the photo review to finish. Viewing an already shared photo keeps the completed Share button disabled.

@@ -5,6 +5,15 @@ const {app,BrowserWindow,session}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {gunzipSync}=require('node:zlib');
 const root=path.resolve(__dirname,'..'),check=process.argv.includes('--check');
+// Windows can close the launching shell's pipes before a preview writes
+// its readiness message. Never let this open a modal Electron error box.
+// This applies only to the preview's output streams, never to app errors.
+for(const stream of [process.stdout,process.stderr]){
+    stream.on('error',error=>{
+        if(error.code!=='EPIPE')throw error;
+        if(check)app.exit(1);
+    });
+}
 const preview=path.join(root,'.local','ux-preview');
 fs.mkdirSync(preview,{recursive:true});
 const dir=fs.mkdtempSync(path.join(preview,'run-')),profile=path.join(dir,'profile');
@@ -108,8 +117,26 @@ async function inspect(){
         await click('#start-player-tour');
         await wait(()=>run(()=>document.querySelector('#player-tour').dataset.step==='overview'),'opening tour page');
     };
-    if(!check&&(process.argv.includes('--playtest')||process.argv.includes('--tour'))){
-        if(process.argv.includes('--tour'))await startTour();
+    const tour=process.argv.includes('--tour');
+    if(tour||(!check&&process.argv.includes('--playtest'))){
+        if(tour)await startTour();
+        // A test owns its lifetime. It never waits for a console reader
+        // to notice a message and close a hidden interactive preview.
+        if(check){
+            await click('[data-tour-skip-section]');
+            await click('[data-tour-skip-section]');
+            await click('[data-tour-forward]');
+            assert.deepEqual(await run(()=>({
+                step:document.querySelector('#player-tour').dataset.step,
+                label:document.querySelector('[data-tour-choice-label]').innerText,
+                hidden:document.querySelector('.player-tour-choice').hidden,
+                checked:document.querySelector('[data-tour-disable]').checked,
+                viewer:document.querySelector('#zone-viewer').hasAttribute('src')
+            })),{step:'route',label:'Disable Live Map when I select Next Page',hidden:false,checked:false,viewer:false});
+            assert.deepEqual(errors,[]);
+            console.log('EOZ_TOUR_PREVIEW_OK');
+            app.quit();return;
+        }
         owner.setTitle('Eye of Zomm · Local preview · Rowan');
         owner.show();owner.focus();console.log('EOZ_PREVIEW_READY '+dir);return;
     }

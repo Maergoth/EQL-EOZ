@@ -4,7 +4,7 @@ import {classifyCachedLoot,cachedLootKindLabel} from '../app/loot-classification
 import {createWikiResolver} from '../app/wiki-identity.js';
 import {buildContributionDraft,extractContributionBlueprints,patchContributionPrimary,patchContributionRelationship,contributionZoneLootEntries} from '../app/contribution-model.js';
 import {contributionLootMarkup} from '../app/contribution-editor.js';
-import {assertGlobalLootCountContract} from '../scripts/global-loot-count-contract.mjs';
+import {assertGlobalLootCountContract,globalLootWarning} from '../scripts/global-loot-count-contract.mjs';
 const require=createRequire(import.meta.url),{WikiClient}=require('../desktop/wiki-client.cjs');
 const npcNames=Array.from({length:6},(_,index)=>'Synthetic Guardian '+index);
 function pack(count,{complete=true,modern=true}={}){
@@ -40,6 +40,79 @@ assert.equal(classifyCachedLoot(pack(5),'Missing Item').kind,null,'A missing ite
 const statless=pack(6);statless.items=[];statless.lootSourceCounts={'Synthetic Shared Powder':{lootSourceCount:6,lootSourceCountComplete:true,lootSourceNpcs:npcNames}};assert.equal(classifyCachedLoot(statless,'Synthetic Shared Powder').kind,'common','Statless items retain global counts without a browse-item record');
 statless.lootSourceCounts['Missing Item']={lootSourceCount:2,lootSourceCountComplete:true,lootSourceNpcs:npcNames.slice(0,2)};assert.equal(classifyCachedLoot(statless,'Missing Item').kind,'unique','An explicit global index entry can cover an item known only from authored NPC loot');
 const gated=pack(5);gated.lootSourceCounts={'Synthetic Shared Powder':{lootSourceCount:5,lootSourceCountComplete:true,lootSourceNpcs:npcNames.slice(0,5)},'Statless Shared Material':{lootSourceCount:6,lootSourceCountComplete:false,lootSourceNpcs:npcNames}};assert.deepEqual(assertGlobalLootCountContract(gated),{items:2,richItems:1,complete:1,incomplete:1,commonLowerBounds:1});
+assert.equal(globalLootWarning(gated,assertGlobalLootCountContract(gated)),'','Individual incomplete counts are expected');
+const noProof=structuredClone(gated);
+noProof.items[0].lootSourceCountComplete=noProof.lootSourceCounts['Synthetic Shared Powder'].lootSourceCountComplete=false;
+noProof.lootSets={
+    'Unresolved group':{complete:false,possibleItemsComplete:false,source:{revisionId:191}},
+    'Known stub':{complete:false,possibleItemsComplete:true},
+    'Finite group':{complete:true}
+};
+const warning=globalLootWarning(noProof,assertGlobalLootCountContract(noProof));
+assert.match(warning,/None of the 2 item titles/);
+assert.match(warning,/Unresolved group.*revision 191/);
+assert.doesNotMatch(warning,/Known stub|Finite group/);
+assert.equal(classifyCachedLoot(noProof,'Statless Shared Material').kind,'common','A lower bound of six is still useful');
+assert.equal(classifyCachedLoot(noProof,'Synthetic Shared Powder').complete,false);
+// Display names can merge distinct wiki titles. The full exported count
+// index retains exact identities even if one title has no rich item card.
+const spellings=pack(6);
+spellings.lootSourceCounts={
+    'Synthetic Shared Powder':{lootSourceCount:6,lootSourceCountComplete:true,lootSourceNpcs:npcNames},
+    'Synthetic shared Powder':{lootSourceCount:2,lootSourceCountComplete:false,lootSourceNpcs:npcNames.slice(0,2)},
+    "Keeper's Ring":{lootSourceCount:2,lootSourceCountComplete:true,lootSourceNpcs:npcNames.slice(0,2)},
+    'Keeper`s Ring':{lootSourceCount:6,lootSourceCountComplete:true,lootSourceNpcs:npcNames}
+};
+spellings.items.push({name:"Keeper's Ring",wikiTitle:"Keeper's Ring"});
+assert.equal(classifyCachedLoot(spellings,'Synthetic Shared Powder').kind,'common');
+const lower=classifyCachedLoot(spellings,'Synthetic_shared_Powder');
+assert.equal(lower.itemTitle,'Synthetic shared Powder');
+assert.equal(lower.count,2);
+assert.equal(lower.kind,null,'A separate count cannot borrow Common or completeness from a similarly spelled item');
+assert.equal(classifyCachedLoot(spellings,'Keeper`s Ring').kind,'common');
+assert.equal(classifyCachedLoot(spellings,"Keeper's Ring").kind,'unique');
+assert.equal(classifyCachedLoot(spellings,'Powder Alias').kind,'common','Ordinary aliases still resolve to the canonical item');
+const twoCards=structuredClone(spellings);
+twoCards.items.push({name:'Keeper`s Ring',wikiTitle:'Keeper`s Ring'});
+const review=cachedLootKindLabel(twoCards,"Keeper's Ring");
+assert.equal(review.proof.count,2,'Keep the exact recorded count under name ambiguity');
+assert.equal(review.proof.kind,null,'An ambiguous name still requires review before declaring Unique');
+assert.match(review.label,/review the exact item and monster titles/i);
+assert.doesNotMatch(review.proof.reason,/sync/i,'A complete count with a spelling collision does not need a new dataset');
+const distinct=pack(6);
+const pages=['A Sentinel','A sentinel'];
+distinct.npcs.push(...pages.map(wikiTitle=>({name:wikiTitle,wikiTitle})));
+distinct.items[0].lootSourceNpcs=[...npcNames.slice(0,4),...pages];
+distinct.meta.wikiRelationshipCoverageVersion=1;
+distinct.wikiRelationshipCoverage=Object.fromEntries(pages.map((wikiTitle,i)=>[wikiTitle,{
+    schemaVersion:1,kind:'npc',wikiTitle,revisionId:i+1,complete:false
+}]));
+assert.equal(classifyCachedLoot(distinct,'Synthetic Shared Powder').kind,'common','Separate revision-backed NPC titles retain their exact counts');
+const missingRevision=structuredClone(distinct);
+delete missingRevision.wikiRelationshipCoverage[pages[0]].revisionId;
+assert.equal(classifyCachedLoot(missingRevision,'Synthetic Shared Powder').kind,null,'No positive evidence from a folded match without a revision');
+const pending=structuredClone(distinct);
+pending.items[0].lootSourceNpcs.pop();
+pending.items[0].lootSourceCount=5;
+assert.equal(classifyCachedLoot(pending,'Synthetic Shared Powder',['A SENTINEL']).kind,null,'Ambiguous proposed sources are never confirmed by the count index');
+const oneRichCard=structuredClone(distinct);
+oneRichCard.npcs.pop();
+assert.equal(classifyCachedLoot(oneRichCard,'Synthetic Shared Powder').recordedCount,6,'A flat spelling cannot override a canonical NPC with a verified revision');
+oneRichCard.items[0].lootSourceNpcs.splice(4,1);
+oneRichCard.items[0].lootSourceCount=5;
+const conflict=classifyCachedLoot(oneRichCard,'Synthetic Shared Powder',['A sentinel']);
+assert.equal(conflict.count,5,'A display match must not add a sixth source for a repeated canonical name');
+assert.equal(conflict.kind,null,'Conflicting proposed identities remain subject to review');
+assert.match(conflict.reason,/similar names/i);
+for(const name of ['A SENTINEL','A_sentinel']){
+    const repeatedName=classifyCachedLoot(oneRichCard,'Synthetic Shared Powder',[name]);
+    assert.equal(repeatedName.count,5,'Changing case or whitespace cannot turn one recorded NPC into two');
+    assert.equal(repeatedName.kind,null,'A competing page found only by display spelling needs review');
+}
+assert.equal(classifyCachedLoot(oneRichCard,'Synthetic Shared Powder',['A Sentinel']).kind,'common','The exact other page has both a typed match and a public revision');
+const newProposals=classifyCachedLoot(pack(4),'Synthetic Shared Powder',['A New Arrival','A NEW ARRIVAL']);
+assert.equal(newProposals.count,5,'Repeated new names must not inflate the proposed count');
+assert.equal(newProposals.kind,null);
 for(const mutate of [
     value=>delete value.meta.lootSourceCountsVersion,
     value=>{value.lootSourceCounts={};},
@@ -68,6 +141,27 @@ const client=new WikiClient({getItemCatalog:async()=>pack(5),fetchImpl:async()=>
 proof=await client.classifyGlobalLoot({title:'Synthetic Shared Powder',pageId:9,revision:30},[{title:'Synthetic Guardian 5',pageId:6}]);
 assert.equal(proof.kind,'common');assert.equal(proof.count,6);assert.equal(proof.source,'cached-wiki-dataset');assert.equal(networkCalls,0,'Native classification makes no live wiki request');
 const noCatalog=new WikiClient({fetchImpl:async()=>{networkCalls++;throw Error('No network permitted');}});assert.equal((await noCatalog.classifyGlobalLoot({title:'Synthetic Shared Powder',pageId:9,revision:30})).kind,null);assert.equal(networkCalls,0);
+
+// The native retry path rechecks all saved edits, including pages that have
+// already been written. Preserve the source and item titles until classified.
+const savedPage=(title,item,status='pending')=>({
+    id:title,title,role:'primary',operation:'update',status,
+    beforeText:'{{Namedmobpage|name='+title+'|common_loot=?}}',
+    afterText:'{{Namedmobpage|name='+title+'|common_loot={{:'+item+'}}}}'
+});
+async function recheck(catalog,pages){
+    const initialStates=new Map(pages.map(page=>[page.id,{title:page.title,namespace:0,missing:false,content:page.beforeText,revision:1}]));
+    const retry=new WikiClient({getItemCatalog:async()=>catalog,fetchImpl:async()=>{throw Error('Unexpected request during local recheck');}});
+    return retry.revalidatePendingContribution({matchesReviewed:true,pages},{initialStates});
+}
+await recheck(oneRichCard,[savedPage('A Sentinel','Synthetic Shared Powder')]);
+await assert.rejects(recheck(oneRichCard,[savedPage('A SENTINEL','Synthetic Shared Powder')]),error=>error.code==='loot-review','A retry must not turn a folded spelling into an exact sixth source');
+const split=pack(4);
+split.lootSourceCounts=Object.fromEntries(['Synthetic shared Powder','Synthetic Shared Powder'].map(title=>[title,{
+    lootSourceCount:4,lootSourceCountComplete:true,lootSourceNpcs:npcNames.slice(0,4)
+}]));
+await assert.rejects(recheck(split,[savedPage(npcNames[4],'Synthetic shared Powder','applied'),savedPage(npcNames[5],'Synthetic Shared Powder')]),error=>error.code==='loot-review','One pending monster per distinct item cannot justify Common for both');
+await recheck(split,[savedPage(npcNames[4],'Synthetic Shared Powder','applied'),savedPage(npcNames[5],'Synthetic Shared Powder')]);
 
 const blueprints=extractContributionBlueprints('=== NPC Page Blueprint ===\n<pre>{{Namedmobpage|name=}}</pre>');
 const unclassified={kind:'npc',name:'Synthetic Guardian 5',zone:'First Vale',instance:'normal',fields:{location:{value:'1, 2, 3',confirmed:true},knownLoot:{value:['Synthetic Shared Powder'],confirmed:true}}};
