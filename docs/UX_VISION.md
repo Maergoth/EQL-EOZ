@@ -1,5 +1,7 @@
 # Eye of Zomm — Product and UX Vision
 
+In `v1.1.3`, a single weapon comparison keeps the empty slot and own amplification visible while the player tests donors. Changes to damage and the shared classes sit beside each choice.
+
 In `v1.1.2`, long scroll lists start closed so ordinary equipment stays visible. The level range is the control for opening the list. Each spell keeps its own link and learning levels.
 
 In `v1.1.1`, players can browse before choosing a folder and skip any

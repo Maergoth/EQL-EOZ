@@ -1,5 +1,11 @@
 # Browsable release history
 
+The 1.1.3 image shows the Items comparison for Gnoll Slayer (final) and Arydryidriyorn in Windows Electron. It uses a synthetic ranger and the public catalog with network requests blocked.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.3/amplification.png` | 858 × 398 | `c1046029fa15229b889486fa71d5904ffcbf75d426aa99a3fa562ec83156fb5e` |
+
 The 1.1.2 capture shows the NPC view with the Froglok Ilis Knight spell
 list open. It was captured in Windows Electron using the offline Rowan
 profile, the local catalog and the NPC view in the planning preview.

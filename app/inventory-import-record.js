@@ -1,4 +1,4 @@
-import {CHARACTER_SLOTS,normalizeCharacterCandidate,normalizeCharacterAugment,characterCatalogPatch} from './character-model.js';
+import {CHARACTER_SLOTS,normalizeCharacterCandidate,normalizeCharacterAugment,characterCatalogPatch,importedAmplification} from './character-model.js';
 import {INVENTORY_STREAM_LIMITS} from './inventory-stream-parser.js';
 
 const clone=value=>value===undefined?undefined:JSON.parse(JSON.stringify(value));
@@ -102,7 +102,7 @@ export function mergeImportedInventoryRow({entry,children=entry?.augments||[],pr
     const getPatch=(row,provided)=>inventoryCatalogPatch(row,provided??(typeof resolveItem==='function'?resolveItem(clone(row)):null));
     const patch=getPatch(physical,resolution||(catalogItem?{item:catalogItem,icon}:null)),previous=previousCard?clone(previousCard):null;
     const reject=(row,reason='wiki-item-missing',slot=physical.slot)=>rejected.push({name:row.name,baseName:row.baseName,tier:row.tier,itemId:row.itemId,location:row.location,...(slot?{slot}:{}),reason});
-    const socketPatch={};
+    const socketPatch=importedAmplification(entry,socketChildren.map(child=>child.entry));
     if(entry.contentsSeparate){
         const manual=(previous?.augments||[]).filter(augment=>!augment.inventoryOrigin);
         const provenEmpty=entry.contentsSeparate==='container'&&!manual.length;

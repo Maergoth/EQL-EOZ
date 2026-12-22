@@ -2,14 +2,19 @@ import assert from 'node:assert/strict';
 import './inventory-parent-classification.mjs';
 import './character-storage-capacity.mjs';
 import {parseInventoryExport} from '../app/inventory-export.js';
-import {createCharacterModel,characterEquipmentEligibility,CHARACTER_STORAGE_KEY,CHARACTER_SLOTS} from '../app/character-model.js';
+import {createCharacterModel,characterEquipmentEligibility,characterItemStats,CHARACTER_STORAGE_KEY,CHARACTER_SLOTS} from '../app/character-model.js';
+import {resolveInventoryCatalog,characterCatalogCard} from '../app/character-catalog.js';
+import {characterItemStatBodyMarkup} from '../app/character-inventory-view.js';
+import {mergeImportedInventoryRow} from '../app/inventory-import-record.js';
 
 const memory=()=>{const data=new Map();return {getItem:key=>data.get(key)||null,setItem:(key,value)=>data.set(key,value)};};
 const labels=['Any Slot','Ear','Head','Face','Ear','Neck','Shoulders','Arms','Back','Wrist','Wrist','Range','Hands','Primary','Secondary','Fingers','Fingers','Chest','Legs','Feet','Waist','Ammo','Any Slot'];
-function fixture({headSockets=[],head='Synthetic Export Cap +3',headId=101,extra=[]}={}){
+function fixture({headSockets=[],head='Synthetic Export Cap +3',headId=101,primary,primarySockets=[],extra=[]}={}){
     const worn=labels.map((location,index)=>{
         let name='Empty',id=0;if(index===2){name=head;id=headId;}if(index===1||index===4){name='Synthetic Equal Ear +4';id=202;}
+        if(index===13&&primary){name=primary;id=301;}
         const lines=[[location,name,id,id?1:0,11].join('\t')];
+        if(index===13)lines.push(...primarySockets);
         if(index===2)lines.push(...headSockets);
         if(index===1)lines.push('Ear-Slot2\tSynthetic Edge (Exaltation) +2\t702\t1\t0','Ear-Slot7\tEmpty\t0\t0\t0','Ear-Slot10\tSynthetic Spark (Exaltation)\t703\t1\t0');
         if(index===4)lines.push('Ear-Slot1\tSynthetic Other (Exaltation)\t704\t1\t0');return lines.join('\n');
@@ -29,6 +34,60 @@ for(const [slot,expected] of [[10,false],[11,true]]){
     assert(test.applyInventoryExport(parsedTop,{resolveItem,file}).ok);
     const state=test.snapshot(),top=state.candidates.find(card=>card.id===state.equipment.head);
     assert.equal(top.tier,11);assert.equal(top.amplified,expected,'Slot '+slot+' on an imported +11');
+}
+{
+    const host={name:'Synthetic Sword',slots:['PRIMARY'],stats:{DMG:15,DELAY:40,SV_DISEASE:25}};
+    const donor={name:'Synthetic Knife',slots:['PRIMARY'],stats:{DMG:12,DELAY:21,STR:8,WIS:8,HP:50}};
+    const hammer={name:'Synthetic Hammer',slots:['PRIMARY'],stats:{DMG:4,DELAY:60}};
+    const primarySockets=['Primary-Slot10\tSynthetic Hammer (Exaltation)\t310\t1\t0','Primary-Slot11\tSynthetic Knife (Exaltation) +3\t311\t1\t0'];
+    const pack={items:[host,hammer,donor]},weapon=fixture({primary:host.name+' +11',primarySockets});
+    const resolver=source=>row=>resolveInventoryCatalog(source,row.baseName,{socket:row.group==='augment'});
+    const test=createCharacterModel({storage:memory()});
+    assert(test.applyInventoryExport(weapon,{resolveItem:resolver(pack),file}).ok);
+    const state=test.snapshot(),card=state.candidates.find(card=>card.id===state.equipment.primary);
+    const entry={...weapon.equipment.find(row=>row.slot==='primary'),group:'equipment'};
+    const native=(items=pack.items,options={})=>mergeImportedInventoryRow({entry,id:card.id,now:card.createdAt,resolveItem:resolver({items}),...options}).card;
+    assert.deepEqual(native(),card,'Native and legacy sparse socket imports agree');
+    const read=characterItemStats(card);
+    assert.deepEqual(read.stats,{DMG:36,DELAY:40,ACCURACY:27.5,SV_DISEASE:52,SV_CORRUPTION:2,HP:10,STR:1,WIS:1});
+    assert.match(characterItemStatBodyMarkup(card),/Estimated with the equipped Amplification/);
+    assert.match(characterItemStatBodyMarkup(card),/\+1 heroic STR, \+1 heroic WIS/);
+    assert.equal(characterItemStats({...card,amplified:false,amplificationSlot:undefined}).stats.DMG,36,'Old native exports retain their physical slot');
+    assert.equal(characterItemStats({...card,tier:10}).stats.DMG,30);
+    assert.equal(characterItemStats({...card,statBasis:'catalog-tier-preview',amplified:false}).stats.DMG,31);
+    const enchanted={...host,wikiTitle:'Synthetic_Sword',stats:{DMG:15,DELAY:40,AC:15,MP:25,END:30,BACKSTAB_DMG:15}};
+    const twin={...donor,stats:{...enchanted.stats}},twins=[enchanted,hammer,twin];
+    const ownEntry=structuredClone(entry);
+    Object.assign(ownEntry.augments[1],{name:host.name+' (Exaltation) +3',baseName:host.name+' (Exaltation)'});
+    const own=native(twins,{entry:ownEntry});
+    assert.deepEqual(characterItemStats(own).stats,{DMG:34,DELAY:40,AC:34,MP:57,END:69,BACKSTAB_DMG:26,ACCURACY:27.5,SV_CORRUPTION:13},'An exact self donor keeps the weapon’s own amplification bonuses');
+    assert.deepEqual(characterItemStats(native(twins)).stats,{DMG:34,DELAY:40,AC:31,MP:52,END:63,BACKSTAB_DMG:23,ACCURACY:27.5,SV_CORRUPTION:13},'An identical stat block on a different article remains a swap');
+    assert.equal(characterItemStats(native([...twins,{...enchanted,name:host.name+' (final)',wikiTitle:host.name+' (final)'}],{entry:ownEntry})).uncertainAll,true,'A shared ambiguous export name cannot prove self amplification');
+    const procOnly=native(pack.items,{entry:{...entry,augmentSlots:1,augments:entry.augments.slice(0,1)}});
+    assert.equal(characterItemStats(procOnly).stats.DMG,31,'Proc slot is never an Amplification donor');
+    const bare={...entry};delete bare.augmentSlots;delete bare.augments;
+    assert.equal(characterItemStats(native(pack.items,{entry:bare,previousCard:card})).stats.DMG,31,'Stale socket history cannot enable Amplification');
+    for(const unknown of [
+        native([host,hammer]),native([host,hammer,{...donor,stats:{DMG:12}}]),native([host,hammer,{...donor,slots:['AMMO']}]),
+        native([...pack.items,{...donor,name:donor.name+' (final)',stats:{DMG:5,DELAY:28}}]),
+        native([...pack.items,{...host,name:host.name+' (final)',stats:{DMG:6,DELAY:28}}]),
+        {...card,augments:card.augments.map(a=>({...a,catalogIdentity:{...a.catalogIdentity,match:'fuzzy'}}))}
+    ]){
+        const result=characterItemStats(unknown);
+        assert.equal(result.stats.DMG,31,'An unresolved weapon swap cannot fall back to self-amplification');
+        assert.equal(result.uncertainAll,true);assert.match(characterItemStatBodyMarkup(unknown),/Showing unamplified values/);
+    }
+    const observedStats={DMG:42,HP:17};
+    const reimport=native(pack.items,{previousCard:{...card,observedStats}});
+    assert.deepEqual(characterItemStats(reimport).stats,observedStats,'Captured values survive a new socket import');
+    assert.equal(characterItemStats({...reimport,statBasis:'catalog-tier-preview'}).stats.DMG,36);
+    const newPack={items:[...pack.items,{...donor,name:donor.name+' (final)',stats:{DMG:5,DELAY:28}}]};
+    test.reconcileCatalog((item,options={})=>({status:'exact',...resolveInventoryCatalog(newPack,item.name,options)}));
+    assert.equal(characterItemStats(test.snapshot().candidates.find(row=>row.id===card.id)).stats.DMG,31,'Catalog refresh recognizes newly ambiguous weapon names');
+    assert.equal(characterItemStats(test.setAugment(card.id,1,characterCatalogCard(hammer)).candidate).stats.DMG,32,'Replacing the donor uses its ratio once');
+    assert.equal(characterItemStats(test.removeAugment(card.id,1).candidate).stats.DMG,31);
+    assert.equal(characterItemStats(test.setAugment(card.id,1,characterCatalogCard(donor)).candidate).stats.DMG,36,'Removing and replacing retains the physical slot');
+    assert.equal(test.totals().current,null,'Preview never supplies equipped totals');
 }
 let imported=model.applyInventoryExport(parsed,{resolveItem,file});
 assert(imported.ok);assert(imported.saved);assert.equal(imported.equippedCount,3);assert.equal(imported.importedCount,6);assert.equal(imported.keyringCount,2);assert.equal(imported.rejectedCount,4);assert.deepEqual(parsed,immutable,'Import never mutates the parser result');

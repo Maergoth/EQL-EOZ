@@ -111,6 +111,7 @@
   ["tests/ocr-offline.mjs"],
   ["tests/test.mjs"],
   ["tests/wiki-item-scaling.mjs"],
+  ["tests/amplification-preview.mjs"],
   ["tests/wiki-class-filter.mjs"],
   ["tests/wiki-raid-instances.mjs"],
   ["tests/wiki-zone-aliases.mjs"],

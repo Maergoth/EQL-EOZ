@@ -69,6 +69,29 @@ button.plan-star:is([aria-pressed=true],:hover){color:var(--gold2,#ffda79)}
 .source-more summary,.item-notes summary{cursor:pointer;color:var(--gold2);font-size:.9em}
 .source-more[open]{max-height:18em;overflow:auto;overscroll-behavior:contain}
 .source-more .plan-line{margin:.4em 0}
+.amp-preview{margin:.65em 0;padding:.45em .7em;border:1px solid var(--line-soft);border-radius:8px;background:var(--bg2)}
+.amp-preview summary{font-weight:600;color:var(--gold2);cursor:pointer}
+.amp-preview summary small{margin-left:.35em;font-weight:400}
+.amp-preview label{margin:.6em 0;font-size:.92em}
+.amp-preview input[type=search]{flex:1 1 14em;max-width:26em;background:var(--panel);color:var(--text)}
+.amp-preview table{width:100%;border-collapse:collapse;font-size:.93em;line-height:1.45;font-variant-numeric:tabular-nums}
+.amp-preview :is(td,th){padding:.43em .5em;text-align:left;overflow-wrap:anywhere;border-top:1px solid var(--line-soft)}
+.amp-preview thead th{font-weight:500;color:var(--muted)}
+.amp-preview :is(td,th):is(:nth-child(2),:nth-child(3)){text-align:right;white-space:nowrap;width:1%}
+.amp-preview th:first-child{width:30%}
+.amp-preview .text-button{text-align:left;white-space:normal;padding:0;color:var(--gold2);overflow-wrap:anywhere}
+.amp-preview small.amp-caution{display:block;color:var(--gold2);font-weight:500}
+.amp-preview b{font-size:.94em}
+.amp-extras{display:flex;flex-wrap:wrap;gap:.15em .8em}
+.amp-extras span{color:var(--muted)}
+@container (max-width:36em){
+  .amp-preview :is(table,tbody,thead){display:block}
+  .amp-preview tr{display:grid;grid-template-columns:minmax(0,1fr) auto 4.2em;align-items:center;border-top:1px solid var(--line-soft);padding:.35em 0}
+  .amp-preview :is(td,th){border:0;padding:.1em .2em}
+  .amp-preview :is(td,th):is(:first-child,:nth-child(2),:nth-child(3)){width:auto}
+  .amp-preview thead th:last-child{display:none}
+  .amp-preview td:last-child{grid-column:1/-1}
+}
 .travel-plan{flex:none;max-height:35vh;overflow:auto;margin:.15em 0}
 #camp-planner:empty,#death-recap:empty{display:none}
 @media (max-width:380px){

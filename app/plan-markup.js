@@ -62,7 +62,7 @@ export function budgetMarkup(catalog,plans,tier,budget) {
         <details data-more-grades><summary>Other grades</summary><div class="grade-table">${others.map(grade).join('')}</div></details></details>`;
 }
 
-export function makeItemView({plans,settings,catalog,pack,zoneKey,raidVariant,wikiUrl,itemIconHtml,itemHoverAttrs,featureEnabled,lookupSource}) {
+export function makeItemView({plans,settings,catalog,pack,zoneKey,raidVariant,wikiUrl,itemIconHtml,itemHoverAttrs,featureEnabled,lookupSource,amplificationPreview}) {
     const plan=plans.get();
     const owned=key=>plans.owned(key);
     const watched=key=>plan.stars.includes(key);
@@ -137,6 +137,7 @@ export function makeItemView({plans,settings,catalog,pack,zoneKey,raidVariant,wi
         <div class="plan-detail" id="gear-${ordinal}" ${open?'':'hidden'}>
         ${open?`<div class="plan-line">${wiki(wikiUrl(item.wikiTitle||item.name),'Item wiki')} ${esc(item.era)} · ${esc(item.classes?.join(' '))}
            ${plans.matched?button('owned','Owned only','','aria-pressed="'+base.onlyOwned+'"'):''}</div>
+            ${amplificationPreview?.(item,settings.era)||''}
             <div class="plan-columns">${plans.compare(item,tier,settings.itemAmplified===true,slot).map(result=>comparisonTable(result,plan)).join('')}</div>
             ${inventory(owned(key))}${useDetails(key,item)}
             ${sourceRows(item,s)}

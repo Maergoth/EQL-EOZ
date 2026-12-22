@@ -91,6 +91,14 @@ export function resolveInventoryCatalog(pack,name,{socket=false}={}){
         const match=resolver.resolve('item',value,{itemAliases:false});
         if(match.membership!=='present')return {};
         const item=match.records.find(record=>Array.isArray(pack?.items)&&pack.items.includes(record));
+        // Some upgraded weapons keep the starter's export name but have a
+        // separate "(final)" article. A name alone cannot identify their ratio.
+        if(item?.stats?.DMG&&!/\(final\)$/i.test(value)){
+            const variant=resolver.resolve('item',value+' (final)',{itemAliases:false});
+            if(variant.membership==='ambiguous'||variant.membership==='present'&&variant.canonicalTitle!==match.canonicalTitle){
+                return {item:{...item,ambiguousWeapon:true},icon:pack?.icons?.[item.iconId]};
+            }
+        }
         return item?{item,icon:pack?.icons?.[item.iconId]}:{item:{name:characterBaseItemName(value),wikiTitle:match.canonicalTitle,slots:[],stats:{}}};
     };
     const direct=lookup(name);if(direct.item)return direct;

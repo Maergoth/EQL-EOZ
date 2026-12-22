@@ -67,7 +67,7 @@ totals still come solely from the recorded character sheet.
 
 ## Penalties, rank 11 and Amplification
 
-Rules revision 5 follows [the wiki's documented calculations and measured examples](https://github.com/Maergoth/EQLWiki/blob/1b4fffa3aebae787eea2ceb8797be0aa55e5f133/extensions/ItemLevelSlider/README.md#L36).
+Rules revision 6 follows [the wiki's documented calculations and measured examples](https://github.com/Maergoth/EQLWiki/blob/9fa289fb519739ddf35f7618311b075baa6e7d9a/extensions/ItemLevelSlider/README.md#rank-11-and-amplification).
 For a single Itempage with `Neg=yes`, the pack and live overlay expose
 `amplifyNegatives: true`. The name is case-sensitive. A blank or absent
 field, `Neg=no` and older packs default to reduction. Do not derive it
@@ -86,10 +86,20 @@ Exaltation slot. The physical inventory export uses a nonempty Exaltation
 in source slot 11. A +11 name and the general Augmented label alone cannot
 establish this. A preview never rescales a recorded examine or Character total.
 
-With `amplified: true`, the engine adds the floor of 20% of the host's
-base magnitude to DMG, Backstab and the primary fields above. Growing
-penalties keep their sign. Shrinking penalties and ammo-only items skip
-this addition. The host-base assumption comes from same-item examples.
+An amplified weapon uses 10% of the donor's +10 DMG times the host delay
+divided by the donor delay. Add this to empty +11 damage, rounding the
+bonus to nearest with exact halves down. For HP, attributes and ordinary
+saves, take 10% of positive +10 donor values and round down. Attribute
+bonuses are heroic. Haste and effect transfers remain unverified.
+
+Use `amplified: true` alone for the weapon's own amplification. For a
+different weapon also pass `amplificationDonor` with its unranked stats.
+Unresolved weapon donors give an empty-slot estimate with a warning in
+Character. A matching stat block alone cannot establish identity.
+Same-item Backstab, AC, mana, endurance, nonweapon primary stats and
+growing penalties retain the existing 20% of base magnitude, rounded
+down. Shrinking penalties and ammo-only items skip this addition.
+
 Two distinct positive primary or regen fields grant one generated Void
 point per whole rank. Amplification adds two generated points even without
 qualifiers. An explicit Void value suppresses generation and gains one per

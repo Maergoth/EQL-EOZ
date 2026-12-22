@@ -26,6 +26,7 @@ export const PACKAGED_RUNTIME_SOURCES = Object.freeze([
     'app/player-tour.css',
     'app/planning-workspace.js',
     'app/plan-markup.js',
+    'app/amplification-preview.js',
     'app/gear-comparison.js',
     'app/player-plans.js',
     'app/item-planning.js',

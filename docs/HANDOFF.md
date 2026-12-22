@@ -1,5 +1,7 @@
 # Eye of Zomm contributor handoff
 
+For `v1.1.3`, keep the donor comparison and imported weapon previews on the same [scaling engine](SHARED_ITEM_SCALING.md). Run `node tests/amplification-preview.mjs`, `node tests/character-inventory-import.mjs` and `node tests/wiki-item-scaling.mjs` when editing them.
+
 For `v1.1.2`, keep `app/spell-loot-levels.json` byte-identical to the reviewed EQLClientData reference. Run `node tests/spell-loot.mjs` and the native map loot smoke test after changing the catalog or grouping logic. Check the NPC, map and Intel views.
 
 For `v1.1.1`, exercise the corridor and fallback deadlines with

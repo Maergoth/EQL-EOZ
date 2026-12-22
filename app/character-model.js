@@ -1,5 +1,6 @@
 import {characterCatalogDetails,normalizeCharacterItemDetails,characterEffectDetails} from './character-item-card.js';
-import { catalogBaseStats, scaledItemStats } from './item-scaling.js';
+import { amplificationBonuses, catalogBaseStats, scaledItemStats } from './item-scaling.js';
+import { wikiPageTitleKey } from './wiki-identity.js';
 import { parseItemAugmentSlots } from './screen-read-parser.js';
 import { normalizeAchievementExport, ACHIEVEMENT_LIMITS } from './achievement-export.js';
 
@@ -48,7 +49,7 @@ const identityTitle=value=>clean(value).normalize('NFKC').replace(/_/g,' ').toLo
 function catalogIdentity(value) {
     if(!value||typeof value!=='object')return null;
     const name=characterBaseItemName(value.name||value.wikiTitle),wikiTitle=clean(value.wikiTitle||value.name);
-    return name&&wikiTitle?{name,wikiTitle,match:['exact','fuzzy','manual'].includes(value.match)?value.match:'manual'}:null;
+    return name&&wikiTitle?{name,wikiTitle,match:['exact','fuzzy','manual'].includes(value.match)?value.match:'manual',...(value.ambiguousWeapon===true?{ambiguousWeapon:true}:{})}:null;
 }
 export function characterEquipmentEligibility(candidate) {
     const identity=catalogIdentity(candidate?.catalogIdentity),known=Boolean(identity&&identityName(candidate?.name)===identityName(identity.name)&&identityTitle(candidate?.wikiTitle)===identityTitle(identity.wikiTitle));
@@ -67,6 +68,13 @@ function exportedExaltationOrigin(value){
     const origin=inventoryOrigin(value);
     return Boolean(origin&&!origin.slot&&['inventory','bank','shared-bank','personal-depot','held','augment'].includes(origin.group)&&/\(Exaltation\)$/i.test(characterBaseItemName(origin.baseName||origin.name)));
 }
+// The compact socket index is display order, not a socket type. Retain the
+// physical mapping even when a donor is empty or rejected by the catalog.
+export function importedAmplification(entry,children=entry.augments||[]){
+    const slot=children.find(child=>child.sourceSlot===11);
+    return {amplificationSlot:slot?.index??null,amplified:entry.tier===11&&Boolean(slot&&!slot.empty&&/\(Exaltation\)$/i.test(slot.baseName))};
+}
+const weaponCard=item=>has(item.baseStats,'DMG')&&(!item.slots.includes('AMMO')||item.slots.some(slot=>['PRIMARY','SECONDARY','RANGE'].includes(slot)));
 function inventoryFile(value){
     if(!value||typeof value!=='object')return null;
     return {name:clean(String(value.name||'').split(/[\\/]/).at(-1)),bytes:Number.isSafeInteger(value.bytes)&&value.bytes>=0?value.bytes:null,modifiedAt:atTime(value.modifiedAt),sha256:/^[a-f\d]{64}$/i.test(value.sha256||'')?value.sha256.toLowerCase():''};
@@ -189,13 +197,19 @@ function normalizeCandidate(value={}) {
     const block=rawStatBlock(value.rawStatBlock ?? value.statBlockText ?? list(value.statLines).join('\n')),sockets=parseItemAugmentSlots(block),augments=normalizeAugments(Array.isArray(value.augments)?value.augments:sockets.augments);
     const explicitCapacity=value.augmentSlots!==undefined?socketCount(value.augmentSlots):value.augmentSlotCount!==undefined?socketCount(value.augmentSlotCount):sockets.augmentSlotCount;
     const augmentSlots=explicitCapacity??Math.max(5,...augments.map(augment=>augment.index+1));
+    // A fresh export with no Slot 11 overrides a retained older socket list.
+    const physical=value.amplificationSlot===null?undefined:augments.find(augment=>augment.sourceSlot===11);
+    const amplificationSlot=socketCount(value.amplificationSlot)??physical?.index;
+    // Older native imports recorded the socket but omitted the checkbox.
+    const imported=physical&&exportedExaltationOrigin(physical.inventoryOrigin)&&value.statBasis!=='catalog-tier-preview'&&has(value.baseStats,'DMG');
     return { id:clean(value.id,100), instanceKey:clean(value.instanceKey,200), inventoryOrigin:inventoryOrigin(value.inventoryOrigin),itemRole:value.itemRole==='exaltation'||exportedExaltationOrigin(value.inventoryOrigin)?'exaltation':'',name:characterBaseItemName(value.name), observedName:has(value,'observedName')?clean(value.observedName):list(value.evidence).some(record=>record?.observationId||record?.text)?clean(value.name):'', wikiTitle:clean(value.wikiTitle),catalogIdentity:catalogIdentity(value.catalogIdentity),
         origin:['automatic','manual'].includes(value.origin)?value.origin:captured?'automatic':'manual',legacyManualStats:value.legacyManualStats===true||!has(value,'origin')&&!captured,lastObservedAt:atTime(value.lastObservedAt)??evidence.reduce((latest,record)=>record.at!==null?Math.max(latest??0,record.at):latest,null),lastObservedSequence:journalSequence(value.lastObservedSequence),
         observedTier,observedFraction:tierFraction(has(value,'observedFraction')?value.observedFraction:value.fraction,observedTier),statBasis:value.statBasis==='catalog-tier-preview'?'catalog-tier-preview':'observed',previewWarning:clean(value.previewWarning,300),slotReadWarning:clean(value.slotReadWarning,300),
         wikiMatch:['confirmed','suggested','unmatched'].includes(value.wikiMatch) ? value.wikiMatch : 'unmatched',
         iconId:clean(value.iconId,120), icon:safeCharacterIcon(value.icon), details:normalizeCharacterItemDetails(value.details), slots:characterSlotKinds(value.slots), tier,
         fraction:tierFraction(value.fraction,tier),
-        amplifyNegatives:value.amplifyNegatives===true,amplified:value.tier===11&&value.amplified===true,
+        amplifyNegatives:value.amplifyNegatives===true,amplified:tier===11&&(value.amplified===true||Boolean(imported)),
+        ...(amplificationSlot<augmentSlots?{amplificationSlot}:value.amplificationSlot===null&&has(value.baseStats,'DMG')?{amplificationSlot:null}:{}),
         observedStats:normalizeCharacterStats(value.observedStats), baseStats:normalizeCharacterStats(value.baseStats),accuracyPercent:value.accuracyPercent===true||/\bAccuracy\s*:\s*[+\-]?\d+(?:\.\d+)?\s*%/i.test(block),
         editedStatKeys:[...new Set(list(value.editedStatKeys).map(keyFor).filter(key=>/^[A-Z][A-Z0-9_]{0,31}$/.test(key)))].slice(-CHARACTER_LIMITS.stats*2),
         editedFields:[...new Set(list(value.editedFields).filter(key=>EDITABLE_CAPTURE_FIELDS.has(key)))],
@@ -269,11 +283,39 @@ export function characterExaltationStats(item={}){
     return characterItemStats({...item,observedStats:{},baseStats:item.baseStats||{},baseStatsComplete:Object.keys(item.baseStats||{}).length>0,augmentStatus:'none',augments:[],augmentBaseline:null});
 }
 
+// An explicit null donor asks the shared engine for the host alone. Omitting
+// the option would instead enable the ordinary self-amplification preview.
+function equippedWeaponDonor(item){
+    const physical=item.augments.filter(augment=>augment.sourceSlot===11),donor=physical[0];
+    if(item.amplificationSlot==null&&(!item.inventoryOrigin||item.statBasis==='catalog-tier-preview'))return undefined;
+    const verified=card=>characterEquipmentEligibility(card).known&&card.catalogIdentity.match!=='fuzzy'&&
+        !(card.catalogIdentity.ambiguousWeapon&&card.catalogIdentity.match!=='manual')&&
+        !card.unscaledStatKeys.some(key=>key==='DMG'||key==='DELAY');
+    if(physical.length!==1||donor.index!==item.amplificationSlot||!verified(item)||!verified(donor)||
+        (donor.inventoryOrigin&&!exportedExaltationOrigin(donor.inventoryOrigin)))return null;
+    const slots=donor.details.find(detail=>detail.label==='Slot')?.value||'';
+    if(/\bAMMO\b/i.test(slots)&&!/\b(?:PRIMARY|SECONDARY|RANGE)\b/i.test(slots))return null;
+    // The weapon's own Exaltation retains its established extra stats. Equal
+    // ratios or even equal stat blocks cannot identify the same wiki article.
+    const self=wikiPageTitleKey(item.catalogIdentity.wikiTitle)===wikiPageTitleKey(donor.catalogIdentity.wikiTitle);
+    if(self&&(item.baseStats.DMG!==donor.baseStats.DMG||item.baseStats.DELAY!==donor.baseStats.DELAY))return null;
+    const bonuses=amplificationBonuses(item.baseStats,self?item.baseStats:donor.baseStats);
+    return bonuses?{baseStats:self?undefined:donor.baseStats,bonuses}:null;
+}
+function weaponDonorNote(donor){
+    if(donor===undefined)return '';
+    if(!donor)return 'Weapon or donor is unclear. Showing unamplified values.';
+    const heroic=['STR','STA','DEX','AGI','WIS','INT','CHA'].filter(key=>donor.bonuses[key]).map(key=>'+'+donor.bonuses[key]+' heroic '+key);
+    return 'Estimated with the equipped Amplification Exaltation.'+(heroic.length?' Includes '+heroic.join(', ')+'.':'');
+}
+
 export function characterItemStats(candidate) {
     const item = normalizeCandidate(candidate),previewRequested=item.statBasis==='catalog-tier-preview',preview=previewRequested&&characterEquipmentEligibility(item).known&&Object.keys(item.baseStats).length>0, observed = !preview&&Object.keys(item.observedStats).length > 0;
     const bases=preview?Object.fromEntries([...new Set([...Object.keys(item.baseStats),...Object.keys(item.observedStats)])].map(key=>[key,has(item.baseStats,key)?item.baseStats[key]:null])):item.baseStats;
     const unsupportedKeys=item.unscaledStatKeys.filter(key=>key!=='SV_CORRUPTION');
-    const stats = observed ? {...item.observedStats} : item.tier===null?Object.fromEntries(Object.keys(bases).map(key=>[key,null])):scaledItemStats({...item,stats:bases},item.tier,{fraction:0});
+    const weapon=weaponCard(item),donor=!observed&&weapon&&item.amplified?equippedWeaponDonor(item):undefined;
+    const amplificationDonor=donor&&donor.baseStats;
+    const stats = observed ? {...item.observedStats} : item.tier===null?Object.fromEntries(Object.keys(bases).map(key=>[key,null])):scaledItemStats({...item,stats:bases},item.tier,{fraction:0,amplificationDonor});
     if(!observed&&item.tier>0)for(const key of unsupportedKeys)if(has(stats,key))stats[key]=null;
     const warnings = [];
     const suffix=item.observedName.match(/(?:\s*\+(?:1[01]|[0-9]))+\s*$/u)?.[0],writtenTiers=suffix?[...suffix.matchAll(/\+(1[01]|[0-9])/g)].map(match=>Number(match[1])):[];
@@ -285,6 +327,9 @@ export function characterItemStats(candidate) {
     if(preview)warnings.push('Catalog tier preview; captured item values remain unchanged and are not rescaled.');
     let complete = observed ? item.observedStatsComplete : item.baseStatsComplete && item.tier !== null;
     let uncertainAll = false;
+    const amplificationNote=weaponDonorNote(donor);
+    if(amplificationNote)warnings.push(amplificationNote);
+    if(amplificationDonor===null){complete=false;uncertainAll=true;}
     if (!observed && item.tier === null) warnings.push('Item tier is unknown; catalog base stats are not an equipped value.');
     if (!observed && item.tier>0 && unsupportedKeys.length) warnings.push(`Tier adjustment is unverified for ${unsupportedKeys.join(', ')}; those equipped values remain unknown.`);
     if (!complete) warnings.push('Item stats are incomplete.');
@@ -293,10 +338,19 @@ export function characterItemStats(candidate) {
     if(item.augmentBaseline){
         const baseline=item.augmentBaseline,originals=new Map(baseline.augments.map(augment=>[augment.index,augment])),current=new Map(item.augments.map(augment=>[augment.index,augment]));
         const additive=!observed||baseline.mode==='excluded',baseComplete=observed?item.observedStatsComplete:item.baseStatsComplete&&item.tier!==null,originalValues={...stats};
-        if(observed&&baseline.uncertain){for(const key of new Set([...Object.keys(stats),...item.augments.flatMap(augment=>Object.keys(augment.stats))]))stats[key]=null;complete=false;uncertainAll=true;}
+        if(observed&&baseline.uncertain){
+            if(!weapon||item.amplificationSlot==null)for(const key of new Set([...Object.keys(stats),...item.augments.flatMap(augment=>Object.keys(augment.stats))]))stats[key]=null;
+            complete=false;uncertainAll=true;
+        }
         else for(const index of new Set([...originals.keys(),...current.keys()])){
             const before=originals.get(index),after=current.get(index);
             if(!additive&&JSON.stringify(before)===JSON.stringify(after))continue;
+            // Never add a donor's entire stat block or subtract it from a read.
+            if(weapon&&index===item.amplificationSlot){
+                if(observed){complete=false;uncertainAll=true;}
+                continue;
+            }
+            if(!observed&&weapon&&item.amplificationSlot!=null&&after?.inventoryOrigin&&!Object.keys(after.stats).length)continue;
             if(additive&&!after)continue;
             for(const key of new Set([...Object.keys(stats),...Object.keys(before?.stats||{}),...Object.keys(after?.stats||{})])){
                 if(observed&&has(baseline.overrides,key))continue;
@@ -317,6 +371,7 @@ export function characterItemStats(candidate) {
         if(uncertainAll)warnings.push('An original socket contribution is unknown; the Exaltation adjustment remains partial.');
     }else if (item.augmentStatus === 'excluded') {
         for (const augment of item.augments) {
+            if(weapon&&augment.index===item.amplificationSlot)continue;
             if (!augment.statsComplete) { complete=false; uncertainAll=true; }
             for (const key of new Set([...Object.keys(stats),...Object.keys(augment.stats)])) {
                 const left = has(stats,key) ? stats[key] : complete ? 0 : null;
@@ -327,7 +382,7 @@ export function characterItemStats(candidate) {
         if (!item.augments.length) { complete=false; uncertainAll=true; warnings.push('Excluded Exaltation stats have not been supplied.'); }
     }
     if (Object.values(stats).some(value => value === null)) complete=false;
-    return {stats, complete, uncertainAll,accuracyPercent:item.accuracyPercent||!observed&&!has(item.baseStats,'ACCURACY')&&has(stats,'ACCURACY'),basis:preview?'catalog-tier-preview':observed ? 'observed-examine' : 'scaled-catalog', warnings};
+    return {stats, complete, uncertainAll,accuracyPercent:item.accuracyPercent||!observed&&!has(item.baseStats,'ACCURACY')&&has(stats,'ACCURACY'),basis:preview?'catalog-tier-preview':observed ? 'observed-examine' : 'scaled-catalog', warnings,...(amplificationNote?{amplificationNote}:{})};
 }
 
 export function characterSlotCompatibility(candidate, slotId) {
@@ -506,6 +561,9 @@ export function createCharacterModel({storage=globalThis.localStorage,now=Date.n
             const identities=[augment.name,augment.wikiTitle,augment.catalogIdentity?.wikiTitle].filter(Boolean).map(exact);
             if(resolution.exaltationAlias===true&&/\(Exaltation\)$/i.test(augment.name))identities.push(exact(augment.name.replace(/\s*\(Exaltation\)$/i,'')));
             if(![item.name,item.wikiTitle].some(name=>name&&identities.includes(exact(name))))return augment;
+            if(augment.sourceSlot===11&&augment.catalogIdentity&&item.ambiguousWeapon===true){
+                augment={...augment,catalogIdentity:{...augment.catalogIdentity,ambiguousWeapon:true}};
+            }
             const effects=characterEffectDetails(characterCatalogDetails(item));if(!effects.length)return augment;
             const replaced=new Set(effects.map(detail=>detail.label));
             return {...augment,details:normalizeCharacterItemDetails([...effects,...augment.details.filter(detail=>!replaced.has(detail.label))])};
@@ -573,9 +631,7 @@ export function createCharacterModel({storage=globalThis.localStorage,now=Date.n
             if(draft.candidates.length+missing>CHARACTER_LIMITS.candidates)return fail(`This export exceeds the ${CHARACTER_LIMITS.candidates}-card inventory bound. Existing cards were kept; clear unused inventory before importing.`);
             for(const {entry,patch} of resolvedEntries){
                 const prior=byKey.get(entry.key);
-                // Only the physical Amplification slot establishes this bonus.
-                const socketPatch={amplified:entry.tier===11&&Boolean(entry.augments?.some(child=>
-                    child.sourceSlot===11&&!child.empty&&/\(Exaltation\)/i.test(child.name)))};
+                const socketPatch=importedAmplification(entry);
                 if(entry.contentsSeparate){
                     const manual=(prior?.augments||[]).filter(augment=>!augment.inventoryOrigin);
                     const provenEmpty=entry.contentsSeparate==='container'&&!manual.length;
@@ -745,14 +801,15 @@ export function createCharacterModel({storage=globalThis.localStorage,now=Date.n
         // A catalog ingredient supplies its own tiered base stats; it does not
         // recursively contain the selected item's possible sockets/effects.
         const effective=has(known,'baseStats')||has(known,'observedStats')?characterItemStats({...known,augmentStatus:'none',augments:[],augmentBaseline:null}):{stats:normalizeCharacterStats(known.stats),complete:known.statsComplete===true||known.complete===true};
-        const augment=augmentRecord({...known,stats:effective.stats,statsComplete:effective.complete},index),augments=[...current.augments.filter(value=>value.index!==index),augment];
-        return updateCandidate(id,{augments,augmentBaseline:socketBaseline(current),augmentStatus:current.augmentStatus==='none'?'excluded':current.augmentStatus});
+        const amplification=weaponCard(current)&&current.amplificationSlot===index;
+        const augment=augmentRecord({...known,sourceSlot:amplification?11:null,stats:effective.stats,statsComplete:effective.complete},index),augments=[...current.augments.filter(value=>value.index!==index),augment];
+        return updateCandidate(id,{augments,augmentBaseline:socketBaseline(current),augmentStatus:current.augmentStatus==='none'?'excluded':current.augmentStatus,...(amplification?{amplified:current.tier===11}:{})});
     }
     function removeAugment(id,index){
         const current=get(id);if(!current)return {ok:false,error:'Item card no longer exists.'};
         if(!Number.isInteger(index)||index<0||index>=CHARACTER_LIMITS.augments)return {ok:false,error:'Choose a numbered Exaltation slot.'};
         if(!current.augments.some(value=>value.index===index))return {ok:true,candidate:clone(current),saved:true};
-        return updateCandidate(id,{augments:current.augments.filter(value=>value.index!==index),augmentBaseline:socketBaseline(current)});
+        return updateCandidate(id,{augments:current.augments.filter(value=>value.index!==index),augmentBaseline:socketBaseline(current),...(weaponCard(current)&&current.amplificationSlot===index?{amplified:false}:{})});
     }
     /** Explicit same-copy recapture for the guided flow, never general replay or
      * title-based identity matching. New observed keys can fill gaps, including

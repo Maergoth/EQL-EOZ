@@ -5,6 +5,7 @@ import {esc as escapeAttr} from './plan-markup.js';
 import { mountTravel } from './travel-planner.js';
 import { drawRecaps } from './combat-review.js';
 import { mountPlanningWorkspace } from './planning-workspace.js';
+import { mountAmplificationPreview } from './amplification-preview.js';
 import { itemKey } from './gear-comparison.js';
 import { EQLogParser } from './parser.js';
 import { defaultBrowseEra } from './contribution-era.js';
@@ -3080,6 +3081,7 @@ captureWorkspace = mountCaptureWorkspace({features,preferenceStorage:preferences
     onDiscoveryLocation:location=>discoveryContributionFlow.recordLocation(location),
     onDiscoveryCapture:(request,result)=>discoveryContributionFlow.ready(request,result)});
 const planning = mountPlanningWorkspace({
+    amplificationPreview:mountAmplificationPreview($('#item-list'),{getItems:()=>pack.items,classes:CLASSES,eraAllowed}),
     settings,storage:preferences.storage,getPack:()=>pack,lookup:itemRecord,sourceId:intelIdentity,zoneKey,raidVariant,
     wikiUrl,itemIconHtml,itemHoverAttrs,featureEnabled,getCharacter:()=>captureWorkspace.planningContext?.(),
     warn:message=>showNotice(message,{tone:'warning'}),hideTooltip:hideItemTooltip,openCharacter:()=>setView('character'),

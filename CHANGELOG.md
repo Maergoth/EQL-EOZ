@@ -5,6 +5,14 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.1.3 - Weapon amplification comparisons
+
+- In Items, open a weapon and choose **Compare amplification**. Compare +11 damage and ratio with an empty slot, the weapon's own amplification and a donor of your choice.
+- See which classes can use both weapons and which other stats the donor may add. You can try swaps without changing your gear.
+- Character uses the weapon in the imported Amplification Exaltation slot. If it cannot identify a donor reliably, the preview flags the missing information and shows unamplified values. Recorded examines stay intact.
+
+**Known limits** — These estimates use player observations. Shared classes alone cannot guarantee a swap works in game. Haste and effect transfers remain unverified.
+
 ## 1.1.2 - Spell drops at a glance
 
 - NPC cards, map loot and Intel keep scrolls together in a closed list. Select the level range to see individual spells.

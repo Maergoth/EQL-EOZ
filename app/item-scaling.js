@@ -9,6 +9,7 @@ const canonical=value=>value&&typeof value==='object'?Object.fromEntries(Object.
 const identity=rules=>JSON.stringify(canonical(rules));
 const snapshotIdentity=identity(engine.rules);
 export const getItemScalingRules=()=>engine.rules;
+export const amplificationBonuses=(hostBaseStats,donorBaseStats)=>engine.amplificationBonuses(hostBaseStats,donorBaseStats);
 export const getItemScalingRevision=()=>engine.revision;
 export const getItemScalingIdentity=()=>snapshotIdentity;
 export const itemStatFamily=key=>engine.statFamily(key);

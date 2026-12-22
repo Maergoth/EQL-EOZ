@@ -148,6 +148,12 @@ for nearby sources, or clear it to browse other zones. **Items** adds class,
 slot, era and tier filters. **Any** shows every class; **Auto** follows your
 detected/profile classes. This filter does not change your Character.
 
+Select a weapon in **Items** and open **Compare amplification**. Type part
+of another weapon's name to compare the +11 estimates. The first two rows
+show an empty slot and the weapon's own amplification. Select a donor to see
+its damage, ratio, extra stats and shared classes. This uses your local
+catalog and leaves your equipped items alone. Check eligibility in game.
+
 In **NPCs**, map loot or Intel, select **Level 54-60 Spells** to open a
 monster's scroll list. The numbers reflect the levels at which classes
 learn those spells. Select a spell for details. **Observed** means the

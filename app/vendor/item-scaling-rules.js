@@ -2,11 +2,12 @@
 export default {
   "schemaVersion": 1,
   "engineVersion": 2,
-  "revision": 5,
+  "revision": 6,
   "maxTier": 11,
   "mergeMaxTier": 10,
   "amplification": {
     "percent": 20,
+    "donorPercent": 10,
     "voidBonus": 2
   },
   "primary": {

@@ -2,6 +2,26 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.3",
+  "title": "Weapon amplification comparisons",
+  "changes": [
+    "Compare a +11 weapon with an empty slot, its own amplification or one from another weapon.",
+    "See estimated damage, ratio, other bonuses and shared classes without changing your gear."
+  ],
+  "steps": [
+    {
+      "title": "Try a different donor weapon",
+      "image": "1.1.3/amplification",
+      "view": "items",
+      "action": "Open Items",
+      "copy": "In Items, select a weapon name and open Compare amplification. Type part of a donor weapon's name to see matches. Select one to focus on that comparison.",
+      "alt": "Gnoll Slayer (final) at +11 shows 31 damage with an empty slot, 34 with its own amplification and 36 with Arydryidriyorn.",
+      "caption": "Arydryidriyorn adds 2 more damage than Gnoll Slayer's own amplification. Only rangers can equip both weapons.",
+      "imageSha256": "c1046029fa15229b889486fa71d5904ffcbf75d426aa99a3fa562ec83156fb5e"
+    }
+  ]
+},
+{
   "version": "1.1.2",
   "title": "Spell drops at a glance",
   "changes": [

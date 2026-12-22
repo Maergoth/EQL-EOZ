@@ -1,5 +1,9 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## 1.1.3 Weapon amplification comparisons
+
+In `v1.1.3`, open Items, select Gnoll Slayer (final) and expand Compare amplification. Confirm 31 DMG empty and 34 with its own amplification. Search for Arydryidriyorn. Expect 36 DMG, ratio 0.900, RNG only, HP +10 and heroic STR and WIS +1. Clear the query, try another weapon and check that no equipped totals changed. In Character, compare an imported slot 11 donor with an unknown one. Only the resolved donor should add the estimated bonus.
+
 ## 1.1.2 Spell drops
 
 Use `v1.1.2` with the current dataset. Open a spell-dropping NPC in Old Sebilis, then check its map loot and Intel. Expand the level range with the keyboard. Confirm the links, levels, item actions and Observed labels work. Refresh filters and then switch instances. Check that a refresh preserves an open list and a different instance starts closed.
