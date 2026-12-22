@@ -50,6 +50,13 @@ Run `node tests/player-tour.mjs` for branching and save failures,
 
 ## Build-tool archive compatibility
 
+The 1.1.3 test suite uses `jsdom` 27.4.0 with `parse5` 8.1.1. A scoped
+`app-builder-lib` override keeps its three packaging paths on `plist` 5.2.2.
+Use the current Node 22 maintenance release or newer for synchronous module
+loading. Check `npm ls plist parse5 --all`, `npm run audit:deps` and both
+platform builds before removing that override. See the [parse5 advisory](https://github.com/advisories/GHSA-wp8c-jm64-5g84)
+and [plist advisory](https://github.com/advisories/GHSA-rwwr-mcmf-whxp).
+
 The lockfile updates `cross-spawn` to 7.1.2 and `ws` to 8.23.1 within their
 existing parent ranges. Scoped overrides use `tar` 8.1.5 for
 `app-builder-lib` 26.15.3 and `node-gyp` 12.4.0, retaining the pinned Electron
