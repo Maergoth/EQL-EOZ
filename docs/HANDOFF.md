@@ -1,6 +1,6 @@
 # Eye of Zomm contributor handoff
 
-For 1.1.11 run `node tests/dataset-handoff.mjs` and follow [the signed release procedure](../server/DOWNLOADS.md) after publishing installers. Keep the public dataset branch and access policy unchanged until a separate migration is approved.
+For 1.1.12 verify the single startup request with `node tests/embedded-viewer-startup.mjs` and `npm run test:map-overlay-3d`. For the 1.1.11 changes run `node tests/dataset-handoff.mjs` and follow [the signed release procedure](../server/DOWNLOADS.md) after publishing installers. Keep the public dataset branch and access policy unchanged until a separate migration is approved.
 
 For 1.1.10, run `node tests/character-catalog.mjs` to verify delayed catalog loading, filtered results and clearing an outdated selection.
 

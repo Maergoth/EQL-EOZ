@@ -2,6 +2,27 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.12",
+  "title": "Direct wiki downloads and smoother map startup",
+  "changes": [
+    "Your existing wiki login now works for catalog downloads. Public downloads remain available while signed out.",
+    "Save the catalog securely for offline use on computers with a system keyring.",
+    "Opening Live Map now starts a single zone load."
+  ],
+  "steps": [
+    {
+      "title": "Sync with your existing login",
+      "image": "1.1.12/signed-in",
+      "view": "settings",
+      "action": "Open Settings",
+      "copy": "Under Updates and wiki, check Update source. If you see EQLWiki · signed in, you’re all set. Choose Sync with Wiki to check for new data now.",
+      "alt": "Wiki data shows EQLWiki as the signed-in update source and a current encrypted cache.",
+      "caption": "The last check can be newer than the last download. EOZ reuses your saved copy when the catalog hasn’t changed.",
+      "imageSha256": "cbb8872b15c0486551653c42de0b8355284c0ecf33e4bc2a25567d09c31c6699"
+    }
+  ]
+},
+{
   "version": "1.1.11",
   "title": "Wiki downloads and offline access",
   "changes": [

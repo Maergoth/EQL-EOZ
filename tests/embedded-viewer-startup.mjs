@@ -22,7 +22,7 @@ function fixture(){
     const context=vm.createContext({
         featureEnabled:id=>features[id]!==false,nativeMap3D:false,activeRoute:null,scheduleRouteRefresh(){},
         mapFeatureEpoch:0,viewerProcessStopping:null,viewerReady:false,viewerFolderPath:'',viewerFolderPromise:null,viewerZoneState:{},
-        viewerSyncChain:Promise.resolve(),pendingViewerLocation:null,latestLocationSync:null,updateViewerFolderStatus(){},syncViewerAppearance(){},
+        viewerSyncChain:Promise.resolve(),pendingViewerSync:null,pendingViewerLocation:null,latestLocationSync:null,updateViewerFolderStatus(){},syncViewerAppearance(){},
         viewerFrameUrl:url=>url,prepareViewerBridge(){},releaseViewerBridge(){},
         viewerFrameApi:frame=>frame.contentWindow.eqlEyeOfZommViewer||null,
         document:{body:{classList:{contains:name=>classes.has(name)}}},$:selector=>selector==='#zone-viewer'?frame:null,
@@ -49,9 +49,19 @@ function fixture(){
 
     f.classes.add('map-active');f.frame.contentWindow.eqlEyeOfZommViewer={synthetic:true};
     assert.equal(f.context.embeddedViewerNeeded(),true);
-    f.context.queueCurrentViewerSync();await f.flush();
+    f.context.queueCurrentViewerSync();
+    f.context.queueCurrentViewerSync(); // viewer-ready while the first open is in flight
+    await f.flush();
     assert.deepEqual(f.requests,['./zoneviewer/viewer.html'],'Opening Live Map mounts one viewer');
     assert.deepEqual(f.calls,['folder','zone','location'],'Explicit Map synchronizes the current zone and latest logged position');
+    f.context.syncZoneToViewer=async()=>{f.calls.push('failed-zone');return false;};
+    f.context.queueCurrentViewerSync();
+    f.context.queueCurrentViewerSync();
+    await f.flush();
+    assert.deepEqual(f.calls.slice(3),['folder','failed-zone'],'A failed zone gets no queued duplicate behind an explicit retry');
+    f.context.queueCurrentViewerSync();
+    await f.flush();
+    assert.deepEqual(f.calls.slice(5),['folder','failed-zone'],'A later request is free to retry');
     assert.equal(await f.context.waitForViewerApi(),f.frame.contentWindow.eqlEyeOfZommViewer);
     f.context.mountEmbeddedViewer();assert.equal(f.requests.length,1,'Repeated readiness checks retain the same iframe');
     f.classes.delete('map-active');

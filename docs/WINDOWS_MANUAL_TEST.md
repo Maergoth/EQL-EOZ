@@ -1,5 +1,9 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## `v1.1.12` Direct wiki downloads and smoother map startup
+
+- Repeat the wiki and offline checks below. Open Live Map from Overview and verify one request for the current zone. A failed load should allow a fresh retry without a second background attempt.
+
 ## `v1.1.11` Wiki downloads and offline access
 
 - Start signed out with an older desktop cache. Check Settings → Updates and wiki for Public download and Encrypted on this device. Reopen offline and find a known item.

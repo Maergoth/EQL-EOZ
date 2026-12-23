@@ -48,7 +48,7 @@ and the saved cache. They cannot prevent redistribution by a recipient.
    Back up the signing identity and its recovery material securely. A copied
    DPAPI file alone cannot be used by a new profile.
 2. Sign the published tag locally. For example, run
-   `./scripts/sign-release-index.ps1 -Tag v1.1.11 -AuthorityFile $protectedKey -OutFile $index`.
+   `./scripts/sign-release-index.ps1 -Tag v1.1.12 -AuthorityFile $protectedKey -OutFile $index`.
    Both paths are absolute. The command checks the pinned public key, tag,
    three exact asset URLs, sizes and GitHub SHA-256 digests. The output
    contains only public information. It expires after 180 days. Refresh

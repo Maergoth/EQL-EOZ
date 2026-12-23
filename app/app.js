@@ -119,6 +119,7 @@ let packRefreshTimer = null;
 let selectedEncounterId = '';
 let fightExpiryTimer = null;
 let viewerSyncChain = Promise.resolve();
+let pendingViewerSync = null;
 let latestLocationSync = null;
 let pendingViewerLocation = null;
 let viewerProcessStopping = null;
@@ -2109,6 +2110,7 @@ function unmountEmbeddedViewer() {
     viewerFolderPromise = null;
     viewerZoneState = { zone:'', status:'idle', message:'' };
     viewerSyncChain = Promise.resolve();
+    pendingViewerSync = null;
     pendingViewerLocation = null;
     latestLocationSync = null;
     if (activeRoute) {
@@ -2170,7 +2172,13 @@ function queueViewerSync(operation) {
 
 function queueCurrentViewerSync() {
     if (!mountEmbeddedViewer() || !bridgeInfo?.eqRootExists) return;
-    const epoch = mapFeatureEpoch;
+    // Opening the map and receiving viewer-ready can describe the same work.
+    // A second queued attempt would retry a failed archive behind the user's next request.
+    const epoch = mapFeatureEpoch, root = bridgeInfo.eqRootPath, zone = state().zone;
+    if (pendingViewerSync && pendingViewerSync.epoch === epoch &&
+        pendingViewerSync.root === root && pendingViewerSync.zone === zone) return;
+    const request = pendingViewerSync = { epoch, root, zone };
+    const finish = () => { if (pendingViewerSync === request) pendingViewerSync = null; };
     void queueViewerSync(async () => {
         if (epoch !== mapFeatureEpoch || !embeddedViewerNeeded() || !await ensureViewerFolderConnected(false)) return false;
         const s = state();
@@ -2179,7 +2187,7 @@ function queueCurrentViewerSync() {
         const synced = await syncLocationToViewer(false);
         if (synced && epoch === mapFeatureEpoch) scheduleRouteRefresh(state().location);
         return synced;
-    });
+    }).then(finish, finish);
 }
 
 function queueLatestLocationSync(location) {

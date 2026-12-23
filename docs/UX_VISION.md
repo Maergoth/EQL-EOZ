@@ -1,6 +1,6 @@
 # Eye of Zomm — Product and UX Vision
 
-In 1.1.11 existing players can keep using the app without a new key or sign-in. Updates and wiki shows which feed is in use and whether the saved catalog will survive a restart.
+In 1.1.12 opening Live Map starts a single zone request. A failed load still allows a deliberate retry. With the 1.1.11 download changes existing players can keep using the app without a new key or sign-in. Updates and wiki shows which feed is in use and whether the saved catalog will survive a restart.
 
 In 1.1.10, players can start typing in the Amplification picker as soon as Character opens. The search updates when the catalog is ready.
 

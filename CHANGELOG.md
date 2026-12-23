@@ -5,7 +5,15 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.1.12 - Direct wiki downloads and smoother map startup
+
+- Use your existing wiki login for verified catalog downloads, or keep the public feed while signed out. Settings → Updates and wiki shows your source and local cache status.
+- EOZ encrypts the saved catalog with the help of your system keyring. Application checks use a separate signed release list and work while signed out.
+- Opening Live Map no longer queues a duplicate zone load that could interrupt a retry.
+
 ## 1.1.11 - Wiki downloads and offline access
+
+Source tag only. The first public downloads with these changes are in 1.1.12.
 
 - Signed-in players get verified daily downloads directly from EQLWiki with their existing login. Signed-out players keep the public feed.
 - Settings → Updates and wiki shows the download source and local cache status. EOZ encrypts the catalog using your system keyring, or keeps updates in memory when secure storage is unavailable.

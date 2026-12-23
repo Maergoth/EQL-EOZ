@@ -1,5 +1,14 @@
 # Browsable release history
 
+The 1.1.12 capture shows a verified catalog on restart. Windows Electron
+used an isolated profile, a synthetic login and a previously verified
+public dataset with its signed manifest. The 1.1.11 tag was held for a
+duplicate viewer startup request.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.12/signed-in.png` | 492 × 471 | `cbb8872b15c0486551653c42de0b8355284c0ecf33e4bc2a25567d09c31c6699` |
+
 The 1.1.11 Windows Electron capture uses a disposable signed-out profile,
 the public production catalog and a simulated same-version response with
 outbound traffic disabled. It shows the new storage and source indicators.
