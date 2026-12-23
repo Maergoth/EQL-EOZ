@@ -27,7 +27,11 @@ async function run({root,temporary,fixtureWorkArea,scaleFactor}){
     const execute=(win,fn,...args)=>win.webContents.executeJavaScript(`(${fn.toString()})(...${JSON.stringify(args)})`),wait=ms=>new Promise(done=>setTimeout(done,ms));
     const fixturePointer=async(win,point)=>execute(win,expected=>{
         if(!window.__fixturePointerGate){window.__fixturePointerGate=true;window.addEventListener('pointermove',event=>{
-            const target=window.__fixturePointerTarget;if(!target||Math.abs(event.screenX-target.x)<=1&&Math.abs(event.screenY-target.y)<=1)return;
+            const target=window.__fixturePointerTarget;if(!target)return;
+            if(Math.abs(event.screenX-target.x)<=1&&Math.abs(event.screenY-target.y)<=1){
+                if(event.isTrusted)window.__fixtureMoveReceived=true;
+                return;
+            }
             // sendInputEvent does not move the physical OS cursor. A native
             // window translation can therefore inject a second trusted move
             // from that stationary cursor. Keep this fixture's two drivers
@@ -35,8 +39,26 @@ async function run({root,temporary,fixtureWorkArea,scaleFactor}){
             window.__fixturePointerNoiseCount++;if(window.__fixturePointerNoise.length<20)window.__fixturePointerNoise.push({trusted:event.isTrusted,screenX:event.screenX,screenY:event.screenY,expected:{...target}});event.stopImmediatePropagation();
         },true);}
         if(expected&&!window.__fixturePointerTarget){window.__fixturePointerNoiseCount=0;window.__fixturePointerNoise=[];}
+        window.__fixtureMoveReceived=false;
         window.__fixturePointerTarget=expected;return{count:window.__fixturePointerNoiseCount||0,events:window.__fixturePointerNoise||[]};
     },point);
+    // Chromium can coalesce an injected move with a native cursor update
+    // after setBounds. Even the first 1px step needs an input acknowledgment:
+    // the position tolerance alone already passes before that move arrives.
+    // Retry only missing input, never a delivered move that failed to move the
+    // window. Keep screen coordinates fixed across native window translations.
+    const sendMove=async(win,globalX,globalY)=>{
+        await fixturePointer(win,{x:globalX,y:globalY});
+        for(let attempt=0;attempt<3;attempt++){
+            const bounds=win.getBounds();
+            win.webContents.sendInputEvent({type:'mouseMove',globalX,globalY,x:globalX-bounds.x,y:globalY-bounds.y});
+            for(let poll=0;poll<6;poll++){
+                await wait(20);
+                if(await execute(win,()=>window.__fixtureMoveReceived))return;
+            }
+        }
+        throw Error(`No trusted pointer move reached the fixture at ${globalX},${globalY}`);
+    };
     const until=async(fn,label)=>{for(let n=0;n<100;n++){if(await fn())return;await wait(30);}throw Error(label);};
     const seedResizeBounds=async(id,win,bounds)=>{
         // Fixture placement changes position and size together. X11 may emit
@@ -73,10 +95,14 @@ async function run({root,temporary,fixtureWorkArea,scaleFactor}){
                 await execute(win,()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
                 const before=win.getBounds(),point=await execute(win,edge=>{const handle=document.querySelector(`[data-resize-edge="${edge}"]`),rect=handle.getBoundingClientRect();window.__resizeTrusted=false;window.__resizePointer=[];if(!window.__resizeTraceInstalled){window.__resizeTraceInstalled=true;for(const type of ['pointerdown','pointermove','pointerup','pointercancel','gotpointercapture','lostpointercapture'])document.addEventListener(type,event=>{if(window.__resizePointer.length<20)window.__resizePointer.push({type,trusted:event.isTrusted,edge:event.target.dataset?.resizeEdge,screenX:event.screenX,screenY:event.screenY,clientX:event.clientX,clientY:event.clientY,pointerId:event.pointerId,viewport:{width:document.documentElement.clientWidth,height:document.documentElement.clientHeight}});},true);}handle.addEventListener('pointerdown',event=>{window.__resizeTrusted=event.isTrusted;},{once:true});return{x:Math.round(rect.left+rect.width/2),y:Math.round(rect.top+rect.height/2)};},edge),dx=edge.includes('w')?-20:edge.includes('e')?20:0,dy=edge.includes('n')?-12:edge.includes('s')?12:0;
                 const start={...point,globalX:before.x+point.x,globalY:before.y+point.y},moved={x:point.x+dx,y:point.y+dy,globalX:before.x+point.x+dx,globalY:before.y+point.y+dy};
-                try{await fixturePointer(win,{x:start.globalX,y:start.globalY});win.webContents.sendInputEvent({type:'mouseMove',...start});win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...start});await until(()=>execute(win,()=>document.body.classList.contains('is-resizing')&&window.__resizeTrusted),`${id}/${edge} trusted pointer starts`);await fixturePointer(win,{x:moved.globalX,y:moved.globalY});win.webContents.sendInputEvent({type:'mouseMove',...moved});
-                await until(()=>{const bounds=win.getBounds();return Math.abs(bounds.width-before.width-Math.abs(dx))<=1&&Math.abs(bounds.height-before.height-Math.abs(dy))<=1&&Math.abs(bounds.x-before.x-Math.min(0,dx))<=1&&Math.abs(bounds.y-before.y-Math.min(0,dy))<=1;},`${id}/${edge} native bounds and opposite edge`);
-                const after=win.getBounds();win.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,x:moved.globalX-after.x,y:moved.globalY-after.y,globalX:moved.globalX,globalY:moved.globalY});await until(()=>execute(win,()=>!document.body.classList.contains('is-resizing')),'pointer capture released');
-                await execute(win,()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+                try{
+                    await sendMove(win,start.globalX,start.globalY);
+                    win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...start});
+                    await until(()=>execute(win,()=>document.body.classList.contains('is-resizing')&&window.__resizeTrusted),`${id}/${edge} trusted pointer starts`);
+                    await sendMove(win,moved.globalX,moved.globalY);
+                    await until(()=>{const bounds=win.getBounds();return Math.abs(bounds.width-before.width-Math.abs(dx))<=1&&Math.abs(bounds.height-before.height-Math.abs(dy))<=1&&Math.abs(bounds.x-before.x-Math.min(0,dx))<=1&&Math.abs(bounds.y-before.y-Math.min(0,dy))<=1;},`${id}/${edge} native bounds and opposite edge`);
+                    const after=win.getBounds();win.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,x:moved.globalX-after.x,y:moved.globalY-after.y,globalX:moved.globalX,globalY:moved.globalY});await until(()=>execute(win,()=>!document.body.classList.contains('is-resizing')),'pointer capture released');
+                    await execute(win,()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
                 }catch(error){throw Error(`${error.message}; native=${JSON.stringify({before,requested,expected:{x:before.x+Math.min(0,dx),y:before.y+Math.min(0,dy),width:before.width+Math.abs(dx),height:before.height+Math.abs(dy)},actual:win.getBounds(),content:win.getContentBounds(),start,moved,preferences:host.getState().panels,workArea,actualArea,scaleFactor})}; renderer=${JSON.stringify(await execute(win,()=>({events:window.__resizePointer,foreignPointerMoves:window.__fixturePointerNoise,active:document.body.classList.contains('is-resizing'),status:document.querySelector('#overlay-status')?.textContent,width:document.documentElement.clientWidth,height:document.documentElement.clientHeight,innerWidth,innerHeight,devicePixelRatio})))}`);}finally{await fixturePointer(win,null);}
             }
             await host.control('lock',id,true);await until(()=>execute(win,()=>[...document.querySelectorAll('.overlay-resize-edge')].every(handle=>handle.hidden&&handle.disabled)),`${id} lock removes resize input`);await host.control('hide',id);results.push({id,trustedEdges:8,nativeHits,lock:true});
@@ -137,7 +163,12 @@ async function run({root,temporary,fixtureWorkArea,scaleFactor}){
             if(id!=='intel')assert.deepEqual(point.resizeOverlaps,[],`${id} whole drag grip clears every resize hit region: ${JSON.stringify(point)}`);
             if(compactMinimum)assert.ok(point.rect.top>=7&&point.rect.bottom<=36-7,`Triggers grip also fits the requested36px viewport between resize edges: ${JSON.stringify(point)}`);
             const nativeHit=await dragNativeHit(win,point,id+'/drag'),start={x:before.x+point.x,y:before.y+point.y};
-            const send=async(type,delta)=>{const globalX=start.x+delta.x,globalY=start.y+delta.y;await fixturePointer(win,{x:globalX,y:globalY});const current=win.getBounds();win.webContents.sendInputEvent({type,...(type==='mouseDown'||type==='mouseUp'?{button:'left',clickCount:1}:{}),x:globalX-current.x,y:globalY-current.y,globalX,globalY});};
+            const send=async(type,delta)=>{
+                const globalX=start.x+delta.x,globalY=start.y+delta.y;
+                if(type==='mouseMove')return sendMove(win,globalX,globalY);
+                const current=win.getBounds();
+                win.webContents.sendInputEvent({type,button:'left',clickCount:1,x:globalX-current.x,y:globalY-current.y,globalX,globalY});
+            };
             const unchangedPeers=()=>{const state=host.getState().panels;for(const [peer,prefs]of Object.entries(beforeState)){if(peer===id)continue;assert.deepEqual(native(peer).getBounds(),beforeNative[peer],`${id} drag keeps ${peer} native bounds fixed`);assert.deepEqual(state[peer].bounds,prefs.bounds,`${id} drag keeps ${peer} saved bounds fixed`);const expectedDock=prefs.dock?.targetId===id?undefined:prefs.dock;assert.deepEqual(state[peer].dock,expectedDock,`${id} drag changes only incident dock relations`);}};
             try{
                 await send('mouseMove',{x:0,y:0});await send('mouseDown',{x:0,y:0});await until(()=>execute(win,()=>document.body.classList.contains('is-moving')&&window.__moveTrusted),`${id} trusted drag begins`);

@@ -82,6 +82,7 @@ export const PACKAGED_RUNTIME_SOURCES = Object.freeze([
     'app/contribution-reasons.js',
     'app/contribution-tier-zero.js',
     'app/drop-observations.js',
+    'app/loot-currency.js',
     'app/drop-observation-settings.js',
     'app/icon-finder.js',
     'app/icon-fingerprint.js',

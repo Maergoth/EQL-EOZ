@@ -4,6 +4,7 @@ import {LogContext} from './log-context.js';
 import { createCombatants, accumulateCombatants, combatantSnapshot, combatantRecipient } from './combatants.js';
 import { rankedChatItemMentions } from './chat-item-mentions.js';
 import { dropItemIdentity } from './wiki-identity.js';
+import { isCoinLootName } from './loot-currency.js';
 import { DotCastOrder } from './dot-cast-order.js';
 
 const LINE_RE = /^\[([^\]]+)\]\s*(.*)$/;
@@ -67,6 +68,7 @@ function trimSentence(text) {
 
 function parseLootItem(text) {
     let item = trimSentence(text);
+    if(isCoinLootName(item))return {item:'Coin',quantity:1,currency:true};
     let quantity = 1;
     const quantityMatch = item.match(/^(\d+)\s+(.+)$/);
     if (quantityMatch) {
@@ -77,14 +79,6 @@ function parseLootItem(text) {
         item = item.replace(/^(?:a|an)\s+/i, '');
     }
     return { item: normalizeName(item), quantity };
-}
-
-function isCurrencyLoot(itemName) {
-    // Keep the original amount/article: a bare metal name can itself be an
-    // item. Only a complete quantified coin expression establishes currency.
-    const item=trimSentence(itemName);
-    return /^(?:\d{1,3}(?:,\d{3})+|\d+)\s+(?:platinum|gold|silver|copper)(?:\s+pieces?)?(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+)(?:\d{1,3}(?:,\d{3})+|\d+)\s+(?:platinum|gold|silver|copper)(?:\s+pieces?)?)*$/i.test(item) ||
-        /^(?:a|an)\s+(?:platinum|gold|silver|copper)\s+piece$/i.test(item);
 }
 
 export class EQLogParser {
@@ -343,9 +337,9 @@ export class EQLogParser {
                 sourceEvidence = { kind:'encounter-target', timeGapMs:at-encounter.lastAt, sourceAt:encounter.lastAt };
             }
         }
-        if (!item || isCurrencyLoot(itemName)) return null;
-        if(this.recordDrops===false)return {type:'loot',item,quantity:parsedItem.quantity,source:source||'Unknown',sourceEvidence,zone:this.zone,...(isOwnedPetName(source)?{sourceIsPet:true}:{})};
-        this.totalLoot += parsedItem.quantity;
+        if (!item) return null;
+        if(this.recordDrops===false)return {type:'loot',...parsedItem,source:source||'Unknown',sourceEvidence,zone:this.zone,...(isOwnedPetName(source)?{sourceIsPet:true}:{})};
+        if(!parsedItem.currency)this.totalLoot += parsedItem.quantity;
 
         const sourceKey = this.observationKey(this.zone, source || 'Unknown');
         // Keep the exact item on the event for history and contribution evidence.
@@ -354,9 +348,8 @@ export class EQLogParser {
         this.lootCounts.set(lootKey, (this.lootCounts.get(lootKey) || 0) + 1);
         const event = this.rememberEvent({
             type: 'loot',
-            item,
+            ...parsedItem,
             baseItem,
-            quantity: parsedItem.quantity,
             source: source || 'Unknown',
             ...(isOwnedPetName(source)?{sourceIsPet:true}:{}),
             sourceEvidence,

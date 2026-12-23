@@ -1,6 +1,7 @@
 import {createWikiResolver,normalizeWikiIdentity,dropItemIdentity} from './wiki-identity.js';
 import {classifyNpcEvidence,isGeneratedPetName,isOwnedPetName} from './generated-pets.js';
 import {viewerZoneName,sebilisZone} from './zone-identity.js';
+import {isCoinLootName} from './loot-currency.js';
 
 // Correlation only: no raw source path, player name, chat or screen data leaves
 // this collector. Known/ignored/submitted wiki entities are intentionally kept.
@@ -41,7 +42,8 @@ export function collectDropObservation(event,context={}, {now=Date.now(),freshne
     const zoneLabel=viewerZoneName(reportedZone);
     const zoneMatch=resolveReportedZone(resolver,zoneLabel);
     const zone=sebilis?sebilis.label:zoneMatch.records?.length&&zoneMatch.canonicalTitle?clean(zoneMatch.canonicalTitle):zoneLabel;
-    const npcRaw=clean(event.type==='kill'?event.victim:event.source),observedItem=event.type==='loot'?clean(event.item):'';
+    const currency=event.type==='loot'&&(event.currency===true||isCoinLootName(event.item));
+    const npcRaw=clean(event.type==='kill'?event.victim:event.source),observedItem=currency?'Coin':event.type==='loot'?clean(event.item):'';
     const {name:item,tier}=dropItemIdentity(observedItem);
     if(event.isPlayer===true||event.victimIsPlayer===true||event.targetType==='player'||event.isPet===true)return null;
     const known=resolver.resolve('npc',npcRaw),spellings=[npcRaw,known.canonicalTitle,...(known.candidates||[])].filter(Boolean);
@@ -53,7 +55,8 @@ export function collectDropObservation(event,context={}, {now=Date.now(),freshne
     let npc=npcEligible&&!/^unknown$/i.test(npcRaw)?npcRaw:'',sourceKind=event.type==='kill'?'kill-line':event.sourceEvidence?.kind;
     if(!['explicit-corpse','explicit-source','recent-kill','encounter-target'].includes(sourceKind)||!npc){if(event.type==='loot'){sourceKind='unknown';npc='';}}
     if(event.type==='loot'&&!item)return null;
-    const quantity=event.type==='kill'?1:event.quantity??1;if(!Number.isInteger(quantity)||quantity<1||quantity>1000)return null;
+    if(currency&&!npc)return null;
+    const quantity=event.type==='kill'||currency?1:event.quantity??1;if(!Number.isInteger(quantity)||quantity<1||quantity>1000)return null;
     const sequence=Number.isSafeInteger(context.cursor)&&context.cursor>=0?context.cursor:Number.isSafeInteger(event.id)&&event.id>=0?event.id:null;
     // A source cursor identifies repeated delivery without merging two real
     // same-name kills in the same second. A live caller should always supply it.
@@ -70,6 +73,7 @@ export function collectDropObservation(event,context={}, {now=Date.now(),freshne
     if(sebilis)result.zoneTitle=sebilis.title;
     else if(zoneMatch.membership==='present'&&zoneMatch.canonicalTitle)result.zoneTitle=clean(zoneMatch.canonicalTitle);
     for(const [kind,name,key]of [['npc',npc,'npcTitle'],['item',item,'itemTitle']]){
+        if(currency&&kind==='item')continue;
         const resolved=resolver.resolve(kind,name);
         if(resolved.membership!=='present'||!resolved.canonicalTitle)continue;
         // Catalog redirects between these spellings have changed direction.

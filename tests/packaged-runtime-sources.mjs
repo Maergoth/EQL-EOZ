@@ -38,6 +38,7 @@ const requiredModules = [
     'app/zone-identity.js', 'app/viewer-zone-selection.js', 'app/viewer-archive-discovery.js', 'app/viewer-archive-header.js', 'app/viewer-gltf-images.js', 'app/viewer-terrain-indices.js', 'app/zone-load-guard.js',
     'app/viewer-archive-budget.js', 'app/viewer-worker-memory.js', 'app/viewer-zone-cache.js','app/viewer-frame-rpc.js','desktop/viewer-origin-policy.cjs',
     'app/dot-cast-order.js',
+    'app/loot-currency.js',
     'app/viewport-framing.js', 'app/established-route-guard.js', 'app/drop-certification.js', 'app/navigation-policy.js', 'app/route-validation.js', 'app/zoneviewer/ZoneViewerApp.js'
 ];
 assert.deepEqual(packagedArchivePaths('linux'), ['dist/linux-unpacked/resources/app.asar'], 'Linux package verification cannot select a stale Windows archive');

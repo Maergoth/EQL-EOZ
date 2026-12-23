@@ -13,6 +13,42 @@ const feed=text=>{clock+=1000;const logLine=`[${new Date(clock).toISOString()}] 
 const consume=text=>{const {event,context}=feed(text);return q.consumeLog(event,context);};
 const find=name=>q.snapshot().find(candidate=>candidate.name===name);
 {
+    const name='Illegible Scroll',npc='A synthetic courier';
+    const drop=parser.parse('You have looted an Illegible Scroll from the corpse of a synthetic courier!');
+    assert.equal(drop.item,name,'Ordinary Drops tracking keeps the scroll');
+    assert.equal(logContributionObservation(drop,{live:true,at:clock},{now:clock}),null);
+    const legacy={kind:'item',id:'scroll',name,zone:'Synthetic Vale',relations:[],sources:[],evidence:[]};
+    let saved=JSON.stringify({schemaVersion:1,candidates:[legacy]});
+    const queue=createContributionQueue({getPack:()=>pack,now:()=>clock,storage:{getItem:()=>saved,setItem:(_,value)=>{saved=value;}}});
+    assert.equal(queue.archived()[0].archive.reason,'shared-item-name');
+    assert.equal(queue.add({kind:'item',name:'ILLEGIBLE_SCROLL'},true),null);
+    queue.consume({id:'replay-scroll',kind:'game-log',input:{event:'loot',zone:'Synthetic Vale'},subject:{kind:'item',name},
+        relations:[{type:'drop-source',name:npc,zone:'Synthetic Vale',evidence:'explicit-corpse'}]});
+    assert.deepEqual(queue.snapshot(),[],'Replayed scrolls cannot generate item or related suggestions');
+    assert(queue.add({kind:'item',name:'An Illegible Scroll Fragment'},true),'Other scrolls are unaffected');
+}
+{
+    const payout='platinum 2 gold 5 silver 2 copper',zone='Synthetic Valley',npc='A Synthetic Keeper';
+    const coin={id:'old-payout',kind:'game-log',event:'loot',text:`Log loot: ${payout} in ${zone}\nSource suggestion: ${npc} (explicit-corpse)`};
+    const ring={id:'old-ring',kind:'game-log',event:'loot',text:`Log loot: Silver Ring in ${zone}`};
+    const item={id:'item',kind:'item',name:payout,evidence:[coin],fields:{quantity:{value:4}}};
+    const mixed={id:'zone',kind:'zone',name:zone,zone,evidence:[coin,ring],fields:{knownLoot:{value:[payout,'Silver Ring']}},
+        relations:[{type:'zone-loot',name:payout,evidenceIds:[coin.id]},{type:'zone-loot',name:'Silver Ring',evidenceIds:[ring.id]}]};
+    const monster={id:'npc',kind:'npc',name:npc,zone,evidence:[coin],fields:{knownLoot:{value:[payout]}},relations:[{type:'mob-zone',name:npc,evidenceIds:[coin.id]}]};
+    const authored={...item,id:'protected',name:'gold 5 silver 2 copper',playerText:'Keep this note'};
+    let saved=JSON.stringify({schemaVersion:1,candidates:[item,mixed,monster,authored]});
+    const reopen=()=>createContributionQueue({getPack:()=>pack,now:()=>clock,storage:{getItem:()=>saved,setItem:(_,value)=>{saved=value;}}});
+    const queue=reopen();
+    assert.deepEqual(queue.snapshot().map(row=>row.id),['zone','protected']);
+    assert.deepEqual(queue.archived().map(row=>row.archive.reason),['coin-payout','coin-payout','coin-payout']);
+    assert.deepEqual(queue.snapshot()[0].fields.knownLoot.value,['Silver Ring']);
+    assert.deepEqual(queue.snapshot()[0].relations,[mixed.relations[1]]);
+    assert.deepEqual(queue.snapshot()[0].evidence,[ring]);
+    assert.equal(queue.snapshot()[1].playerText,authored.playerText);
+    assert.equal(queue.consume({id:coin.id,owner:'contribution',kind:'game-log',input:{event:'loot',zone},subject:{kind:'item',name:payout}},{replaying:true}),null);
+    assert.deepEqual(reopen().snapshot(),queue.snapshot(),'Legacy payout cleanup survives replay and restart');
+}
+{
     const queue=createContributionQueue({storage:null,getPack:()=>pack,now:()=>clock});
     const loot={type:'loot',source:'A Vale Keeper',item:'Synthetic Gem',sourceEvidence:{kind:'explicit-corpse'}};
     const context={live:true,zone:'Synthetic Vale',at:clock,logId:'test-source',cursor:101,visitId:'a'.repeat(32)};

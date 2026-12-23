@@ -40,7 +40,10 @@ export function createContributionDiscoveryGate({verify=null,review=verify,getPa
         const {request,id,found}=receipt(candidate),epoch=generation;
         const lookup=interactive?review:verify;
         if(!request.reasons.length||typeof lookup!=='function')return Promise.resolve(null);
-        if(found&&(!interactive||found.result.state!=='unknown'))return Promise.resolve(found.result);
+        if(found&&(!interactive||found.result.state!=='unknown')){
+            if(interactive&&found.result.state==='covered')onChange(candidate);
+            return Promise.resolve(found.result);
+        }
         if(pending.has(id)&&(!interactive||reviewing.has(id)))return pending.get(id);
         if(!pending.has(id)&&pending.size>=20)return Promise.resolve(null);
         if(interactive)reviewing.add(id);
@@ -58,7 +61,7 @@ export function createContributionDiscoveryGate({verify=null,review=verify,getPa
             // saving that spelling does not invalidate the same checked fact.
             if(safe.state==='missing'&&clean(safe.canonicalTitle))receipts.set(key({...request,name:clean(safe.canonicalTitle)}),saved);
             while(receipts.size>400)receipts.delete(receipts.keys().next().value);
-            schedule();onChange();return safe;
+            schedule();onChange(safe.state==='covered'?candidate:null);return safe;
         });
         pending.set(id,task);return task;
     }

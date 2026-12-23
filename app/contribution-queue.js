@@ -1,11 +1,12 @@
 import { findPotentialMatches } from './contribution-model.js';
-import { CONTRIBUTION_QUEUE_KEY, CONTRIBUTION_QUEUE_BYTES, CONTRIBUTION_AUTOMATIC_QUEUE_BYTES, CONTRIBUTION_QUEUE_DRAFTS, CONTRIBUTION_AUTOMATIC_DRAFTS, CONTRIBUTION_ARCHIVE_DRAFTS, contributionSourceToken, contributionLogLine, logContributionObservation } from './contribution-evidence.js';
+import { CONTRIBUTION_QUEUE_KEY, CONTRIBUTION_QUEUE_BYTES, CONTRIBUTION_AUTOMATIC_QUEUE_BYTES, CONTRIBUTION_QUEUE_DRAFTS, CONTRIBUTION_AUTOMATIC_DRAFTS, CONTRIBUTION_ARCHIVE_DRAFTS, contributionSourceToken, contributionLogLine, logContributionObservation, skipContributionItem } from './contribution-evidence.js';
 import { createWikiResolver, normalizeWikiIdentity as contributionNameKey, itemBaseIdentity as itemIdentity, itemExaltationBaseIdentity, wikiIdentityKey, wikiEntityKind } from './wiki-identity.js';
 import { contributionReasons } from './contribution-reasons.js';
 import { classifyNpcEvidence } from './generated-pets.js';
 import { collectTierZeroEvidence, tierZeroVerificationPreview, confirmTierZeroVerification } from './contribution-tier-zero.js';
 import { automaticSourceReceiptKey, automaticSourceDraftComplete } from './automatic-source-results.js';
 import { canonicalChatItemMatch, coveredTradeChatCaption, rankedChatItemMentions } from './chat-item-mentions.js';
+import { isCoinLootName } from './loot-currency.js';
 import { contributionEraForCandidate } from './contribution-era.js';
 
 const KEY=CONTRIBUTION_QUEUE_KEY;
@@ -80,6 +81,68 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
             armed?.candidateId!==candidate.id&&!isDraftInUse(candidate.id)&&
             candidate.evidence?.length>0&&candidate.evidence.every(entry=>entry?.kind==='game-log');
     }
+    // A covered observation is neither a publication nor a permanent Ignore.
+    // Match only the checked relationship, including its instance. The monster
+    // and zone cards can describe the very same population observation.
+    function observationKeys(candidate,checked=false){
+        if(candidate.reasons?.length!==1)return [];
+        const [reason]=candidate.reasons;
+        if(reason==='missing-page'||reason==='catalog-unknown')return [JSON.stringify(['page',candidate.kind,contributionNameKey(candidate.name)])];
+        const source=reason==='missing-source'&&candidate.kind==='item';
+        if(!source&&reason!=='missing-population')return [];
+        const type=source?'drop-source':candidate.kind==='zone'?'zone-population':'mob-zone';
+        const keys=[];
+        for(const fact of candidate.relations||[]){
+            if(fact.type!==type||!fact.name||!fact.zone||source&&fact.evidence!=='explicit-corpse')continue;
+            const prefix=[reason,source?contributionNameKey(candidate.name):'',contributionNameKey(fact.name),contributionNameKey(fact.zone)];
+            const scoped=['normal','raid'].includes(fact.instance),scope=scoped?fact.instance:candidate.instance;
+            const visit=fact.visitId||fact.evidenceIds?.[0];
+            if(['normal','raid'].includes(scope))keys.push(JSON.stringify([...prefix,scope]));
+            else if(!visit)return [];
+            // A review choice covers this visit's other card, never a fresh
+            // unclassified visit or an explicit choice of the opposite scope.
+            if(!scoped&&visit&&(checked||scope==='unknown'))keys.push(JSON.stringify([...prefix,'visit',visit]));
+        }
+        return keys;
+    }
+    function coveredBy(candidate,keys){
+        if(!keys.size)return false;
+        const needed=observationKeys(candidate);
+        return needed.length>0&&needed.every(key=>keys.has(key));
+    }
+    let coverageCache=null;
+    function alreadyCovered(candidate){
+        const version=datasetVersion();
+        if(coverageCache?.archive!==archive||coverageCache.version!==version){
+            const keys=new Set();
+            for(const entry of archive){
+                if(entry.archive?.reason!=='wiki-covered'||entry.archive.datasetVersion!==version||unfamiliarArchive(entry))continue;
+                for(const key of observationKeys(entry,true))keys.add(key);
+            }
+            coverageCache={archive,version,keys};
+        }
+        return coveredBy(candidate,coverageCache.keys);
+    }
+    function retireCovered(checked){
+        const current=candidates.find(candidate=>candidate.id===checked.id);
+        // The live verifier only sees the last 20 relations. A late answer
+        // must not retire new facts, an untouched prefix or a player's edits.
+        if(readBlocked||!current||current.relations.length>20||protectedDraft(current)||isDraftInUse(current.id)||
+            JSON.stringify(current)!==JSON.stringify(checked))return false;
+        const keys=new Set(observationKeys(current,true));
+        const done=new Set(candidates.filter(candidate=>candidate===current||
+            !protectedDraft(candidate)&&!isDraftInUse(candidate.id)&&coveredBy(candidate,keys)));
+        if(archive.length+done.size>CONTRIBUTION_ARCHIVE_DRAFTS)return false;
+        const previous=archive,at=new Date(now()).toISOString();
+        archive=archive.concat([...done].map(candidate=>({...candidate,
+            archive:{version:1,reason:candidate===current?'wiki-covered':'known-complete',at,datasetVersion:datasetVersion()}})));
+        trimAutomaticHistory();
+        const active=candidates.filter(candidate=>!done.has(candidate));
+        if(!save(true,prepareSave({candidates:active}))){archive=previous;return false;}
+        candidates=active;workRevision++;
+        if(armed&&[...done].some(candidate=>candidate.id===armed.candidateId))armed=null;
+        return true;
+    }
     function fitDiscoveryProposal(proposal,bytes,byteLimit,draftLimit,keepId){
         const removed=new Set();
         // Candidates are ordered by admission. Only untouched log discoveries
@@ -113,6 +176,28 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
             trade=trade&&Boolean(coveredTradeChatCaption(candidate.name,text,current));
         }
         return single?{title:match.name,reason:'chat-caption-covered'}:trade?{title:null,reason:'chat-trade-caption-covered'}:null;
+    }
+    // Old clients interpreted a mixed coin payout as an item stack and
+    // sometimes copied its name into NPC/zone suggestions. Keep a recoverable
+    // archive, and never rewrite authored or confirmed work.
+    function coinFacts(candidate){
+        if(protectedDraft(candidate))return null;
+        const evidence=candidate.evidence||[],known=candidate.fields.knownLoot?.value;
+        const logLoot=entry=>entry?.kind==='game-log'&&(entry.event==='loot'||/^Log loot:/i.test(entry.text||''));
+        if(candidate.kind==='item')return isCoinLootName(candidate.name)&&evidence.length&&evidence.every(logLoot)?{archive:true}:null;
+        if(!Array.isArray(known)||!known.some(isCoinLootName))return null;
+        const names=known.filter(name=>!isCoinLootName(name));
+        const coinEntries=evidence.filter(entry=>logLoot(entry)&&isCoinLootName(clean(entry.text,6000).match(/^Log loot: (.+?)(?: in .*)?(?:\n|$)/i)?.[1]));
+        const ids=new Set(coinEntries.map(entry=>entry.id).filter(Boolean));
+        const fields={...candidate.fields};
+        if(names.length)fields.knownLoot={...fields.knownLoot,value:names};
+        else delete fields.knownLoot;
+        const relations=candidate.relations.filter(fact=>{
+            if(fact.type==='zone-loot'&&isCoinLootName(fact.name)||fact.type==='drop-source'&&isCoinLootName(fact.item))return false;
+            return !fact.evidenceIds?.length||!fact.evidenceIds.every(id=>ids.has(id));
+        });
+        if(!names.length&&evidence.length&&coinEntries.length===evidence.length&&!relations.length&&Object.keys(fields).every(key=>key==='knownNPCs'))return {archive:true};
+        return {fields,relations,evidence:evidence.filter(entry=>!coinEntries.includes(entry))};
     }
     const passivePopulation=relation=>['mob-zone','zone-population'].includes(relation?.type)&&relation.evidence==='consider';
     function passiveFacts(candidate){
@@ -212,7 +297,7 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
         const automatic=!force&&!['ocr','manual','screen-read'].includes(evidence?.kind)&&!relations.some(relation=>relation?.type==='spawn-location');
         name=clean(name);if(!['item','npc','zone'].includes(kind)||!name)return null;
         const observedName=name,identity=kind==='item'?itemIdentity(name):{name,tier:null};name=identity.name;
-        if(entityIgnored(kind,name))return null;
+        if(entityIgnored(kind,name)||kind==='item'&&skipContributionItem(name))return null;
         if(identity.tier!==null){fields={...fields,...(!Object.hasOwn(fields,'tier')?{tier:identity.tier}:{})};if(!evidence)evidence={id:`item-name-${contributionSourceToken(observedName)}`,kind:'observed-name',capturedAt:new Date(now()).toISOString(),evidence:{text:`Observed item name: ${observedName}\nExact base identity: ${name}\nObserved tier decoration: +${identity.tier}`}};}
         const resolved=resolver().resolve(kind,name),key=canonicalKey(kind,name,zone),legacyKey=`${kind}|${contributionNameKey(observedName)}|${contributionNameKey(zone)}`;
         const present=resolved.membership;
@@ -251,7 +336,7 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
         if(candidate.tierZeroEvidence?.length&&!candidate.baseVerification)candidate.reasons=[...new Set([...candidate.reasons,'tier0-verification'])];
         // A published or currently covered source is no longer review work.
         // Keep the durable receipt instead of recreating a hidden full draft.
-        if(automatic&&!protectedDraft(candidate)&&automaticSourceDraftComplete(candidate,sourceDecisionKeys(),{resolver:resolver()}))return null;
+        if(automatic&&!protectedDraft(candidate)&&(automaticSourceDraftComplete(candidate,sourceDecisionKeys(),{resolver:resolver()})||alreadyCovered(candidate)))return null;
         if(replaying&&previous&&JSON.stringify(candidate)===JSON.stringify(previous))return null;
         const nextCandidates=previous?candidates.map(value=>value===previous?candidate:value):[...candidates,candidate];
         const nextRegistry=new Map(registry);rememberState(kind,candidate.name,candidate.status==='submitted'?'submitted':candidate.status==='partial'?'partial':'queued','missing-page','',nextRegistry);
@@ -304,7 +389,8 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
         cursor=Math.max(cursor,Number(observation?.sequence)||0);
         const kind=observation?.subject?.kind==='monster'?'npc':observation?.subject?.kind;
         if(observation?.owner==='character'||!['item','npc','zone'].includes(kind)){saveObservation();return null;}
-        if(entityIgnored(kind,observation.subject.name)){saveObservation();return null;}
+        if(entityIgnored(kind,observation.subject.name)||kind==='item'&&skipContributionItem(observation.subject.name)){saveObservation();return null;}
+        if(kind==='item'&&observation.kind==='game-log'&&observation.input?.event==='loot'&&isCoinLootName(observation.subject.name))return null;
         if(['ocr','manual','screen-read'].includes(observation.kind)){
             // Images can enrich an existing item, never manufacture discovery
             // identities, monster/zone tasks or loot-source relationships.
@@ -387,7 +473,7 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
     }
     function armSpawnLocation(candidateId,{persistent=false}={}){const candidate=candidates.find(value=>value.id===candidateId&&value.kind==='npc');if(candidate&&!spawnEligible(candidate))return {ok:false,error:'Pets do not have wiki spawn locations.'};if(!candidate||!lastLog?.zone||contributionNameKey(candidate.zone)!==contributionNameKey(lastLog.zone))return {ok:false,error:'Return to the monster’s zone before recording its spawn location.'};const armedAt=now();armed={candidateId,source:lastLog.source,zone:lastLog.zone,cursor:lastLog.cursor,armedAt,expiresAt:persistent===true?null:armedAt+300000,...(persistent===true?{persistent:true}:{})};return {ok:true,candidateId,name:candidate.name,zone:candidate.zone,expiresAt:armed.expiresAt,...(persistent===true?{persistent:true}:{})};}
     function trimAutomaticHistory(){
-        const disposable=new Set(['known-complete','duplicate','generated-pet','owned-pet','passive-monster-observation','chat-caption-covered','chat-trade-caption-covered','automatic-source-receipt','automatic-source-decision']);
+        const disposable=new Set(['known-complete','duplicate','generated-pet','owned-pet','passive-monster-observation','coin-payout','shared-item-name','wiki-covered','chat-caption-covered','chat-trade-caption-covered','automatic-source-receipt','automatic-source-decision']);
         const history=archive.map((candidate,index)=>({candidate,index,at:typeof candidate.archive?.at==='string'?Date.parse(candidate.archive.at):NaN})).filter(({candidate})=>disposable.has(candidate.archive?.reason)&&!unfamiliarArchive(candidate)&&!protectedDraft(candidate));
         history.sort((a,b)=>(Number.isFinite(b.at)?b.at:0)-(Number.isFinite(a.at)?a.at:0)||b.index-a.index);
         let retained=0,bytes=0;const cutoff=now()-30*86400000,removed=new Set();
@@ -417,14 +503,16 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
         // newly completed work in this same processing pass.
         let retiredHistory=apply&&trimHistory?trimAutomaticHistory():0;if(retiredHistory)changed=true;
         for(const candidate of [...candidates]){
-            const passive=passiveFacts(candidate),reviewCandidate=passive&&!passive.archive?{...candidate,fields:passive.fields,relations:passive.relations}:candidate;
+            const coins=coinFacts(candidate),cleanup=coins||passiveFacts(candidate),cleanupReason=coins?'coin-payout':'passive-monster-observation';
+            const reviewCandidate=cleanup&&!cleanup.archive?{...candidate,...cleanup}:candidate;
             const chatTitle=coveredChatCaption(candidate),classification=chatTitle?{excluded:chatTitle.reason,reasons:[],resolved:resolver().resolve('item',chatTitle.title||candidate.name)}:contributionReasons(reviewCandidate,resolver(),{pack:pack()}),resolved=classification.resolved,key=canonicalKey(candidate.kind,candidate.name,candidate.zone),protectedWork=protectedDraft(candidate),prior=seen.get(key),realGap=classification.reasons.some(reason=>['missing-source','missing-population','tier0-verification','identity-review'].includes(reason)),conflict=prior&&Object.entries(candidate.fields||{}).some(([field,value])=>prior.fields?.[field]&&!['knownLoot','knownNPCs'].includes(field)&&JSON.stringify(prior.fields[field].value)!==JSON.stringify(value.value)),duplicate=prior&&!protectedWork&&!protectedDraft(prior)&&!realGap&&!conflict;
             if(!prior&&!chatTitle)seen.set(key,candidate);
             const completed=includeCompleted&&candidate.status==='submitted';
             const sourceComplete=retireSources&&!protectedWork&&automaticSourceDraftComplete(candidate,sourceDecisionKeys(),{resolver:resolver()});
             const sourceReason=sourceComplete?(automaticSourceDraftComplete(candidate,automaticSourceReceipts,{resolver:resolver()})?'automatic-source-receipt':'automatic-source-decision'):null;
-            const obsolete=completed?'submitted':sourceReason|| (passive?.archive?'passive-monster-observation':classification.excluded||(resolved.membership==='present'&&!classification.reasons.length?'known-complete':duplicate?'duplicate':null));
-            const reason=completed?'submitted':protectedWork?'protected-work':prior&&conflict?'duplicate-conflict':obsolete||(passive?'passive-monster-observation':classification.reasons[0]||'unresolved'),action=obsolete&&(!protectedWork||completed)&&archive.length<CONTRIBUTION_ARCHIVE_DRAFTS?'archive':passive&&!passive.archive&&archive.length<CONTRIBUTION_ARCHIVE_DRAFTS?'prune-passive-observations':'keep';
+            const skipped=candidate.kind==='item'&&skipContributionItem(candidate.name);
+            const obsolete=completed?'submitted':skipped?'shared-item-name':sourceReason|| (cleanup?.archive?cleanupReason:classification.excluded||(resolved.membership==='present'&&!classification.reasons.length?'known-complete':duplicate?'duplicate':null));
+            const reason=completed?'submitted':protectedWork?'protected-work':prior&&conflict?'duplicate-conflict':obsolete||(cleanup?cleanupReason:classification.reasons[0]||'unresolved'),action=obsolete&&(!protectedWork||completed)&&archive.length<CONTRIBUTION_ARCHIVE_DRAFTS?'archive':cleanup&&!cleanup.archive&&archive.length<CONTRIBUTION_ARCHIVE_DRAFTS?(coins?'prune-coin-observations':'prune-passive-observations'):'keep';
             rows.push({id:candidate.id,name:candidate.name,kind:candidate.kind,classification:reason,reasons:classification.reasons,action,canonicalTitle:resolved.canonicalTitle,membership:resolved.membership,...(prior?{duplicateOf:prior.id}:{})});
             if(!apply)continue;
             if(action==='archive'){
@@ -435,9 +523,11 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
                 }
                 archive.push({...structuredClone(candidate),archive:{version:1,reason:obsolete,at:new Date(now()).toISOString(),...(sourceReason==='automatic-source-decision'?{datasetVersion:datasetVersion()}:{})}});candidates=candidates.filter(value=>value.id!==candidate.id);if(armed?.candidateId===candidate.id)armed=null;changed=true;
             }else{
-                if(action==='prune-passive-observations'){
-                    archive.push({...structuredClone(candidate),archive:{version:1,reason:'passive-monster-observation',at:new Date(now()).toISOString()}});
-                    candidate.fields=passive.fields;candidate.relations=passive.relations;changed=true;
+                if(action==='prune-passive-observations'||action==='prune-coin-observations'){
+                    archive.push({...structuredClone(candidate),archive:{version:1,reason:cleanupReason,at:new Date(now()).toISOString()}});
+                    candidate.fields=cleanup.fields;candidate.relations=cleanup.relations;
+                    if(coins)candidate.evidence=coins.evidence;
+                    changed=true;
                 }
                 const knownTarget=resolved.membership==='present'&&[resolved.canonicalTitle,candidate.name].some(title=>contributionNameKey(title)===contributionNameKey(candidate.title||candidate.name));
                 const patch={membership:resolved.membership,canonicalTitle:resolved.canonicalTitle,revisionId:resolved.record?.revisionId||null,reasons:classification.reasons,...(knownTarget?{intent:'update'}:protectedWork||candidate.matchesReviewed===true?{}:{intent:resolved.membership==='present'?'update':resolved.membership==='missing'?'create':'review'})};
@@ -466,6 +556,7 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
             replayCursor=next;return true;
         },
         process:()=>reconcile({apply:true,includeCompleted:true,trimHistory:true,retireSources:true}),
+        retireCovered,wasCovered:id=>archive.some(candidate=>candidate.id===id&&candidate.archive?.reason==='wiki-covered'),
         clearCompletedHistory(){
             if(readBlocked)return {persisted:false,removed:0};
             const before=archive;archive=archive.filter(candidate=>candidate.status!=='submitted');const removed=before.length-archive.length;
@@ -513,7 +604,7 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
             if(candidate?.kind!=='npc'||!candidate.zone||!['normal','raid'].includes(candidate.instance))return [];
             const names=new Set([candidate.name,candidate.title].filter(Boolean).map(name=>contributionNameKey(resolver().resolve('npc',name).canonicalTitle||name))),zone=contributionNameKey(candidate.zone),titles=new Map();
             for(const item of [...candidates,...archive]){
-                if(item.kind!=='item')continue;
+                if(item.kind!=='item'||skipContributionItem(item.name)||isCoinLootName(item.name))continue;
                 const matches=(Array.isArray(item.sources)?item.sources:[]).slice(0,30).some(source=>source?.npc&&source.zone&&names.has(contributionNameKey(resolver().resolve('npc',source.npc).canonicalTitle||source.npc))&&contributionNameKey(source.zone)===zone&&source.instance===candidate.instance&&(source.confirmed===true||source.edited!==true&&source.sourceEvidence==='explicit-corpse'));
                 if(matches){const title=clean(item.title||item.name,230);if(title)titles.set(contributionNameKey(title),title);}
                 if(titles.size>=100)break;

@@ -7,7 +7,7 @@ const object=value=>Boolean(value&&typeof value==='object'&&!Array.isArray(value
 const token=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{8,120}$/.test(value);
 const hash=value=>createHash('sha256').update(typeof value==='string'||Buffer.isBuffer(value)?value:JSON.stringify(value)).digest('hex');
 const parse=value=>JSON.parse(value),json=value=>JSON.stringify(value);
-let db,settings,initialError,chain=Promise.resolve();
+let db,settings,initialError,isCoinLootName,chain=Promise.resolve();
 const blankCounts=()=>({pending:0,held:0,pendingWithCharacterName:0,conflicts:0,rejected:0});
 const initial=now=>({schemaVersion:1,enabled:true,includeCharacterName:false,lastAttemptAt:0,lastSuccessAt:0,nextAttemptAt:now,failures:0,acknowledged:0,lastError:null,notBeforeAt:0,budgetOwner:null,counts:blankCounts(),uploadWindowStartedAt:0,uploadWindowBatchIds:[]});
 const getMeta=key=>db.prepare('SELECT value FROM meta WHERE key=?').get(key)?.value??null;
@@ -75,6 +75,7 @@ async function migrate(now){
 }
 async function initialize(now){
     if(db&&settings)return;
+    ({isCoinLootName}=await import('../app/loot-currency.js'));
     await fs.mkdir(workerData.directory,{recursive:true});const directory=await fs.lstat(workerData.directory);if(!directory.isDirectory()||directory.isSymbolicLink())throw Error('Unsafe private observation directory.');
     const existing=await safeFile(workerData.file);for(const suffix of ['-wal','-shm'])await safeFile(workerData.file+suffix);
     if(existing?.size){const file=await fs.open(workerData.file,'r');try{const prefix=Buffer.alloc(16);await file.read(prefix,0,16,0);if(prefix.toString('binary')!=='SQLite format 3\0')throw Error('The observation database header is corrupt.');}finally{await file.close();}}
@@ -165,19 +166,26 @@ function decideVisit(value){
 }
 // Preserve the original event and its deduplication hash even after a player
 // answers. Verify the same projection against the frozen batch on every retry.
-function uploadEvent(row,now){
+function uploadEvent(row,now,frozenHash){
     const event=storedEvent(row,now);
-    if(row.visit_id===null)return event;
-    const decision=db.prepare('SELECT decision FROM observation_visits WHERE id=?').get(row.visit_id)?.decision;
-    if(!['normal','raid','unknown'].includes(decision)||event.instance!=='unknown'&&event.instance!==decision)throw Error('Unverified observation visit.');
-    return {...event,instance:decision};
+    if(row.visit_id!==null){
+        const decision=db.prepare('SELECT decision FROM observation_visits WHERE id=?').get(row.visit_id)?.decision;
+        if(!['normal','raid','unknown'].includes(decision)||event.instance!=='unknown'&&event.instance!==decision)throw Error('Unverified observation visit.');
+        event.instance=decision;
+    }
+    // Earlier clients could queue a denomination string as a stack of items.
+    // Normalize unsent reports, preserving any already-issued retry exactly.
+    if(event.kind==='loot'&&isCoinLootName(event.item)&&(!frozenHash||hash(event)!==frozenHash)){
+        event.item='Coin';event.quantity=1;delete event.itemTitle;delete event.tier;
+    }
+    return event;
 }
 function boundBatch(saved,user,now){
     const batch=parse(saved.payload),keys=['schemaVersion','batchId','clientVersion','events'];
     if(!object(batch)||Object.keys(batch).some(key=>!keys.includes(key))||batch.schemaVersion!==1||batch.batchId!==saved.id||!token(batch.batchId)||typeof batch.clientVersion!=='string'||batch.clientVersion.length>80||batch.clientVersion!==saved.client_version||!Array.isArray(batch.events)||!batch.events.length||batch.events.length>100||saved.account_id!==user.id||saved.account_name!==user.name||saved.bytes!==Buffer.byteLength(saved.payload)||saved.bytes>262144||saved.hash!==hash(batch.events)||saved.has_character_name!==(batch.events.some(event=>Object.hasOwn(event,'characterName'))?1:0))throw Error('The saved observation batch binding could not be verified.');
     const expected=new Map();for(const event of batch.events){const normalized=normalizeObservation(event,{now});if(expected.has(event.id)||hash(event)!==hash(normalized))throw Error('The saved observation batch binding could not be verified.');expected.set(event.id,hash(event));}
     const records=db.prepare('SELECT id,hash,payload,observed_at,status,account_id,account_name,has_character_name,visit_id FROM observations WHERE batch_id=? LIMIT 101').all(batch.batchId);
-    if(saved.event_count!==expected.size||records.length!==expected.size||records.some(row=>!expected.has(row.id)||hash(uploadEvent(row,now))!==expected.get(row.id)||row.status!=='pending'||row.account_id!==user.id||row.account_name!==user.name))throw Error('The saved observation batch binding could not be verified.');
+    if(saved.event_count!==expected.size||records.length!==expected.size||records.some(row=>!expected.has(row.id)||hash(uploadEvent(row,now,expected.get(row.id)))!==expected.get(row.id)||row.status!=='pending'||row.account_id!==user.id||row.account_name!==user.name))throw Error('The saved observation batch binding could not be verified.');
     return {batch,records};
 }
 function prepareBatch(value,now){

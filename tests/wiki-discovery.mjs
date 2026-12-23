@@ -10,6 +10,13 @@ const storage = { getItem:key => values.get(key), setItem:(key, value) => values
 const options = { getPack:() => pack, storage, now:() => clock, onMissing:prompt => prompts.push(prompt), onWarning:message => warnings.push(message) };
 let discovery = createWikiDiscovery(options);
 const consume = (event, context = {}) => discovery.consume({ at:clock, ...event }, { live:true, logId:'log-a', zone:'Test Zone', ...context });
+for(const item of ['Coin','platinum 2 gold 5 silver 2 copper','1 platinum, 2 gold and 3 copper']){
+    assert.equal(consume({type:'loot',item}),null);
+}
+assert.equal(prompts.length,0,'Coin drops never suggest creating an item page');
+assert.equal(consume({type:'loot',item:'Illegible Scroll'}),null);
+assert.equal(consume({type:'item-link',item:'ILLEGIBLE_SCROLL'}),null);
+assert.equal(prompts.length,0,'Shared scroll names never prompt for item creation');
 assert.equal(wikiEntityKey(' The_King&#39;s  Guard'), "the king's guard");
 assert.equal(wikiEntityKey('an&nbsp;Ancient   Rat'), 'an ancient rat');
 assert.equal(buildWikiEntityCatalog(pack).has('monster', 'THE king’s GUARD'), true);
