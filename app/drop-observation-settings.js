@@ -68,13 +68,23 @@ export function mountDropObservationSettings({root,api,login=()=>Promise.resolve
         if(next.held)message.textContent+=` · ${next.held} waiting for a zone choice`;
         onStatus(next);refreshIdentity();
     }
-    async function refresh(){const current=++revision;try{const next=await api?.status();if(current===revision)apply(next);}catch{if(!disposed&&current===revision)message.textContent='Observation storage unavailable.';}}
+    let timer=null;
+    async function refresh(){
+        if(disposed)return;
+        const current=++revision;
+        if(!isFeatureEnabled()){
+            if(timer!==null){clearIntervalImpl(timer);timer=null;}
+            apply(status);return;
+        }
+        if(timer===null)timer=setIntervalImpl(()=>void refresh(),60000);
+        try{const next=await api?.status();if(current===revision)apply(next);}
+        catch{if(!disposed&&current===revision)message.textContent='Observation storage unavailable.';}
+    }
     async function configure(patch){const current=++revision;try{const next=await api.configure(patch);if(current===revision)apply(next);}catch(error){notify(error.message,{tone:'warning'});await refresh();}}
     enabled.onchange=()=>void configure({enabled:enabled.checked});
     include.onchange=()=>void configure({includeCharacterName:include.checked});
     signIn.onclick=()=>void Promise.resolve().then(login).then(refresh).catch(error=>notify(error.message,{tone:'warning'}));
     const unsubscribe=api?.onStatus?.(next=>{revision++;apply(next);});
-    const timer=setIntervalImpl(()=>void refresh(),60000);
     void refresh();refreshIdentity();
-    return{refresh,refreshIdentity,dispose(){disposed=true;revision++;review?.dispose();clearIntervalImpl(timer);unsubscribe?.();enabled.onchange=null;include.onchange=null;signIn.onclick=null;}};
+    return{refresh,refreshIdentity,dispose(){disposed=true;revision++;review?.dispose();if(timer!==null)clearIntervalImpl(timer);unsubscribe?.();enabled.onchange=null;include.onchange=null;signIn.onclick=null;}};
 }

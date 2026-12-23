@@ -24,9 +24,12 @@ export function contributionQueueInfo(candidate={}){
         labels:isNew?[]:categories.map(key=>gapLabels[key]),
         priority:isNew?({npc:0,item:1,zone:2}[candidate.kind]??3):categories.includes('missing-source')?10:categories.includes('missing-population')?11:categories.includes('tier0-verification')?12:13};
 }
-export function visibleContributionQueue(candidates=[],enabled=CONTRIBUTION_FILTERS.map(value=>value.key)){
+export function visibleContributionQueue(candidates=[],enabled=CONTRIBUTION_FILTERS.map(value=>value.key),search=''){
     const allowed=new Set(enabled);
-    return candidates.map((candidate,index)=>({candidate,index,info:contributionQueueInfo(candidate)}))
+    const query=normalizeWikiIdentity(search);
+    return candidates.filter(candidate=>!query||[candidate.name,candidate.title,candidate.zone,candidate.canonicalTitle]
+        .some(value=>value&&normalizeWikiIdentity(value).includes(query)))
+        .map((candidate,index)=>({candidate,index,info:contributionQueueInfo(candidate)}))
         .filter(row=>row.info.categories.some(key=>allowed.has(key)))
         .sort((a,b)=>a.info.priority-b.info.priority||a.index-b.index).map(row=>row.candidate);
 }

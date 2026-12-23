@@ -58,16 +58,18 @@ export function routeGuidance(path, position, forward, options = {}) {
         const end = points[index + 1];
         const dx = end.x - start.x;
         const dz = end.z - start.z;
-        const lengthSq = dx * dx + dz * dz;
+        const dy = end.y - start.y;
+        const lengthSq = dx * dx + dy * dy + dz * dz;
         if (lengthSq < .0001) continue;
-        const t = Math.max(0, Math.min(1, ((current.x - start.x) * dx + (current.z - start.z) * dz) / lengthSq));
+        const t = Math.max(0, Math.min(1, ((current.x - start.x) * dx + (current.y - start.y) * dy + (current.z - start.z) * dz) / lengthSq));
         const projection = {
             x:start.x + dx * t,
             y:start.y + (end.y - start.y) * t,
             z:start.z + dz * t
         };
-        const planarDistance = Math.hypot(current.x - projection.x, current.z - projection.z);
-        if (!nearest || planarDistance < nearest.planarDistance) nearest = { index, projection, planarDistance };
+        // Dungeon floors can overlap exactly on the map.
+        const deviation = distance3d(current, projection);
+        if (!nearest || deviation < nearest.deviation) nearest = { index, projection, deviation };
     }
     if (!nearest) return { active:false };
 
@@ -79,17 +81,17 @@ export function routeGuidance(path, position, forward, options = {}) {
     const base = {
         active:true,
         remainingDistance,
-        offRouteDistance:nearest.planarDistance,
+        offRouteDistance:nearest.deviation,
         nearestSegment:nearest.index,
         distanceToTurn:null,
         turnDirection:''
     };
 
-    if (remainingDistance <= config.arrivalDistance) {
-        return { ...base, cue:'Destination ahead', cueKind:'arrival' };
-    }
-    if (nearest.planarDistance > config.offRouteDistance) {
+    if (nearest.deviation > config.offRouteDistance) {
         return { ...base, cue:'Return to the golden path', cueKind:'off-route' };
+    }
+    if (remainingDistance <= config.arrivalDistance && distance3d(current, points.at(-1)) <= config.arrivalDistance) {
+        return { ...base, cue:'Destination ahead', cueKind:'arrival' };
     }
 
     let initial = null;

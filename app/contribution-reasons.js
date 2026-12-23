@@ -23,7 +23,7 @@ export function contributionNpcZoneStatus(resolver,records,zone,observed={}){
 }
 export function hasInferredBase(record={}) {
     return record.baseStatsInferred===true || record.baseRecovery?.inferred===true ||
-        /These stats are reverse calculated from a tier (?:10|[0-9]) item\. Please confirm with a tier 0 item and remove this message/i.test(String(record.notes||'')) ||
+        /These stats are reverse calculated from a tier (?:1[01]|[0-9]) item\. Please confirm with a tier 0 item and remove this message/i.test(String(record.notes||'')) ||
         /Base statistics were proposed by reversing a reviewed tier\b/i.test(String(record.notes||'')) && /this is an inference, not a base-item capture/i.test(String(record.notes||''));
 }
 export function contributionReasons(candidate, resolver, {pack}={}) {

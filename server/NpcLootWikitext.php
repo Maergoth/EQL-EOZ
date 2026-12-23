@@ -6,6 +6,20 @@
 final class EqlNpcLootWikitext {
 	private const MAX_BYTES = 524288;
 
+	/** Only an explicit, literal Neg=yes on a single Itempage changes the curve. */
+	public static function itemAmplifiesNegatives( string $source ): bool {
+		if ( !str_contains( $source, 'Neg' ) ) { return false; }
+		$document = self::document( $source );
+		if ( $document === null ) { return false; }
+		$cards = array_values( array_filter( $document['templates'], static fn ( $card ) =>
+			$card['name'] === 'itempage' ) );
+		if ( count( $cards ) !== 1 || $cards[0]['invocationKey'] !== 'Itempage' ) { return false; }
+		foreach ( $cards[0]['parts'] as $part ) {
+			if ( preg_match( '/^\s*Neg\s*=\s*(?i:yes)\s*$/D', $part ) ) { return true; }
+		}
+		return false;
+	}
+
 	/** Public effect facts only: literal card fields, never inferred item stats. */
 	public static function itemEffects( string $source ): array {
 		$document = self::document( $source );
@@ -83,7 +97,7 @@ final class EqlNpcLootWikitext {
 		}
 		$result['questContext'] = ( $parameterNames['relatedquests'] ?? '' ) === 'relatedquests' && trim( $fields['relatedquests'] ?? '' ) !== '';
 		$known = [ 'itemname', 'statsblock', 'dropsfrom', 'drops_from', 'lucy_img_id', 'lucy_img_ID', 'icon', 'icon_id',
-			'notes', 'soldby', 'merchant_value', 'recipes', 'relatedquests', 'foraged' ];
+			'notes', 'soldby', 'merchant_value', 'recipes', 'relatedquests', 'foraged', 'Neg' ];
 		if ( trim( $fields['itemname'] ?? '' ) === '' || trim( $fields['statsblock'] ?? '' ) === '' ||
 			( isset( $fields['dropsfrom'] ) && isset( $fields['drops_from'] ) ) ) { return $result; }
 		foreach ( $fields as $key => $value ) {
@@ -91,6 +105,7 @@ final class EqlNpcLootWikitext {
 			// MediaWiki named parameters are case-sensitive. A differently cased
 			// ignored field cannot borrow literal metadata proof from a real one.
 			if ( !in_array( $parameterNames[$key], $known, true ) ) { return $result; }
+			if ( $key === 'neg' && !in_array( strtolower( trim( $value ) ), [ 'yes', 'no' ], true ) ) { return $result; }
 			if ( in_array( $key, [ 'itemname', 'lucy_img_id', 'icon', 'icon_id' ], true ) && preg_match( '/\{\{|\}\}/', $value ) ) { return $result; }
 			if ( $key !== 'statsblock' && !self::literalCardContext( $value ) ) { return $result; }
 		}
@@ -542,10 +557,16 @@ final class EqlNpcLootWikitext {
 	/** A public self-labelled stub bounds uncertainty to its own identity, not positive loot. */
 	public static function literalSourceLeaf( string $source, string $title ): bool {
 		if ( strlen( $source ) > self::MAX_BYTES || preg_match( '//u', $source ) !== 1 ) { return false; }
+		$name = self::title( $title, true );
+		if ( $name === null ) { return false; }
+		// A single literal image with the article's own name has no member
+		// list. Reject captions, other options, dynamic names and extra text.
+		if ( preg_match( '/\A\s*\[\[(?:File|Image):([^\[\]{}<>|#\r\n]+)\.(?:png|jpe?g|gif|webp)(?:\|thumb(?:nail)?)?\]\]\s*\z/i', $source, $image ) ) {
+			return self::title( $image[1], true ) === $name;
+		}
 		$text = trim( preg_replace( '/<!--[\s\S]*?(?:-->|$)/', '', $source ) );
 		if ( $text === '' || preg_match( '/[{}\[\]<>\r\n]/', $text ) ) { return false; }
-		$name = self::title( $title, true );
-		return $name !== null && self::title( $text, true ) === $name;
+		return self::title( $text, true ) === $name;
 	}
 
 	/** Reviewed catalog closure supplies possible members only, never item-drop facts. */
@@ -744,6 +765,66 @@ final class EqlNpcLootWikitext {
 		}
 		if ( $found && !$items ) { $complete = false; }
 		return $found ? $items : null;
+	}
+
+	/**
+	 * Group observed items for display only. These lists can include conditional
+	 * drops, so they must never establish a source or expand an NPC's loot.
+	 * The caller supplies public Armor Sets members or the three treasure pages.
+	 */
+	public static function displaySetItems( string $source, string $pageTitle ): array {
+		// These pages collect several independent sets or lists by location.
+		if ( str_starts_with( $pageTitle, 'Cultural Tradeskills:' ) || $pageTitle === 'Dragon Talismans' ) { return []; }
+		$document = self::document( $source );
+		if ( !$document ) { return []; }
+		if ( in_array( 'gear set', array_column( $document['templates'], 'name' ), true ) ) {
+			$items = self::globalGearSetItems( $source, $complete );
+			return $complete && $items !== null ? $items : [];
+		}
+		if ( in_array( $pageTitle, [ 'Classic Mid-Tier Treasures', 'Classic High Tier Treasures', 'Classic Raid Tier Treasures' ], true ) ) {
+			$items = self::finiteCollectionItems( $source, $complete );
+			return $complete ? $items : [];
+		}
+
+		// Only reviewed legacy pages without a Gear Set card. Read literal list
+		// entries or first-column item transclusions, never links in prose or notes.
+		$format = match ( $pageTitle ) {
+			'Fine Steel Weapons', 'Rusty Weapons', 'Tarnished Weapons', 'Shadowed Weapons',
+			'Decayed Armor', 'Blue Bamboo Armor', 'Imbrued Platemail Armor' => 'list',
+			'Bronze Weapons', 'Armor of Distraction', 'Cured Silk Armor Set', 'Crystalline Silk Armor',
+			'Blazing Armor', 'Black Pantherskin Set' => 'wikitable',
+			'Armor of Conjuration', 'Maleficent Armor', "Warlord's Armor" => 'html',
+			default => null,
+		};
+		if ( !$format ) { return []; }
+		$body = $document['outline'];
+		foreach ( $document['templates'] as $template ) {
+			if ( !str_starts_with( $template['name'], ':' ) || $template['parts'] ) { continue; }
+			$length = $template['end'] - $template['start'];
+			$body = substr_replace( $body, substr( $source, $template['start'], $length ), $template['start'], $length );
+		}
+		// All reviewed member lists precede the first heading (e.g. See also).
+		$body = preg_split( '/^[ \t]*=/m', $body, 2 )[0];
+		if ( $format === 'list' ) {
+			$rows = self::lines( $body );
+			$pattern = '/^\*[ \t]*(\[\[[^\r\n]+\]\]|\{\{:[^\r\n]+\}\})$/D';
+		} elseif ( $format === 'wikitable' ) {
+			if ( !preg_match( '/^\{\|[^\r\n]*\R(.*?)^\|\}/ms', $body, $table ) ) { return []; }
+			$rows = preg_split( '/^\|-[^\r\n]*\R/m', $table[1] );
+			$pattern = '/^\|[ \t]*(\{\{:[^{}\r\n]+\}\})[ \t]*(?:\R|$)/';
+		} else {
+			if ( !preg_match( '~<table\b[^>]*>(.*?)</table>~is', $body, $table ) ) { return []; }
+			$rows = preg_split( '~</tr>~i', $table[1] );
+			$pattern = '~^<tr>\s*<td>\s*(\{\{:[^{}\r\n]+\}\})\s*</td>~i';
+		}
+		$items = [];
+		foreach ( $rows as $row ) {
+			if ( !preg_match( $pattern, trim( $row ), $match ) ) { continue; }
+			$item = self::leadingReference( $match[1], true, true );
+			if ( !$item || $item['tail'] !== '' || $item['anchor'] !== '' || count( $items ) >= 100 ) { return []; }
+			self::unique( $items, $item['title'] );
+		}
+		return $items;
 	}
 
 	/** One unconditional legacy item hover, verified from public source by the caller. */
@@ -1109,6 +1190,78 @@ final class EqlNpcLootWikitext {
 			$complete = false;
 			return [];
 		}
+		return self::itemSourcesFromDocument( $document, $complete, $allowMainColon );
+	}
+
+	/** The pack counts sources independently of the renderer and contribution permissions. */
+	public static function globalItemSources( string $source, ?bool &$complete = null, ?string &$reason = null,
+		?string $referencedTitle = null ): array {
+		$complete = false;
+		$reason = 'malformed-or-conflicting-card';
+		$document = self::document( $source );
+		$repeatedNotes = $document === null;
+		if ( $repeatedNotes ) {
+			// Retry only a single literal item card with repeated lower-case notes.
+			// Never relax stray braces, nested cards, or acquisition field conflicts.
+			$document = self::document( $source, false, false, true );
+			if ( $document === null ) { return []; }
+		}
+		$cards = array_filter( $document['templates'], static fn ( $t ) => $t['name'] === 'itempage' );
+		if ( !$cards ) { $reason = 'no-item-card'; return []; }
+		$card = reset( $cards );
+		$value = $card['fields']['dropsfrom'] ?? $card['fields']['drops_from'] ?? null;
+		$literalNone = count( $cards ) === 1 && preg_match( '/^\s*\*\s*none\s*$/iD', $value ?? '' );
+		if ( $repeatedNotes || $referencedTitle !== null || $literalNone ) {
+			if ( count( $cards ) !== 1 ) { $reason = 'multiple-item-cards'; return []; }
+			if ( $card['invocationKey'] !== 'Itempage' ) { return []; }
+			if ( $referencedTitle !== null ) {
+				$reason = 'unverified-item-identity';
+				if ( self::title( $card['fields']['itemname'] ?? '', true ) !== $referencedTitle ) { return []; }
+				foreach ( $document['templates'] as $template ) {
+					if ( preg_match( '/^(?:delete|disambig)/', $template['name'] ) ) { return []; }
+				}
+				$reason = 'malformed-or-conflicting-card';
+			}
+			foreach ( $card['parts'] as $part ) {
+				if ( !preg_match( '/^\s*([A-Za-z][A-Za-z0-9_ ]*)\s*=/', $part, $named ) ) { return []; }
+				$key = trim( $named[1] );
+				if ( preg_match( '/^(?:drops_?from|itemname)$/i', $key ) && $key !== strtolower( $key ) ) { return []; }
+			}
+			if ( $value === null ) { $reason = 'missing-drop-field'; return []; }
+			if ( isset( $card['fields']['dropsfrom'], $card['fields']['drops_from'] ) ) { return []; }
+			// Literal negative evidence is local to this field. NPC sources still count.
+			if ( $literalNone && !$repeatedNotes && $referencedTitle === null ) {
+				$complete = true;
+				$reason = null;
+				return [];
+			}
+			// Newly admitted sources must be a literal list. A qualified row,
+			// an empty field, a conditional wrapper or a bare heading cannot prove it.
+			$reason = 'nonliteral-drop-list';
+			$heading = false;
+			$expected = [];
+			foreach ( preg_split( '/\r\n?|\n/', $value ) as $line ) {
+				if ( trim( $line ) === '' ) { continue; }
+				if ( !preg_match( '/^\s*([*#]?)\s*\[\[([^\[\]{}<>|#]+)(?:\|[^\[\]{}<>|]+)?\]\]\s*$/', $line, $m ) ) { return []; }
+				if ( $heading && !$m[1] ) { return []; }
+				$heading = !$m[1];
+				$title = self::title( $m[2], true );
+				if ( $title === null ) { return []; }
+				if ( !$heading ) { $expected[$title] = true; }
+			}
+			if ( $heading || !$expected ) { return []; }
+		}
+		$complete = true;
+		$rows = self::itemSourcesFromDocument( $document, $complete, true );
+		if ( isset( $expected ) && ( !$complete || array_diff( array_keys( $expected ), array_column( $rows, 'npc' ) ) ) ) {
+			$complete = false;
+			return [];
+		}
+		$reason = $complete ? null : 'unsupported-drop-field';
+		return $rows;
+	}
+
+	private static function itemSourcesFromDocument( array $document, bool &$complete, bool $allowMainColon ): array {
 		$results = [];
 		$seenScopes = [];
 		foreach ( $document['templates'] as $template ) {
@@ -1226,7 +1379,8 @@ final class EqlNpcLootWikitext {
 	}
 
 	/** Top-level balanced templates only; nested examples never become pages. */
-	private static function roots( string $source, bool $globalExport = false, bool $duplicateStaticFields = false ): ?array {
+	private static function roots( string $source, bool $globalExport = false, bool $duplicateStaticFields = false,
+		bool $allowItemNotes = false ): ?array {
 		$roots = [];
 		$stack = [];
 		$start = 0;
@@ -1264,8 +1418,10 @@ final class EqlNpcLootWikitext {
 					foreach ( $parts as $part ) {
 						if ( preg_match( '/^\s*([A-Za-z][A-Za-z0-9_ ]*)\s*=([\s\S]*)$/', $part, $field ) ) {
 							$key = strtolower( trim( $field[1] ) );
-							if ( array_key_exists( $key, $fields ) && !$duplicateStaticFields && !( $globalExport && $name === 'namedmobpage' && $parameterNames[$key] === trim( $field[1] ) ) ) {
-								return null;
+							if ( array_key_exists( $key, $fields ) && !$duplicateStaticFields ) {
+								$npc = $globalExport && $name === 'namedmobpage';
+								$notes = $allowItemNotes && $name === 'itempage' && trim( $field[1] ) === 'notes';
+								if ( !( $npc || $notes ) || $parameterNames[$key] !== trim( $field[1] ) ) { return null; }
 							}
 							$parameterNames[$key] = trim( $field[1] );
 							$fields[$key] = $field[2];
@@ -1300,10 +1456,11 @@ final class EqlNpcLootWikitext {
 		return $parts;
 	}
 
-	private static function document( string $source, bool $globalExport = false, bool $duplicateStaticFields = false ): ?array {
+	private static function document( string $source, bool $globalExport = false, bool $duplicateStaticFields = false,
+		bool $allowItemNotes = false ): ?array {
 		if ( strlen( $source ) > self::MAX_BYTES || preg_match( '//u', $source ) !== 1 ) { return null; }
 		$active = self::active( $source );
-		$templates = self::roots( $active, $globalExport, $duplicateStaticFields );
+		$templates = self::roots( $active, $globalExport, $duplicateStaticFields, $allowItemNotes );
 		if ( $templates === null ) { return null; }
 		$outline = $active;
 		foreach ( array_reverse( $templates ) as $template ) {

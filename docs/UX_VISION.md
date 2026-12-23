@@ -1,5 +1,40 @@
 # Eye of Zomm — Product and UX Vision
 
+In 1.1.10, players can start typing in the Amplification picker as soon as Character opens. The search updates when the catalog is ready.
+
+In 1.1.9, gold labels under donors show the slots left on a weapon when a swap limits where it can be equipped. Donors with no weapon slot in common stay out of the results.
+
+In 1.1.8, live checks use the existing wiki login. Contribute gives signed-out players one place to connect and explains the private activity report. Offline browsing stays available.
+
+In 1.1.7, donor rows show the classes left on the weapon when a swap narrows eligibility.
+
+In 1.1.6, a player sets classes in Character details once. The weapon comparison displays the active combination alongside donor search.
+
+In 1.1.5, live lookups stay available without a wiki login, key entry or setup prompt.
+
+In `v1.1.4`, opening the comparison answers which amplification offers the most damage for this class. The own row stays visible, and choosing a donor reveals losses as well as gains. An equal damage result leaves own selected.
+
+In `v1.1.3`, a single weapon comparison keeps the empty slot and own amplification visible while the player tests donors. Changes to damage and the shared classes sit beside each choice.
+
+In `v1.1.2`, long scroll lists start closed so ordinary equipment stays visible. The level range is the control for opening the list. Each spell keeps its own link and learning levels.
+
+In `v1.1.1`, players can browse before choosing a folder and skip any
+part of the tour. A feature choice takes effect on Next Page. After
+the first route appears, movement updates guidance without resetting
+the player's zoom or copying the command again.
+
+In `v1.1.0`, a player can pick a nearby NPC from Overview, compare a
+drop with worn gear and start a route from its source. Copy a waypoint on
+an explicit route request and keep the clipboard untouched during automatic
+updates. When 3D is enabled, draw the path too. In Parse, let players
+inspect a combatant in place even when the rankings change.
+See the [planning guide](PLAYER_PLANNING.md) and [player checklist](PLAYER_UX_TODO.md)
+for coverage and verification.
+
+In `v1.0.28`, players can compare a plain +11 item with one that has an
+Amplification Exaltation. Show the checkbox at +11 and keep the item's
+penalty behavior tied to the catalog entry.
+
 In `v1.0.27`, players can see which monster and zone a suggestion concerns
 and choose the correct instance for a live check. Known kills should leave
 the queue steady while the player reviews a draft.

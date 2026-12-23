@@ -19,7 +19,7 @@ export const contributionReviewPreserved=candidate=>candidate?.manual===true||Bo
 export function createContributionDiscoveryGate({verify=null,review=verify,getPack=()=>({}),now=Date.now,onChange=()=>{},freshnessMs=60000}={}){
     let generation=0,disposed=false,packKey=null,timer=null;
     const receipts=new Map(),pending=new Map(),reviewing=new Set();
-    function current(){const pack=getPack(),next=[pack,pack.items,pack.npcs,pack.zones,pack.wikiEntities,pack.meta?.version,pack.meta?.manifestVersion,pack.meta?.wikiEntitiesComplete];if(!packKey||next.some((value,index)=>value!==packKey[index])){packKey=next;clear();}return generation;}
+    function current(){const pack=getPack(),next=[pack,pack.items,pack.npcs,pack.zones,pack.wikiEntities,pack.meta?.version,pack.meta?.manifestVersion,pack.meta?.wikiEntitiesComplete];if(!packKey||next.some((value,index)=>value!==packKey[index])){clear();packKey=next;}return generation;}
     function projection(candidate){
         const reasons=[...new Set((candidate.reasons||[]).filter(reason=>gapReasons.has(reason)))];
         if(!reasons.length&&candidate.reasons?.includes('catalog-unknown'))reasons.push('missing-page');
@@ -86,6 +86,6 @@ export function createContributionDiscoveryGate({verify=null,review=verify,getPa
         const missingPage=reasons.includes('missing-page');
         return {...candidate,title:clean(result.canonicalTitle)||candidate.title,membership:missingPage?'missing':'present',intent:missingPage?'create':'update',reasons,relations,sources,fields};
     }
-    function clear(){generation++;receipts.clear();pending.clear();reviewing.clear();clearTimeout(timer);timer=null;}
+    function clear(){generation++;packKey=null;receipts.clear();pending.clear();reviewing.clear();clearTimeout(timer);timer=null;}
     return {project,check,state(candidate){const {id,found}=receipt(candidate);return found?.result.state||(pending.has(id)?'checking':'unverified');},signature(candidate){current();return generation+':'+key(projection(candidate));},clear,dispose(){disposed=true;clear();}};
 }

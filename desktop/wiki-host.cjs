@@ -5,6 +5,7 @@ const {readBoundedFile}=require('./wiki-attachments.cjs');
 const {decodeCharacterScreenshot,MAX_SOURCE_BYTES}=require('./character-screenshot-image.cjs');
 const {ContributionGapVerifier}=require('./contribution-gap-verifier.cjs');
 const {LiveWikiCache}=require('./live-wiki-cache.cjs');
+const {WikiDevice}=require('./wiki-device.cjs');
 const CHANNEL='eye-of-zomm:wiki';
 
 class WikiHost {
@@ -17,9 +18,14 @@ class WikiHost {
         this.onItemCatalog=async()=>{const base=await this.onBaseCatalog()||{},snapshot=await this.liveCache.snapshot(base),{applyLiveWikiOverlay}=await import('../app/live-wiki-overlay.js');return applyLiveWikiOverlay(base,snapshot);};
         this.capturedItemPlans=new Map();this.preparingCapturedItem=false;
         this.statusRevision=0;this.isContributionIgnored=isContributionIgnored;
-        this.discoveryVerifier=discoveryVerifier||new ContributionGapVerifier({getPack:this.onBaseCatalog,liveCache:this.liveCache,fetchImpl:globalThis.fetch});
+        this.device=new WikiDevice({stateDir,safeStorage:electron.safeStorage,enabled:!devWikiOrigin&&!client});
         this.session=electron.session.fromPartition(devWikiOrigin?'eye-of-zomm-wiki-development':'persist:eye-of-zomm-wiki');
-        this.client=client||new WikiClient({session:this.session,version,stateDir,origin:devWikiOrigin||PRODUCTION_ORIGIN,allowLoopbackDevelopment,featureLease,getItemCatalog:this.onItemCatalog,isContributionIgnored,onWikiPageChanged:async title=>{this.discoveryVerifier.clear();await this.liveCache.invalidate(title);}});
+        // Match the login network stack while isolating public reads from the
+        // persistent cookie jar. Public requests also omit all credentials.
+        const publicSession=!client&&!devWikiOrigin?electron.session.fromPartition('eye-of-zomm-wiki-public'):null;
+        const publicFetch=publicSession?publicSession.fetch.bind(publicSession):globalThis.fetch;
+        this.client=client||new WikiClient({session:this.session,device:this.device,publicFetch,version,stateDir,origin:devWikiOrigin||PRODUCTION_ORIGIN,allowLoopbackDevelopment,featureLease,getItemCatalog:this.onItemCatalog,isContributionIgnored,onWikiPageChanged:async title=>{this.discoveryVerifier.clear();this.onPageChanged?.(title);await this.liveCache.invalidate(title);}});
+        this.discoveryVerifier=discoveryVerifier||new ContributionGapVerifier({getPack:this.onBaseCatalog,liveCache:this.liveCache,fetchImpl:client?globalThis.fetch:this.client.publicFetch});
         this.session.setPermissionRequestHandler?.((_contents,_permission,callback)=>callback(false));
         this.session.setPermissionCheckHandler?.(()=>false);
         this.session.setDevicePermissionHandler?.(()=>false);
@@ -72,7 +78,14 @@ class WikiHost {
             }
         }catch(error){if(['prepare-attachment','discard-attachment','character-screenshot','prepare-character-screenshot','remove-character-screenshot'].includes(action)&&typeof error.code==='string'&&/^E[A-Z]+$/.test(error.code))throw new Error('[attachment] The screenshot could not be read or saved. Select it again.');throw new Error(`${error.code?`[${error.code}] `:''}${String(error.message||'The wiki action failed.').slice(0,600)}`);}
     }
-    featuresChanged(){if(!['character','contributions','dropObservations'].some(id=>this.isFeatureEnabled(id))&&this.loginWindow&&!this.loginWindow.isDestroyed())this.loginWindow.close();if(!this.isFeatureEnabled('contributions')){this.capturedItemPlans.clear();this.discoveryVerifier.clear();}for(const id of ['contributions','character','dropObservations'])if(!this.isFeatureEnabled(id))this.client.cancelFeature?.(id);}
+    featuresChanged(){
+        if(!['character','contributions','dropObservations'].some(id=>this.isFeatureEnabled(id))){
+            this.device?.reset(this.loggingOut||this.disposed);
+            if(this.loginWindow&&!this.loginWindow.isDestroyed())this.loginWindow.close();
+        }
+        if(!this.isFeatureEnabled('contributions')){this.capturedItemPlans.clear();this.discoveryVerifier.clear();}
+        for(const id of ['contributions','character','dropObservations'])if(!this.isFeatureEnabled(id))this.client.cancelFeature?.(id);
+    }
     async characterScreenshotKey(metadata){const {characterWikiIdentity}=await import('../app/character-wiki-sheet.js');return require('node:crypto').createHash('sha256').update(characterWikiIdentity(metadata)).digest('hex');}
     screenshotDescriptor(value,{full=false}={}){if(!value)return {selection:null};const image=this.electron.nativeImage.createFromBuffer(value.bytes),size=image.getSize(),ratio=Math.min(1,480/size.width,320/size.height);if(image.isEmpty())throw Error('The private screenshot could not be decoded. Select it again.');return {selection:{...value.record,thumbnail:image.resize({width:Math.max(1,Math.round(size.width*ratio)),height:Math.max(1,Math.round(size.height*ratio)),quality:'good'}).toDataURL(),...(full?{preview:image.toDataURL()}:{})}};}
     async characterScreenshot({metadata,full=false}={}){return this.screenshotDescriptor(await this.client.characterScreenshots.get(await this.characterScreenshotKey(metadata)),{full:full===true});}
@@ -179,11 +192,11 @@ class WikiHost {
     }
     async freshStatus(){const revision=++this.statusRevision,status=await this.client.status();if(revision===this.statusRevision)await this.forwardStatus(status);return status;}
     publishStatus(){
-        if(this.disposed||!['character','contributions','dropObservations'].some(id=>this.isFeatureEnabled(id)))return Promise.resolve();
+        if(this.disposed||this.loggingOut||!['character','contributions','dropObservations'].some(id=>this.isFeatureEnabled(id)))return Promise.resolve();
         return this.freshStatus().catch(()=>{});
     }
     login(){
-        if(this.disposed)throw new WikiError('closed','Wiki login has closed.');
+        if(this.disposed||this.loggingOut)throw new WikiError('closed','Wiki login has closed.');
         if(this.loginWindow&&!this.loginWindow.isDestroyed()){this.loginWindow.show();this.loginWindow.focus();void this.publishStatus();return {opening:true};}
         const window=new this.electron.BrowserWindow({width:1000,height:760,minWidth:640,minHeight:480,title:'Log in to EQL Wiki',icon:path.join(__dirname,'../app/assets/eye-of-zomm.png'),autoHideMenuBar:true,backgroundColor:'#0b1420',parent:this.getMainWindow(),webPreferences:{session:this.session,nodeIntegration:false,nodeIntegrationInSubFrames:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false,allowRunningInsecureContent:false,navigateOnDragDrop:false}});
         this.loginWindow=window;
@@ -191,17 +204,32 @@ class WikiHost {
         const guard=(event,url)=>{if(!trusted(url))event.preventDefault();};
         window.webContents.on('will-navigate',guard);window.webContents.on('will-redirect',guard);
         window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
-        window.webContents.on('did-finish-load',()=>this.publishStatus());
-        window.on('closed',()=>{if(this.loginWindow===window)this.loginWindow=null;this.publishStatus();});
+        const sync=()=>{if(!this.loggingOut&&!this.disposed){this.device.reset();void this.publishStatus();}};
+        window.webContents.on('did-finish-load',sync);
+        window.on('closed',()=>{if(this.loginWindow===window)this.loginWindow=null;sync();});
         window.loadURL(`${this.client.origin}/index.php?title=Special:UserLogin&returnto=Help%3AContents`).catch(()=>this.publishStatus());
         return {opening:true};
     }
     async logout(){
-        if(this.client.busy)throw new WikiError('busy','Wait for the current wiki submission before logging out.');
+        if(this.loggingOut||this.client.busy)throw new WikiError('busy','Wait for the current wiki submission before logging out.');
+        this.loggingOut=true;
         this.statusRevision++;
-        if(this.loginWindow&&!this.loginWindow.isDestroyed())this.loginWindow.close();
-        await this.session.clearStorageData();await this.session.clearCache();await this.client.clearAccountState();this.statusRevision++;const status={origin:this.client.origin,authenticated:false,user:null,canEdit:false,canCreate:false,canUpload:false,blocked:false};await this.forwardStatus(status);void this.publishStatus();return status;
+        this.device.reset(true);
+        try{
+            if(this.loginWindow&&!this.loginWindow.isDestroyed())this.loginWindow.close();
+            await this.session.clearStorageData();
+            await this.session.clearCache();
+            await this.client.clearAccountState();
+        }finally{
+            this.statusRevision++;
+            this.loggingOut=false;
+            this.device.reset(this.disposed);
+        }
+        const status={origin:this.client.origin,authenticated:false,user:null,canEdit:false,canCreate:false,canUpload:false,blocked:false};
+        await this.forwardStatus(status);
+        void this.publishStatus();
+        return status;
     }
-    dispose(){this.disposed=true;clearTimeout(this.liveEntriesTimer);this.liveCache.dispose();this.discoveryVerifier.dispose();this.electron.ipcMain.removeHandler(CHANNEL);this.session.removeListener?.('will-download',this.downloadHandler);if(this.loginWindow&&!this.loginWindow.isDestroyed())this.loginWindow.close();this.loginWindow=null;}
+    dispose(){this.disposed=true;this.device.reset(true);clearTimeout(this.liveEntriesTimer);this.liveCache.dispose();this.discoveryVerifier.dispose();this.electron.ipcMain.removeHandler(CHANNEL);this.session.removeListener?.('will-download',this.downloadHandler);if(this.loginWindow&&!this.loginWindow.isDestroyed())this.loginWindow.close();this.loginWindow=null;}
 }
 module.exports={WikiHost,CHANNEL};

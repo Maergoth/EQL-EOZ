@@ -371,6 +371,35 @@ console.log('Combatant overview: own/nearby damage, DoTs, heals, pets, uncertain
         document.querySelector('[data-tab="overview"]').click();assert.match(document.querySelector('#parse-body').textContent,/a synthetic scout/);assert.doesNotMatch(document.querySelector('#parse-body').textContent,/a synthetic sentry/);
         scope(firstId);update(604);assert.equal(selector.value,firstId);assert.match(document.querySelector('#parse-body').textContent,/a synthetic sentry/);
         scope('session');update(605);assert.equal(selector.value,'session');assert.match(document.querySelector('#parse-body').textContent,/a synthetic sentry/);assert.match(document.querySelector('#parse-body').textContent,/a synthetic scout/);
-        console.log('Mounted Parse Live: empty start, active→ended hold, frozen rates, stable disclosures/focus, automatic next encounter and unchanged explicit history/session scopes passed.');
+        scope('live');
+        const select=query=>document.querySelector(query);
+        select('[data-parse-actor="Synthetic"] .actor-toggle').click();
+        const opened=select('.actor-inspection');
+        assert.match(opened.textContent,/2 hits.*Avg 50/);
+        update(605);
+        assert.equal(select('.actor-inspection'),opened,'An unchanged heartbeat preserves the live inspection');
+        liveParser.parse(line(606,'Ally hits a synthetic scout for 150 points of damage.'));
+        update(606);
+        assert.equal(select('.overview-table .meter-label').textContent,'Ally','Rank changes follow live totals');
+        assert.equal(select('.actor-inspection').dataset.parseActor,'Synthetic');
+        assert.equal(document.activeElement.dataset.parseFocus,'actor:Synthetic');
+        select('[data-parse-sort="damage"]').click();
+        assert.equal(select('th[aria-sort]').getAttribute('aria-sort'),'ascending');
+        assert.equal(select('.overview-table .meter-label').textContent,'a synthetic scout');
+        select('[data-parse-actor="a synthetic scout"] [data-parse-metric="taken"]').click();
+        assert.match(select('.actor-inspection').textContent,/Attacker[\s\S]*Ally[\s\S]*Synthetic/);
+        const choose=(input,value)=>{input.value=value;input.dispatchEvent(new dom.window.Event('change',{bubbles:true}));};
+        choose(select('[data-pet]'),'Ally');
+        assert(select('[data-pair]').disabled);
+        choose(select('[data-owner]'),'Synthetic');
+        select('[data-pair]').click();
+        assert.equal(select('[data-parse-actor="Ally"]'),null);
+        assert.equal(select('[data-parse-actor="Synthetic"] [data-parse-metric="damage"]').textContent,'250');
+        assert.equal(state.snapshot.session.parse.encounters[0].damage,100,'Grouping never edits recorded damage');
+        select('[data-remove="Ally"]').click();
+        assert(select('[data-parse-actor="Ally"]'));
+        scope(firstId);
+        assert.equal(select('.actor-inspection'),null,'Inspection cannot spill into another encounter');
+        console.log('Mounted Parse Live: scope, disclosures, sorting, in-place inspection, keyboard focus and reversible grouping passed.');
     }finally{view.dispose();dom.window.close();}
 }

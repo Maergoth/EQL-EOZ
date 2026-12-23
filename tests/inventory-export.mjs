@@ -26,7 +26,7 @@ assert.equal(parsed.warnings.length,0);
 for(const item of [...parsed.equipment,...parsed.inventory,...parsed.keyring].filter(item=>item.slot!=='primary'))assert(!Object.hasOwn(item,'augmentSlots')&&!Object.hasOwn(item,'parentId')&&!Object.hasOwn(item,'slots'),'Ambiguous Slots column never becomes socket capacity or a parent');
 assert.equal(parsed.rowCount,23+9+3);
 
-for(const [name,baseName,tier] of [['Synthetic Zero +0','Synthetic Zero',0],['Synthetic Base','Synthetic Base',0],['Synthetic Invalid +11','Synthetic Invalid +11',0],['Synthetic Fraction +4.5','Synthetic Fraction +4.5',0],['Synthetic Literal+5','Synthetic Literal+5',0],['Synthetic Repeated +5 +5','Synthetic Repeated +5',5]]){
+for(const [name,baseName,tier] of [['Synthetic Zero +0','Synthetic Zero',0],['Synthetic Base','Synthetic Base',0],['Synthetic Top +11','Synthetic Top',11],['Synthetic Invalid +12','Synthetic Invalid +12',0],['Synthetic Fraction +4.5','Synthetic Fraction +4.5',0],['Synthetic Literal+5','Synthetic Literal+5',0],['Synthetic Repeated +5 +5','Synthetic Repeated +5',5]]){
     const withName=worn();withName[2]=row('Head',name,500,1,11);const item=parseInventoryExport(exportText(withName)).equipment.find(item=>item.slot==='head');assert.equal(item.name,name);assert.equal(item.baseName,baseName);assert.equal(item.tier,tier);
 }
 assert.equal(parseInventoryExport('\uFEFF'+exportText()).equipment.length,23,'UTF-8 BOM is accepted');

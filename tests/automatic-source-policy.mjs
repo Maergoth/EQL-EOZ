@@ -71,6 +71,16 @@ const incidentalNotes=basicFixture();incidentalNotes.items[0].notes='Part of an 
 for(const armor of [false,true]){const p=basicFixture(armor);assert(skipBroadAutomaticSourceBackfill(p,item,{coverage:broad}));assert(!skipAutomaticSourceBackfill(p,item),'Basic equipment does not become an unconditional material skip');for(const state of ['uncovered','unknown','unsupported','covered'])assert(!skipBroadAutomaticSourceBackfill(p,item,{coverage:{state}}),'The basic-card predicate applies only to authored broad intent');assert(!skipBroadAutomaticSourceBackfill(p,item,{coverage:broad,manual:true}));}
 const liveBasic=basicFixture(),livePage={title:item,missing:false,content:'{{Itempage|itemname='+item+'|statsblock='+liveBasic.items[0].displayLines.join('<br>')+'|dropsfrom=Various sources}}'};
 assert(skipBroadAutomaticSourceBackfill(liveBasic,item,{coverage:broad,itemPage:livePage}));
+{
+ const amplifiedPage={...livePage,content:livePage.content.replace('|dropsfrom=','|Neg=yes|dropsfrom=')};
+ const amplifiedPack=structuredClone(liveBasic);
+ amplifiedPack.items[0].amplifyNegatives=true;
+ const skip=(pack,itemPage)=>skipBroadAutomaticSourceBackfill(pack,item,{coverage:broad,itemPage});
+ assert(!skip(liveBasic,amplifiedPage),'A stale catalog must defer to a new Neg field');
+ assert(!skip(amplifiedPack,livePage),'Removing Neg must invalidate a cached opt-in');
+ assert(skip(amplifiedPack,amplifiedPage));
+ assert(skip(liveBasic,{...livePage,content:amplifiedPage.content.replace('Neg=yes','Neg=no')}));
+}
 assert(skipBroadAutomaticSourceBackfill(liveBasic,item,{coverage:broad,itemPage:{...livePage,content:livePage.content.replace('|dropsfrom=','|notes=Various unrelated prose|dropsfrom=')}}));
 for(const context of ['|relatedquests=[[Ordinary turn-in]]','|soldby={{ItemWhereTable|{{ItemWhereRow|[[Synthetic Vale]]|[[A merchant]]||1,2}}}}','|merchant_value=<p>1 gold</p>','|recipes=[[Ordinary recipe]]','|foraged=[[Synthetic Vale]]','|notes={{VeliousGray|ordinary note}} {{Era|Classic}} {{Loc|Synthetic Vale|1,2,3}}'])assert(skipBroadAutomaticSourceBackfill(liveBasic,item,{coverage:broad,itemPage:{...livePage,content:livePage.content.replace('|dropsfrom=',context+'|dropsfrom=')}}),'Known literal context, including bounded acquisition wrappers, is not an important modifier: '+context);
 for(const content of [

@@ -55,8 +55,14 @@ assert.equal(context.overlayMapFocus.sequence,2,'Rejected stale commands cannot 
 await context.handle({action:'session:item-tier',payload:{tier:10}});
 assert.equal(context.settings.itemTier,10);assert(calls.some(call=>call[0]==='saved'&&call[1]===10));
 assert(calls.some(call=>call[0]==='render'));assert(calls.some(call=>call[0]==='tooltip'));
-for(const tier of [-1,11,1.5,'5',NaN])await assert.rejects(context.handle({action:'session:item-tier',payload:{tier}}),/Base to 10/);
+for(const tier of [-1,12,1.5,'5',NaN])await assert.rejects(context.handle({action:'session:item-tier',payload:{tier}}),/Base to 11/);
 assert.equal(context.settings.itemTier,10,'Invalid overlay values cannot corrupt the shared item level');
+for(const amplified of [true,false]){
+    await context.handle({action:'session:item-tier',payload:{tier:11,amplified}});
+    assert.equal(context.settings.itemTier,11);
+    assert.equal(context.settings.itemAmplified,amplified);
+}
+await context.handle({action:'session:item-tier',payload:{tier:10}});
 await context.handle({action:'session:crawl-mode',payload:{enabled:true}});
 assert.equal(context.crawlMode.snapshot().enabled,true);
 
@@ -84,9 +90,12 @@ const splitContext=vm.createContext({featureEnabled:id=>registryEnabled({},id),e
     observationPreference:false,
     bridgeInfo:{logPath:'synthetic-log'},state:()=>parser.snapshot(),crawlMode:createCrawlMode(),crawlContext:()=>({zone:parser.zone})});
 splitContext.observedLogCursor=0;
+let campResets=0;
+splitContext.camp={reset:()=>{campResets++;}};
 splitContext.captureWorkspace={consumeLog:(...args)=>contributionCalls.push(args)};
 vm.runInContext(`${source.slice(resetFrom,resetTo)};${source.slice(consumeFrom,consumeTo)};${source.slice(from,to)};this.handle=handleOverlayCommand;this.consume=consumeText;`,splitContext);
 await splitContext.handle({action:'session:new-session',payload:{}});
+assert.equal(campResets,1,'Splitting a session clears the prior camp and death recap once');
 assert.equal(parser.snapshot().totalDamage,0);
 assert.equal(splitContext.selectedEncounterId,'');
 assert.equal(splitContext.logOffset,12345,'manual split keeps the exact existing byte cursor');

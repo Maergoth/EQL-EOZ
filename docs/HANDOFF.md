@@ -1,5 +1,42 @@
 # Eye of Zomm contributor handoff
 
+For 1.1.10, run `node tests/character-catalog.mjs` to verify delayed catalog loading, filtered results and clearing an outdated selection.
+
+For 1.1.9, run `node tests/amplification-preview.mjs` and `node tests/character-inventory-import.mjs`. Check overlapping and disjoint slots in both Items and the physical Amplification socket in Character.
+
+For 1.1.8, run `node tests/wiki-device.mjs`. The production API must support signed app protocol v2 before shipping. Check that signing out stops live lookups, including automatic discovery, and leaves local data usable.
+
+For 1.1.7, run `node tests/amplification-preview.mjs` and check both ranked results and manual search with disjoint and overlapping class restrictions.
+
+For 1.1.6, run `node tests/amplification-preview.mjs` and `node tests/player-tour.mjs`. Check that the matched character’s saved combination still controls recommendations after narrowing the Items filter.
+
+In 1.1.5, live wiki transport signs queries per desktop profile. Test both
+the session client and anonymous review traffic with `tests/wiki-device.mjs`.
+
+In `v1.1.4`, Items ranks weapon donors with the same function as EQLWiki. Recheck class changes, exact title matches, ties, GM event filtering, manual search and the weapon’s own baseline with `node tests/amplification-preview.mjs` and `node tests/wiki-item-scaling.mjs`.
+
+For `v1.1.3`, keep the donor comparison and imported weapon previews on the same [scaling engine](SHARED_ITEM_SCALING.md). Run `node tests/amplification-preview.mjs`, `node tests/character-inventory-import.mjs` and `node tests/wiki-item-scaling.mjs` when editing them.
+
+For `v1.1.2`, keep `app/spell-loot-levels.json` byte-identical to the reviewed EQLClientData reference. Run `node tests/spell-loot.mjs` and the native map loot smoke test after changing the catalog or grouping logic. Check the NPC, map and Intel views.
+
+For `v1.1.1`, exercise the corridor and fallback deadlines with
+`node tests/viewer-collision-lazy.mjs`. Run `node tests/route-refresh.mjs`
+and `node tests/map-sync-integration.mjs` to cover narrow gaps, movement
+and clipboard ownership. Use the verified production pack for
+`node scripts/check-catalog-relevance.mjs --release`. Keep local
+replays and game geometry out of the repository.
+
+For `v1.1.0`, run `node tests/player-planning.mjs`, `node tests/player-tour.mjs` and
+`npm run test:planning` with synthetic data. Check routing and combat
+with `npm run test:map-location-latency`, `npm run test:map-loot` and
+`npm run test:combatant-overview`. Keep normal and raid destinations
+separate. Test clipboard behavior and target changes with the
+[Windows checklist](WINDOWS_MANUAL_TEST.md).
+
+For `v1.0.28`, run `npm run check:item-scaling`, `node tests/wiki-item-scaling.mjs`
+and `npm run test:capture-workspace` after changing the item preview. Verify a
+flagged penalty, a default penalty and the separate Amplification checkbox.
+
 For `v1.0.27`, run `node tests/contribution-evidence.mjs` and
 `node tests/contribution-discovery-gate.mjs` when changing the discovery
 queue. Keep the player's review choice separate from the original observation

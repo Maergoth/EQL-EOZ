@@ -188,6 +188,26 @@ export function createCharacterRepositoryClient({api,legacyStorage=globalThis.lo
             profileId=result.activeProfileId||'draft';
             await accept(fail(await api.getCore({profileId})),epoch);ready=true;error='';return result;
         }catch(reason){error=reason.message;warn(error);throw reason;}finally{loading=false;changed();}},
+        // A background read must not take over the Character pager or its editor.
+        async visitInventory(visit,signal){
+            const key=contextKey(), mutation=mutationEpoch;
+            const current=()=>!disposed && !signal?.aborted && ready && !loading && !active && !queued &&
+                key===contextKey() && mutation===mutationEpoch;
+            let cursor;
+            do {
+                if(!current())return false;
+                const result=fail(await api.list({profileId,generation,revision,scope:'loose',limit:50,cursor}));
+                if(!current()||result.revision!==revision||result.generation!==generation)return false;
+                for(const row of result.items){
+                    const card=row.repositoryLarge?await readItem(row.id):row;
+                    if(!current())return false;
+                    visit(card);
+                }
+                if(cursor && cursor===result.nextCursor)throw Error('Inventory cursor did not advance.');
+                cursor=result.nextCursor;
+            }while(cursor);
+            return true;
+        },
         async queryPage({scope='loose',search='',query=search,cursor,limit=50,signal}={}){
             await flush();const token=epoch,key=contextKey(),mutation=mutationEpoch;lastQuery={scope,query,limit};
             const result=fail(await api.list({profileId,generation,scope,query,cursor,limit}));

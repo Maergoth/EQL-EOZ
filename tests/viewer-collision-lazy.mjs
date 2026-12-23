@@ -12,7 +12,7 @@ assert(from>=0&&to>from&&loadFrom>=0&&loadTo>loadFrom&&routeFrom>=0&&routeTo>rou
 const deferred=()=>{let resolve;const promise=new Promise(done=>{resolve=done;});return {promise,resolve};};
 const geometry={positions:new Float32Array([0,0,0,1,0,0,0,0,1]),indices:new Uint32Array([0,1,2]),stats:{sourceMeshes:1,vertices:3,triangles:1,skippedTriangles:0}};
 
-function fixture({overlayMode=false,exportGeometry}={}){
+function fixture({overlayMode=false,exportGeometry,meshResult}={}){
     const exports=[],candidateCalls=[];
     let established;
     const select={value:'S3D:synthetic',disabled:false,options:[{value:''},{value:'S3D:synthetic',textContent:'Synthetic'},{value:'S3D:second',textContent:'Second'}],dispatchEvent(){}};
@@ -23,9 +23,9 @@ function fixture({overlayMode=false,exportGeometry}={}){
         async loadSelectedZone(){this.currentZoneRecord=this.selectedZoneRecord();this.currentZoneKey=select.value;}
     };
     const context=vm.createContext({app,overlayMode,loadedZoneIdentity:'',lastSyncedLocation:null,lastSyncedGround:null,
-        performance,setTimeout,Event:class{},selectViewerZoneOption,installZoneLoadGuard,
+        performance,setTimeout,clearTimeout,Event:class{},selectViewerZoneOption,installZoneLoadGuard,
         installEstablishedRouteGuard:(_app,options)=>{established=options;},
-        RecastRouteClient:class{destroy(){}cancel(){}async route(){candidateCalls.push('route');return {ok:false,status:'fallback',reason:'synthetic-no-path'};}},
+        RecastRouteClient:class{destroy(){}cancel(){}async route(request){candidateCalls.push('route');return meshResult?.(request)??{ok:false,status:'fallback',reason:'synthetic-no-path'};}},
         exportViewerCollisionGeometry:async(root,options)=>{exports.push({root,options});return exportGeometry?exportGeometry(options):geometry;},
         root:{querySelectorAll:()=>[]},headingTracker:{reset(){}},clearRareMobs(){},playerState:{clear(){}},routeGuidanceLayer:{hidden:false},waitForZoneSelect:async()=>select,
         cropCollisionGeometryForRoute:async()=>({ok:false,reason:'synthetic-crop-stop'}),certifyDirectDrop:async()=>({ok:false}),replacePathWithCandidate:()=>false
@@ -96,4 +96,80 @@ async function until(predicate){for(let attempts=0;attempts<100;attempts++){if(p
     assert.equal(f.ensure(),null);
     assert.equal(f.exports.length,0);
 }
-console.log('Viewer collision demand: no arrays for zone display, shared first-route export, retained reuse, cancelled old-zone ownership and overlay route boundary passed.');
+{
+    const pending = deferred();
+    const f = fixture({exportGeometry:() => pending.promise});
+    await f.api.loadZone('synthetic');
+    let expire;
+    f.context.setTimeout=(callback,delay)=> {
+        if(delay===4500){expire=callback;return 0;}
+        return setTimeout(callback,delay);
+    };
+    f.requestCandidate();
+    await until(()=>f.exports.length===1);
+    expire();
+    assert.equal(f.state().candidate.reason,'timeout');
+    assert.equal(f.state().promise,null,'A stuck export must not poison the next attempt');
+    assert(f.exports[0].options.shouldCancel());
+    pending.resolve(geometry);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(f.state().geometry,null,'A late export cannot revive a timed-out search');
+    assert.equal(await f.ensure(),geometry,'The next route can retry in the current zone');
+}
+{
+    const start={x:0,y:0,z:0},goal={x:500,y:0,z:0};
+    let count=100, cancelled=false, outcome='goal-unreachable';
+    const margins=[];
+    const f=fixture({meshResult:request=>{
+        assert(request.fast&&request.allowApproach);
+        if(outcome==='cancel') cancelled=true;
+        return {ok:false,status:'fallback',reason:cancelled?'goal-unreachable':outcome,disconnected:cancelled||outcome==='goal-unreachable'};
+    }});
+    f.context.cropCollisionGeometryForRoute=async(_g,_route,{margin=64})=>{
+        margins.push(margin);
+        return {ok:true,geometry,stats:{sourceTriangles:5000,selectedTriangles:count,margin}};
+    };
+    const walk=()=>f.established.meshWalk(start,goal,geometry,()=>cancelled);
+    assert.equal(await walk(),null);
+    assert.equal(f.candidateCalls.length,0,'Use the validated line planner first for large, sparse open areas');
+    margins.length=0;
+    count=500;
+    await walk();
+    assert.deepEqual(margins,[64,256],'A disconnected street gets just one wider search');
+    margins.length=0;
+    outcome='validation-failed';
+    await walk();
+    assert.deepEqual(margins,[64],'Do not retry a wider corridor after a failed clearance check');
+    margins.length=0;
+    outcome='endpoint-missing';
+    await walk();
+    assert.deepEqual(margins,[64],'Missing endpoint polygons are not a disconnected corridor');
+    margins.length=0;
+    outcome='cancel';
+    assert.equal(await walk(),null);
+    assert.deepEqual(margins,[64],'Do not begin a second search for a superseded destination');
+}
+{
+    const wider=deferred(), margins=[], rendered=[];
+    let expired=false;
+    const f=fixture({meshResult:()=>margins.length===1 ? {ok:false,disconnected:true} : wider.promise});
+    await f.api.loadZone('synthetic');
+    f.context.cropCollisionGeometryForRoute=async(_g,_path,{margin=64})=>{
+        margins.push(margin);
+        return {ok:true,geometry,stats:{sourceTriangles:400,selectedTriangles:400,margin}};
+    };
+    f.context.replacePathWithCandidate=result=>{rendered.push(result);return true;};
+    const start={x:0,y:0,z:0},goal={x:1,y:0,z:1};
+    f.app.navigationTarget={key:'synthetic-target',requestStart:start,ground:goal};
+    const request=f.established.meshWalk(start,goal,geometry,()=>expired);
+    await until(()=>f.candidateCalls.length===2);
+    expired=true;
+    f.requestCandidate();
+    const result={ok:true,status:'ready',path:[start,goal]};
+    wider.resolve(result);
+    await request;
+    await until(()=>rendered.length===1);
+    assert.equal(rendered[0],result,'The slow worker can complete after the initial response deadline');
+    assert.deepEqual(margins,[64,256],'Handoff does not cancel and rebuild the wider search');
+}
+console.log('Viewer collision demand, bounded corridor retries, sparse terrain, old-zone ownership and overlay routing boundaries passed.');

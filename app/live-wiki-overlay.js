@@ -39,6 +39,7 @@ function derive(entry){
         const card=selected.template,record={name:entry.title,wikiTitle:entry.title,revisionId:entry.revision,aliases:entry.aliases,instanceType:instance,raidInstance:instance==='raid'};
         if(kind==='item'){
             const stats=field(card,'statsblock'),plain=stats===null?null:literal(stats),lines=plain===null?[]:plain.split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
+            record.amplifyNegatives=field(card,'Neg')?.trim().toLowerCase()==='yes';
             record.stats=Object.fromEntries((plain===null?[]:parseItemStatBlock(plain).fields).filter(value=>statKeys[value.key]).map(value=>[statKeys[value.key],value.value]));
             record.displayLines=lines.slice(0,16).map(value=>value.slice(0,512));
             record.classes=(plain?.match(/^Class\s*:\s*([A-Z /]+)$/m)?.[1]||'').split(/[ /]+/).filter(value=>/^(?:ALL|NONE|WAR|CLR|PAL|RNG|SHD|DRU|MNK|BRD|ROG|SHM|NEC|WIZ|MAG|ENC|BST|BER)$/.test(value));

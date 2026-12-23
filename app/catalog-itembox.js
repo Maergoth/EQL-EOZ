@@ -14,7 +14,7 @@ const numericStats=values=>Object.fromEntries(Object.entries(values||{}).slice(0
  * caller supplies already-adjusted values; rendering never changes a pack or
  * contributes catalog numbers to recorded Character totals. */
 export function catalogItemboxMarkup(item={},options={}){
-    const tier=Math.max(0,Math.min(10,Math.trunc(Number(options.tier??item.tier)||0)));
+    const tier=Math.max(0,Math.min(11,Math.trunc(Number(options.tier??item.tier)||0)));
     const stats=numericStats(options.stats??item.stats),baseStats=numericStats(catalogBaseStats({...item,stats:options.baseStats??item.baseStats??item.stats}));
     const name=String(item.name||item.wikiTitle||'Unknown item').slice(0,240),title=String(item.wikiTitle||name).replace(/\s+\+\d+\s*$/,'');
     const label=tier?name.replace(/\s+\+\d+\s*$/,'')+' +'+tier:name;

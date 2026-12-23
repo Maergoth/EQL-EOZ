@@ -37,6 +37,8 @@ assert.equal(schema.properties.wikiRelationshipCoverage.additionalProperties.$re
 assert(source.includes("'wikiRelationshipCoverage' => (object)$this->wikiRelationshipCoverage"), 'Statless affected-field facts remain in the top-level map.');
 assert(!source.includes('automaticContributionPolicies'),'Whole-page lexical prototypes are absent from the final producer.');
 assert.equal(schema.properties.lootSets.additionalProperties.$ref, '#/$defs/lootSet');
+assert.equal(schema.properties.items.items.properties.amplifyNegatives.type,'boolean');
+assert(source.includes("EqlNpcLootWikitext::itemAmplifiesNegatives( $text )")&&source.includes("$record['amplifyNegatives'] = true"));
 assert.equal(schema.properties.items.items.properties.contributionCard.$ref, '#/$defs/contributionCard');
 assert.deepEqual(schema.$defs.contributionCard.required, ['schemaVersion', 'complete', 'questContext']);
 assert.equal(schema.$defs.contributionCard.properties.schemaVersion.const, 1);

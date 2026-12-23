@@ -44,7 +44,7 @@ function itemAt(fields,line,keyring=false){
     if(!keyring)integer(fields[4],line,'Slots value',1000000);
     const empty=itemId===0;
     if(empty&&((name&&name!=='Empty')||!keyring&&quantity!==0)||!empty&&(!name||name==='Empty'||quantity===0))fail(line,'inconsistent empty item, ID or count.');
-    const rank=/\s+\+(10|[0-9])$/u.exec(name);
+    const rank=/\s+\+(1[01]|[0-9])$/u.exec(name);
     return {location,name,baseName:rank?name.slice(0,rank.index).trimEnd():name,tier:rank?Number(rank[1]):0,itemId,count:quantity,empty};
 }
 

@@ -1,15 +1,35 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { itemHasZoneSource, itemMatchesClasses, scoreItemForBrowse } from '../app/item-browse.js';
-import {assertGlobalLootCountContract} from './global-loot-count-contract.mjs';
+import { classifyCachedLoot } from '../app/loot-classification.js';
+import { createWikiResolver, wikiPageTitleKey } from '../app/wiki-identity.js';
+import {assertGlobalLootCountContract,globalLootWarning} from './global-loot-count-contract.mjs';
 
 const packPath = fileURLToPath(new URL('../app/data/eye-of-zomm-pack.bootstrap.json', import.meta.url));
 const pack = JSON.parse(readFileSync(packPath, 'utf8'));
 const globalCounts=assertGlobalLootCountContract(pack);
+const warning=globalLootWarning(pack,globalCounts);
+if(warning&&process.argv.includes('--release'))throw new Error(warning);
+if(warning)console.warn(warning);
 console.log(`Global loot count contract passed: ${globalCounts.items} item titles, ${globalCounts.complete} complete counts, ${globalCounts.commonLowerBounds} Common lower bounds.`);
 if (!Array.isArray(pack.items) || pack.items.length < 1000) {
     throw new Error('Catalog relevance check requires the production bootstrap pack.');
 }
+// Exercise the same title resolution used by the desktop. Rich item cards
+// and display spellings alone cannot verify every entry in the full index.
+const resolver=createWikiResolver(pack);
+for(const [title,record] of Object.entries(pack.lootSourceCounts)){
+    const proof=classifyCachedLoot(pack,title,[],{resolver});
+    const names=new Set(record.lootSourceNpcs.map(wikiPageTitleKey));
+    if(wikiPageTitleKey(proof.itemTitle)!==wikiPageTitleKey(title)||proof.recordedCount!==names.size||
+        proof.npcs.some(name=>!names.has(wikiPageTitleKey(name)))){
+        throw new Error(title+': desktop lookup changed the verified global loot sources.');
+    }
+    if((proof.kind==='common')!==(names.size>=6)||(proof.kind==='unique'&&!record.lootSourceCountComplete)){
+        throw new Error(title+': desktop classification contradicts the global loot evidence.');
+    }
+}
+console.log('Desktop loot lookups agree with the global index for all '+globalCounts.items+' titles.');
 if (pack.meta?.wikiEntitiesComplete !== true || !['npcs','items','titles'].every(key => pack.wikiEntities?.[key]?.length > 0) ||
     !pack.npcs?.some(npc => npc.raidInstance === true)) throw new Error('The production catalog requires the refreshed raid and public wiki presence export.');
 // Item sources also become Intel rows. Reject stale/incorrect exports before

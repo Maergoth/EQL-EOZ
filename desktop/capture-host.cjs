@@ -83,6 +83,7 @@ class CaptureHost {
     async handle(event,action,value) {
         if (this.disposed || !this.isMain(event)) throw new Error('Screen reading is available only in the main app.');
         if (action==='status') return this.getStatus();
+        if (typeof action==='string'&&action.startsWith('check-')&&this.itemCheck)return this.itemCheck.handle(action,value);
         if (action==='set-reading-enabled') return this.setReadingEnabled(value);
         if (action==='sources') return this.listSources();
         if (action==='start') return this.start(value);
@@ -103,6 +104,7 @@ class CaptureHost {
         if(typeof value!=='boolean')throw Error('Choose whether screen reading is enabled.');
         if(value&&!this.isFeatureEnabled())throw Error('Screen reading is disabled in Features.');
         this.readingEnabled=value;
+        this.itemCheck?.sync();
         if(!value)this.onReadingDisabled();
         // stop() revokes generations synchronously before its first await. An
         // unchecked master switch never retains a queued Character resume.
@@ -111,6 +113,7 @@ class CaptureHost {
         await Promise.all([stopping,writing]);return this.getStatus();
     }
     async featuresChanged(){
+        this.itemCheck?.sync();
         if(!this.isModeEnabled('contribution'))this.contributionResume=null;
         if(!this.isFeatureEnabled()||this.owner&&!this.isModeEnabled(this.owner))return this.stop();
         if(this.manualOwner&&!this.isModeEnabled(this.manualOwner)){this.advanceGeneration();this.clearPending();await this.ocr.stop();}
@@ -516,6 +519,50 @@ class CaptureHost {
             this.manualOwner=null;this.hold=false;this.emitStatus();
         }
     }
+    cancelItemCheck(){
+        if(this.checkingItem){this.advanceGeneration();void this.ocr.stop();}
+    }
+    // An explicit frame never enters the contribution journal, the clipboard,
+    // automatic discovery or screenshot upload. Keep a single OCR owner.
+    async readOpenItems({sourceId='',region=null,referenceSize=null}={},current=()=>true){
+        this.assertReadingEnabled(null);
+        if(this.hold||this.owner==='character'||this.phase==='selecting')throw Error('Finish the current screen read first.');
+        const prior=sourceId&&this.choices.find(source=>source.id===sourceId);
+        if(sourceId&&!prior)throw Error('Choose the current game window in Screen reading.');
+        const selection=normalizeCaptureRegion(region,referenceSize);
+        this.hold=true;this.checkingItem=true;this.advanceGeneration();this.clearPending();
+        const generation=this.generation,lease=this.featureLease('screenReading');
+        const isCurrent=()=>current()&&lease()&&this.readingEnabled&&!this.disposed&&this.generation===generation;
+        const guard=()=>{if(!isCurrent())throw Error('The selected source or screen reading permission changed.');};
+        try{
+            await this.ocr.stop();if(this.processing)await this.processing.catch(()=>{});
+            guard();
+            const sources=await this.electron.desktopCapturer.getSources({
+                types:[prior&&sourceId.startsWith('screen:')?'screen':'window'],
+                thumbnailSize:{width:4096,height:2160},fetchWindowIcons:false
+            });
+            guard();
+            const id=sourceId||preferredCaptureSource(sources);
+            const source=sources.find(s=>s.id===id&&!isOwnWindow(s.name));
+            if(!source||prior&&source.name!==prior.name)throw Error('Choose the current game window in Settings → Screen reading, then try again.');
+            const image=source.thumbnail;
+            if(!image||image.isEmpty())throw Error('The window could not be captured. Make it visible or choose a display.');
+            const {width,height}=image.getSize();
+            if(width*height>16*1024*1024)throw Error('Choose a smaller game window.');
+            const capturedAt=new Date(this.now()).toISOString();
+            const read=await recognizeCaptureImage({ocr:this.ocr,image,nativeImage:this.electron.nativeImage,isCurrent,...selection});
+            guard();
+            if(read.cancelled)throw Error('The item read was canceled.');
+            const {parseScreenRead}=await this.parseModule;
+            guard();
+            return parseScreenRead({...read.result,owner:'item-check',kind:'ocr',sessionId:crypto.randomUUID(),
+                capturedAt,input:{...read.input,sourceId:id,captureGeneration:generation}}).filter(entry=>entry.parser.name==='item-examine');
+        }finally{
+            // Do not leave a Tesseract worker resident between hotkey presses.
+            await this.ocr.stop();this.hold=false;this.checkingItem=false;
+            if(!this.disposed)this.emitStatus();
+        }
+    }
     async captureScreenshot({sourceId}={}) {
         this.assertReadingEnabled();
         if(this.hold)throw new Error('A screenshot is already in progress.');
@@ -538,6 +585,7 @@ class CaptureHost {
         }finally{this.hold=false;if(revision===this.revision)this.emitStatus();}
     }
     async dispose() {
+        this.itemCheck?.dispose();
         if(this.disposed)return;this.disposed=true;this.phase='disabled';this.enabled=false;
         clearTimeout(this.frameStatusTimer);this.frameStatusTimer=null;
         this.electron.ipcMain.removeHandler(CHANNEL);this.electron.ipcMain.removeHandler(SOURCE_CHANNEL);

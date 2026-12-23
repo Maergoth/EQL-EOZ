@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { searchCharacterCatalog, resolveCharacterCatalog, characterCatalogCard, characterCatalogPreview, CHARACTER_CATALOG_LIMITS } from '../app/character-catalog.js';
+import { JSDOM } from 'jsdom';
+import { searchCharacterCatalog, resolveCharacterCatalog, characterCatalogCard, characterCatalogPreview, mountCharacterCatalog, CHARACTER_CATALOG_LIMITS } from '../app/character-catalog.js';
 import { createCharacterModel, characterItemStats, characterShareSummary } from '../app/character-model.js';
 import {scaleItemStat,scaledItemStats,catalogBaseStats} from '../app/item-scaling.js';
 
@@ -7,6 +8,29 @@ const ring={name:'Synthetic Émber Ring',wikiTitle:'Ring of the Ember Guardian',
 const weapon={name:'Synthetic Quartz Blade',wikiTitle:'Test:Quartz Blade',slots:['Primary'],stats:{HP:20,DMG:11}};
 const pack={meta:{wikiEntitiesComplete:true,version:'synthetic-catalog'},items:[weapon,ring],icons:{}};
 const before=JSON.stringify(pack);
+{
+    const dom=new JSDOM('<section></section>'),host=dom.window.document.querySelector('section');
+    const bow={name:'Test Bow',slots:['RANGE'],stats:{DMG:40,DELAY:25}};
+    const club={name:'Test Club',slots:['RANGE','PRIMARY'],stats:{DMG:20,DELAY:25}};
+    let current={items:[]};
+    const picker=mountCharacterCatalog({host,getPack:()=>current,purpose:'augment',weaponSlots:['PRIMARY']});
+    const query=host.querySelector('[data-character-catalog-query]');
+    query.value='Test';
+    query.dispatchEvent(new dom.window.Event('input'));
+    assert.match(host.textContent,/Waiting for the weapon catalog/);
+    current={items:[bow,club]};
+    picker.refresh();
+    assert.equal(query.value,'Test');
+    assert.match(host.textContent,/Test Club/);
+    assert.doesNotMatch(host.textContent,/Test Bow/);
+    current={items:[bow]};
+    picker.refresh();
+    assert.match(host.textContent,/No matching weapon for this slot/);
+    assert(!host.querySelector('[data-character-catalog-add]'),'Refreshing removes a stale donor');
+    assert.deepEqual(searchCharacterCatalog({items:[bow,club]},'Test',{limit:1,weaponSlots:['PRIMARY']}).items,[club]);
+    picker.dispose();
+    dom.window.close();
+}
 for(const query of ['EMBER ring','guardian ember','ring, ÉMBER','ring_of_the_ember']){
     const result=searchCharacterCatalog(pack,query);assert.deepEqual(result.items,[ring],query);assert.equal(result.incomplete,false);
 }
@@ -47,7 +71,7 @@ for(const key of ['HP','STR','DEX','DMG','WT'])assert.equal(rows[key].modified,t
 for(const key of ['ATK','DELAY']){assert.equal(rows[key].value,ring.stats[key]);assert.equal(rows[key].modified,false,key);}
 assert.equal(rows.SV_CORRUPTION.base,9);assert.equal(rows.SV_CORRUPTION.value,12);assert.equal(rows.SV_CORRUPTION.unsupported,false);assert.equal(rows.SV_CORRUPTION.modified,true,'Authored Void follows the shared ordinary resist rules');
 assert.equal(characterCatalogPreview(ring,{tier:0}).rows.find(row=>row.key==='SV_CORRUPTION').value,9,'known base Void resist remains usable at tier zero');
-for(const tier of [-1,11,null,3.5])assert.throws(()=>characterCatalogCard(ring,{tier}),/Choose tier/);
+for(const tier of [-1,12,null,3.5])assert.throws(()=>characterCatalogCard(ring,{tier}),/Choose tier/);
 for(const fraction of [8,.5,null,'',1023])assert.equal(characterCatalogCard(ring,{tier:3,fraction}).fraction,0,'Removed progress input is not collected or solicited');
 assert.equal(characterCatalogCard(ring,{tier:10,fraction:1023}).fraction,0);assert.equal(characterCatalogCard(ring,{tier:9,fraction:511}).fraction,0);
 assert.throws(()=>characterCatalogCard(null),/Choose a cached item/);
@@ -95,6 +119,34 @@ assert.equal(characterItemStats({...rogueCard,tier:8}).stats.HP,180,'Character p
 assert.deepEqual(characterItemStats({...captured,tier:8}).stats,recorded,'Observed examine values remain immutable when selecting another tier');
 assert.deepEqual(restored.totals().computed,totalsBefore,'Item formula previews never alter recorded character-sheet totals');
 
+const growing={name:'Synthetic ring',slots:['FINGER'],stats:{HP:-25,AC:20,STR:5},amplifyNegatives:true};
+assert.equal(characterCatalogPreview(growing,{tier:5}).rows.find(row=>row.key==='HP').value,-37);
+const maxCard=characterCatalogCard(growing,{tier:11,amplified:true});
+assert.deepEqual(characterItemStats(maxCard).stats,{HP:-57,AC:46,STR:17,SV_CORRUPTION:13});
+assert.equal(characterItemStats({...maxCard,observedStats:{HP:-25},observedStatsComplete:true}).stats.HP,-25);
+{
+    const {window}=new JSDOM('<main></main>');
+    const host=window.document.querySelector('main'),find=sel=>host.querySelector(sel);
+    const added=[];
+    const catalog=mountCharacterCatalog({host,getPack:()=>({items:[growing]}),onAdd:({item})=>added.push(item)});
+    const input=(element,value)=>{element.value=value;element.dispatchEvent(new window.Event('input'));};
+    input(find('[data-character-catalog-query]'),'Synthetic');
+    const tier=find('[data-character-catalog-tier]'),amp=find('[data-character-amp]');
+    const add=()=>find('[data-character-catalog-add]').click();
+    assert(amp.parentNode.hidden);
+    input(tier,'11');
+    assert(!amp.parentNode.hidden&&!amp.checked);
+    add();
+    amp.click();
+    add();
+    input(tier,'10');
+    assert(amp.parentNode.hidden);
+    add();
+    assert.deepEqual(added.map(item=>characterItemStats(item).stats.HP),[-52,-57,-50]);
+    assert.deepEqual(added.map(item=>item.amplified===true),[false,true,false]);
+    catalog.dispose();
+    window.close();
+}
 const explicitWeapon={name:'Synthetic Explicit Dagger',wikiTitle:'Synthetic Explicit Dagger',classes:['ROG'],slots:['PRIMARY','SECONDARY'],stats:{DMG:10,WT:2.5,STR:10,STA:5,DEX:10},displayLines:['Skill: 1H Piercing Atk Delay: 22','BACKSTAB: 15','Dmg Bon: 10']};
 const explicitCard=characterCatalogCard(explicitWeapon,{tier:8}),explicitRead=characterItemStats(explicitCard);
 assert.equal(explicitCard.baseStats.BACKSTAB_DMG,15);assert.equal(explicitCard.baseStats.DELAY,22);assert.equal(explicitCard.baseStats.DMG_BONUS,10);
@@ -111,17 +163,17 @@ assert(legacyModel.reconcileCatalog(()=>({status:'exact',item:explicitWeapon})).
 assert.equal(rehydrated.baseStats.BACKSTAB_DMG,15,'An existing card recovers missing catalog facts when its exact catalog identity is reconciled');assert.equal(rehydrated.baseStats.DELAY,22);assert.equal(rehydrated.baseStats.DMG_BONUS,10);
 assert.deepEqual(characterItemStats(rehydrated).stats,legacy.observedStats);assert.deepEqual(legacyModel.totals().computed,legacyObserved,'Reconciliation leaves observed item and Character totals unchanged');
 
-// Authored Void uses the ordinary resist formula without needing two other fields. Missing
+// Positive authored Void gains one per rank without needing two other fields. Missing
 // Void still uses whole-card eligibility, and an unknown value stays unknown.
 for(const base of [9,25,0,-2,-25,null]){
-    const expected=base===null?null:scaleItemStat('SV_FIRE',base,5,{fraction:0});
+    const expected=base>0?base+5:base;
     for(const qualifiers of [{},{HP:12,STR:2}]){
         const item={name:'Synthetic Authored Void',wikiTitle:'Synthetic Authored Void',slots:['FINGER'],stats:{...qualifiers,SV_CORRUPTION:base}};
         const saved=structuredClone(item),card=characterCatalogCard(item,{tier:5}),rows=characterCatalogPreview(item,{tier:5}).rows;
         assert.equal(card.baseStats.SV_CORRUPTION,base);assert.equal(characterItemStats(card).stats.SV_CORRUPTION,expected);
         assert.equal(rows.find(row=>row.key==='SV_CORRUPTION').value,expected);assert.deepEqual(item,saved);
         assert.equal(characterItemStats({...card,tier:0}).stats.SV_CORRUPTION,base);
-        assert.equal(characterItemStats({...card,tier:10}).stats.SV_CORRUPTION,base===null?null:scaleItemStat('SV_FIRE',base,10,{fraction:0}));
+        assert.equal(characterItemStats({...card,tier:10}).stats.SV_CORRUPTION,base>0?base+10:base);
         assert.equal(characterItemStats({...card,observedStats:{SV_CORRUPTION:31},observedStatsComplete:true,augmentStatus:'included'}).stats.SV_CORRUPTION,31,'Recorded examine Void is never rescaled');
     }
 }
@@ -139,14 +191,14 @@ for(const alias of ['SV_VOID','SVVoid','SVCorruption','Void','Corruption','Resis
 const unknownQualifier=characterItemStats(characterCatalogCard({name:'Synthetic Unknown Qualifier',stats:{HP:null,STR:2}},{tier:5}));
 assert.equal(unknownQualifier.stats.HP,null);assert.equal(Object.hasOwn(unknownQualifier.stats,'SV_CORRUPTION'),false,'Unknown ordinary stats do not earn a qualifier');
 
-assert.equal(characterItemStats(characterCatalogCard({name:'Synthetic Large Native Void',stats:{SV_CORRUPTION:25}},{tier:5})).stats.SV_CORRUPTION,37,'A large intrinsic Void baseline uses the same percentage branch as Fire resist');
+assert.equal(characterItemStats(characterCatalogCard({name:'Synthetic Large Native Void',stats:{SV_CORRUPTION:25}},{tier:5})).stats.SV_CORRUPTION,30,'A large intrinsic Void baseline gains one per rank');
 
 // Older dataset versions retain authored Void in display text, not typed stats.
 // Only bounded standalone catalog fields supply a missing base; notes and
 // actual observed examine values cannot become an authored catalog statistic.
 const displayVoid={name:'Synthetic Native Void Relic',wikiTitle:'Synthetic Native Void Relic',slots:['FINGER'],stats:{HP:12,STR:2},displayLines:['SV Void: +30']};
 assert.equal(catalogBaseStats(displayVoid).SV_CORRUPTION,30);
-assert.equal(characterCatalogPreview(displayVoid,{tier:5}).rows.find(row=>row.key==='SV_CORRUPTION').value,45);
+assert.equal(characterCatalogPreview(displayVoid,{tier:5}).rows.find(row=>row.key==='SV_CORRUPTION').value,35);
 assert.equal(characterItemStats(characterCatalogCard({...displayVoid,displayLines:['SV. Void: +1']},{tier:5})).stats.SV_CORRUPTION,6);
 for(const label of ['SV Void','SV. Void','SV_VOID','SVVoid','SV Corruption','SVCorruption','Void','Corruption','ResistVoid']){
     assert.equal(catalogBaseStats({...displayVoid,displayLines:[`${label}: +30`]}).SV_CORRUPTION,30,label);
@@ -173,7 +225,7 @@ const hydratedVoid=savedVoidModel.snapshot().candidates.find(card=>card.id===sav
 assert.deepEqual(hydratedVoid.observedStats,savedVoid.observedStats);assert.equal(hydratedVoid.tier,5);assert.deepEqual(savedVoidModel.totals().computed,savedVoidTotals);
 
 const groupedVoid={...displayVoid,displayLines:['SV MAGIC: +15 SV FIRE: +15 SV COLD: +15 SV DISEASE: +15 SV POISON: +15 SV VOID: +30']};
-assert.equal(catalogBaseStats(groupedVoid).SV_CORRUPTION,30);assert.equal(characterCatalogPreview(groupedVoid,{tier:5}).rows.find(row=>row.key==='SV_CORRUPTION').value,45);
+assert.equal(catalogBaseStats(groupedVoid).SV_CORRUPTION,30);assert.equal(characterCatalogPreview(groupedVoid,{tier:5}).rows.find(row=>row.key==='SV_CORRUPTION').value,35);
 assert.equal(catalogBaseStats({...displayVoid,displayLines:['SV COLD: +7 SV. Void: +2']}).SV_CORRUPTION,2);
 for(const grouped of ['SV COLD: +7 SV VOID: ?','SV MAGIC: +3 SV VOID: unknown','SV VOID: +30 SV CORRUPTION: +31'])assert.equal(catalogBaseStats({...displayVoid,displayLines:[grouped]}).SV_CORRUPTION,null);
 for(const prose of ['Notes: SV COLD: +7 SV VOID: +30','SV COLD: +7 and a note about SV VOID: +30','Effect: SV VOID: +30'])assert.equal(Object.hasOwn(catalogBaseStats({...displayVoid,displayLines:[prose]}),'SV_CORRUPTION'),false,'A grouped-stat fallback cannot mine a value from prose');

@@ -46,13 +46,13 @@ export function normalizeCharacterWikiSheet(input){
     for(const item of input.equipment){
         if(!object(item)||!SLOTS.has(item.slot)||bySlot.has(item.slot)||!BASES.has(item.basis)||typeof item.complete!=='boolean')throw Error('Review the character sheet equipment slots.');
         const title=text(item.title,230,{required:true});if(/[\[\]{}<>|#:\r\n]/.test(title)||title.startsWith('.'))throw Error('A canonical main-namespace item title is required.');
-        const tier=number(item.tier,{integer:true,min:0,max:10}),augmentSlots=number(item.augmentSlots,{integer:true,min:0,max:8});
+        const tier=number(item.tier,{integer:true,min:0,max:11}),augmentSlots=number(item.augmentSlots,{integer:true,min:0,max:8});
         if(!Array.isArray(item.augments)||item.augments.length>8)throw Error('Review the character sheet augment sockets.');
         const occupied=new Set(),augments=item.augments.map(augment=>{
             if(!object(augment)||typeof augment.complete!=='boolean')throw Error('Review the character sheet augments.');
             const index=number(augment.index,{integer:true,min:0,max:7});if(index===null||occupied.has(index)||augmentSlots!==null&&index>=augmentSlots)throw Error('Review the character sheet augment socket positions.');occupied.add(index);
             const augmentTitle=text(augment.title,230,{required:true});if(/[\[\]{}<>|#:\r\n]/.test(augmentTitle)||augmentTitle.startsWith('.'))throw Error('A canonical main-namespace augment title is required.');
-            return {index,title:augmentTitle,tier:number(augment.tier,{integer:true,min:0,max:10}),iconId:number(augment.iconId,{integer:true,min:0,max:1000000}),complete:augment.complete,stats:stats(augment.stats,ITEM_STATS),details:normalizeCharacterItemDetails(augment.details,{strict:true})};
+            return {index,title:augmentTitle,tier:number(augment.tier,{integer:true,min:0,max:11}),iconId:number(augment.iconId,{integer:true,min:0,max:1000000}),complete:augment.complete,stats:stats(augment.stats,ITEM_STATS),details:normalizeCharacterItemDetails(augment.details,{strict:true})};
         }).sort((a,b)=>a.index-b.index);
         bySlot.set(item.slot,{slot:item.slot,title,tier,iconId:number(item.iconId,{integer:true,min:0,max:1000000}),level:number(item.level,{integer:true,min:0,max:125}),basis:item.basis,complete:item.complete,stats:stats(item.stats,ITEM_STATS),details:normalizeCharacterItemDetails(item.details,{strict:true}),augmentSlots,augments});
     }

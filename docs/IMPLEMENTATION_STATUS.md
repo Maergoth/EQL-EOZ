@@ -1,5 +1,41 @@
 # Eye of Zomm implementation status
 
+1.1.10 ships the slot restrictions from the 1.1.9 source tag. The open Amplification picker refreshes its filtered results when the local catalog loads or changes.
+
+In 1.1.9, the shared engine filters weapon amplifications by slot as well as class. The Character picker checks the slot being worn before accepting a replacement donor.
+
+In 1.1.8, the desktop client signs live wiki API calls with the confirmed wiki username, profile key, server-observed address and app name. Cookie-free checks carry a short-lived link to the most recent login sync. Public dataset updates remain independent.
+
+In 1.1.7, donor rows use the shared engine’s resulting class list in suggestions and search. The saved character filters the list without changing which classes the resulting weapon allows.
+
+1.1.6 uses the matched character’s class combination for amplification rankings. If there is no match, the comparison uses the active browser classes. With no classes configured it considers all eligible shared classes.
+
+1.1.5 adds automatic profile signatures on live wiki reads and URL-encoded requests.
+Signing stays in the main process. Offline features and the Settings UI are unchanged.
+
+In `v1.1.4`, the weapon comparison automatically selects the highest estimated +11 damage increase for the chosen class. The local catalog provides the candidates. Equipped and imported characters remain independent of these previews.
+
+In `v1.1.3`, Items compares +11 weapons using the local catalog and the shared revision 6 engine. Imported weapon previews use the donor recorded in physical slot 11. An unresolved donor keeps a warning and unamplified estimates. Captured numbers remain authoritative.
+
+In `v1.1.2`, NPC cards, map loot and Intel use the bundled spell-level reference. They combine scoped item drops, explicit public scroll lists and matching observations. The disclosure uses the verified minimum and maximum across classes. Unverified levels stay blank.
+
+In `v1.1.1`, a dedicated worker reuses a verified corridor and searches
+for detours around corners. A slower search can finish after the initial
+response deadline. The optional tour covers eleven feature choices in
+thirteen two-page sections. Loot counts use exact wiki titles before
+falling back to an unambiguous alternate spelling.
+
+In `v1.1.0`, Overview opens a nearby NPC and its drops. Items compares
+against the matching character and server. An explicit route request copies
+a known waypoint and also draws the path when 3D is enabled. Parse lets
+players sort the overview and inspect
+individual combatants. [Planning coverage](PLAYER_PLANNING.md) lists the
+current limits, including unverified Amplified Haste.
+
+In `v1.0.28`, wiki rules revision 5 drives catalog previews and base recovery.
+The catalog carries `amplifyNegatives` per item. Only a +11 preview or
+a filled Amplification slot on a +11 inventory import sets `amplified`.
+
 In `v1.0.27`, players can choose an instance for live source and population
 checks. The matching proof applies only to that choice. Routine log events
 with no draft changes defer saving their cursor until the next draft save.

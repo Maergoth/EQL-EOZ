@@ -1,5 +1,15 @@
 # Developing Eye of Zomm
 
+The main process in `desktop/wiki-device.cjs` keeps one P-256 key per
+profile, using OS encryption when available, an owner-only file otherwise,
+and a session-only key on storage failure. The existing userinfo sync
+supplies the account name, observed IP and a 15-minute, profile-bound link.
+Keep this context in memory. Reset on logout. Public reads omit cookies.
+Both transports sign fixed-origin GETs and URL-encoded POSTs using the
+[wiki v2 contract](https://eqlwiki.com/API_Documentation#Signed_app_requests).
+Only retry a read once after re-sync. Multipart uploads use normal account
+authorization. Run `node tests/wiki-device.mjs`.
+
 This is the current technical entry point for contributors and coding agents.
 Use [README.md](README.md) for the user guide, [CONTRIBUTING.md](CONTRIBUTING.md)
 for contribution rules, and [CHANGELOG.md](CHANGELOG.md) for released changes.
@@ -27,7 +37,35 @@ desktop fixtures also need the platform dependencies and a display; follow
 [validation](VALIDATION.md), the [Windows acceptance guide](docs/WINDOWS_MANUAL_TEST.md)
 and the [Linux runtime/display guide](docs/FONTS_LINUX.md).
 
+### Test the player tour
+
+Build the workers and fetch the verified public catalog with
+`npm run fetch:bootstrap -- --required` if you do not have one locally.
+Use `npm run preview:planning -- --tour` to open an isolated desktop
+profile with a synthetic character, gear, log and zone. This preview
+blocks external network requests inside the app. The real
+first-run prompt is covered separately by `npm run test:window-lifecycle`.
+
+For an unattended preview smoke test, use `npm run test:planning -- --tour`.
+It opens the first page, checks the Live Map opt-out and exits on its own.
+Use the full `npm run test:planning` for all 26 pages. A closed output
+pipe ends the unattended check without opening an Electron error dialog.
+
+Keep optional sections in `app/player-tour.js` keyed by the corresponding
+`FEATURE_CATALOG` ID. The ID supplies the label and the Settings change.
+Use the shared save hook so pending edits are flushed before a tool stops.
+Run `node tests/player-tour.mjs` for branching and save failures,
+`npm run test:planning` for desktop layout and example images, and
+`npm run test:feature-controls` for native changes and restart behavior.
+
 ## Build-tool archive compatibility
+
+The 1.1.3 test suite uses `jsdom` 27.4.0 with `parse5` 8.1.1. A scoped
+`app-builder-lib` override keeps its three packaging paths on `plist` 5.2.2.
+Use the current Node 22 maintenance release or newer for synchronous module
+loading. Check `npm ls plist parse5 --all`, `npm run audit:deps` and both
+platform builds before removing that override. See the [parse5 advisory](https://github.com/advisories/GHSA-wp8c-jm64-5g84)
+and [plist advisory](https://github.com/advisories/GHSA-rwwr-mcmf-whxp).
 
 The lockfile updates `cross-spawn` to 7.1.2 and `ws` to 8.23.1 within their
 existing parent ranges. Scoped overrides use `tar` 8.1.5 for
@@ -187,6 +225,12 @@ See [fonts/Linux](docs/FONTS_LINUX.md),
 [frontend cache](docs/design/FRONTEND_CACHE.md).
 
 #### Whole-feature controls
+
+`needsLog` and `needsCatalog` in `app/feature-registry.js` describe shared
+dependencies. Include a new consumer in the appropriate list. Test cold
+start, disabling the last consumer and bringing it back. A retired load
+must never replace the current catalog. Overlay state uses native change
+events, and a disabled session releases its clocks.
 
 The availability catalog is `map`, `npcIntel`, `items`, `drops`, `combat`, `triggers`,
 `contributions`, `character`, `overlays`, `screenReading` and
@@ -432,6 +476,14 @@ The main catalog views are composed in `app/app.js`; native Intel renders in
 identity, filters, classification and item presentation. `crawl-mode.js` shares
 per-zone-visit kill progress between map and Intel.
 
+`planning-workspace.js` binds the existing views. `player-plans.js` projects a
+matching Character snapshot and reads inventory pages independently of the
+visible pager. `gear-comparison.js`, `item-planning.js` and `plan-markup.js`
+provide shared comparison, ingredient and ownership views. `camp-journal.js`
+receives live events. `travel-planner.js` uses the directed edges in
+`zone-links.js`. `combat-review.js` derives recaps and alternative groupings.
+See [planning checks and scope](docs/PLAYER_PLANNING.md) before changing them.
+
 In `app/parser.js`, Drops uses `dropItemIdentity` from `wiki-identity.js` to
 count each loot line once per zone, source and base item. Every history row
 for that key uses the current session counts and matching kills. Quantities
@@ -470,6 +522,12 @@ proposals and manual review; `item-stat-presentation.js` owns adjusted-value
 presentation. Use [the shared formula contract](docs/SHARED_ITEM_SCALING.md),
 [tier-zero verification](docs/TIER_ZERO_VERIFICATION.md) and
 [base recovery](docs/CHARACTER_CATALOG_BASE_RECOVERY.md).
+
+Keep the Itempage `Neg` field and the +11 Amplification slot independent.
+The former is catalog metadata (`amplifyNegatives`) and the latter is an
+individual preview or inventory fact (`amplified`). Test the exporter with
+`node scripts/check-exporter.mjs` and run the shared formula, character,
+inventory, overlay and contribution suites after synchronization.
 
 Do not create an independent formula in a view. Preserve explicit zero, negative,
 unknown and absent as distinct inputs. Canonical aliases must take the same
@@ -522,6 +580,21 @@ historical 1,000-card or whole-roster limits as the native contract. See
 [achievements](docs/CHARACTER_ACHIEVEMENTS.md).
 
 ### Screen reading and offline OCR
+
+For **Check open item**, `desktop/item-check.cjs` owns shortcut registration,
+request limits, the selected revision and edit spans. `app/item-check.js`
+compares typed fields with one Itempage statsblock. `app/item-check-view.js`
+shows the comparison, local draft handoff and confirmation steps. Only the
+native host can supply the checked page to `WikiClient.preparePlan`. It
+rechecks title, page ID, revision and content before creating a normal
+reviewed plan. See [Screen Reading](docs/SCREEN_READING_MASTER.md).
+
+Run `node tests/item-check.mjs` and `node tests/wiki-client.mjs` for field,
+request and revision guards. `node scripts/test-item-check-workspace.mjs`
+exercises preload, main, renderer and offline OCR in an isolated profile
+with synthetic pixels, intercepted keys and a mock wiki. It reports working
+sets and cumulative CPU and rejects idle capture, log polling and dataset
+requests when only Screen reading is enabled.
 
 `desktop/capture-host.cjs` is the coordinator. `capture-source-preload.cjs` and
 `app/capture-source.js` own the selected source; `capture-reader.cjs`,
@@ -630,7 +703,7 @@ their generation manifest identifies the unchanged renderer and whole-layout sca
 `contribution-model.js`, `contribution-editor.js`, `item-contribution-stats.js`
 and `contribution-review-view.js` build structured edits and reviewed source.
 Native `discovery-host.cjs`/`discovery-notice-window.cjs` own popups;
-`contribution-gap-verifier.cjs` and `live-wiki-cache.cjs` own bounded anonymous
+`contribution-gap-verifier.cjs` and `live-wiki-cache.cjs` own bounded cookie-free
 public proof. `automatic-log-reader.cjs` and `automatic-loot-sources.cjs` own
 the restricted fresh-log automatic source path.
 
@@ -758,6 +831,14 @@ publication is tag-bound; an ordinary main build is not proof that a release
 was published. Preserve existing release assets/tags and use the existing updater
 selection rules. See [producer responsibilities](server/README.md),
 [shared formulas](docs/SHARED_ITEM_SCALING.md) and [signing](SIGNING.md).
+
+On a publishing run the release coordinator checks the shared public pack
+with `node scripts/check-catalog-relevance.mjs --release` before distributing
+it to the platform builds. A complete loss of verified global loot counts
+blocks publication. Ordinary catalog checks still report the affected
+groups and continue validating the other data. Both checks compare the
+desktop's resolved NPC titles with every list in the global index,
+including item titles with no browse card.
 
 ## Implementation style
 

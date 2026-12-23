@@ -15,7 +15,7 @@ try {
     const profile=join(temporary,'profile'),game=join(temporary,'synthetic-game'),configFile=join(profile,'eye-of-zomm-config.json'),placementFile=join(profile,'eye-of-zomm-window.json');
     await mkdir(join(profile,'data'),{recursive:true});await mkdir(join(game,'Logs'),{recursive:true});
     const logPath=join(game,'Logs','eqlog_Fixture_Test.txt');await writeFile(logPath,'');
-    await writeFile(configFile,JSON.stringify({eqRootPath:game,logPath,logSelection:'manual',alwaysOnTop:true}));
+    await writeFile(configFile,JSON.stringify({alwaysOnTop:true}));
     await writeFile(join(profile,'data','eye-of-zomm-pack.json'),JSON.stringify({meta:{schemaVersion:3,version:'window-lifecycle-fixture',currentEra:'Classic',sample:true},zones:[],npcs:[],items:[]}));
     const pkg=JSON.parse(await readFile(join(root,'package.json'),'utf8'));
     const release=RELEASE_HISTORY.find(entry=>entry.version===pkg.version);
@@ -28,6 +28,10 @@ try {
     const run=async({root,profile,scenario,currentTour,navigationTour,version})=>{
         const electron=require('electron'),{app,BrowserWindow,screen}=electron,Module=require('node:module'),fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict');
         const optionsById=new Map(),callsById=new Map(),rendererErrors=[];
+        let folderRequests=0;
+        electron.dialog.showOpenDialog=async()=>++folderRequests===1
+            ? {canceled:true,filePaths:[]}
+            : {canceled:false,filePaths:[path.join(path.dirname(profile),'synthetic-game')]};
         function RecordedWindow(options){
             const window=new BrowserWindow(options);optionsById.set(window.id,options);callsById.set(window.id,{show:0,hide:0});
             window.webContents.on('console-message',(_event,...values)=>{const message=values.map(value=>typeof value==='string'?value:JSON.stringify(value)).join(' ');if(/error|exception|failed/i.test(message)&&rendererErrors.length<20)rendererErrors.push(message.slice(0,1500));});
@@ -53,6 +57,40 @@ try {
             assert.equal(optionsById.get(owner.id).frame,true);assert.equal(optionsById.get(owner.id).skipTaskbar,false);assert.equal(owner.isAlwaysOnTop(),false);
             const state=()=>execute(owner,()=>window.eyeOfZommWindow.getSettings());
             if(scenario==='edit'){
+                const click=selector=>execute(owner,selector=>document.querySelector(selector).click(),selector);
+                await until(()=>execute(owner,()=>!document.querySelector('#setup-overlay').hidden),'first-run card');
+                assert.equal(folderRequests,0,'A new user can take the tour before choosing a game directory');
+                assert(await execute(owner,()=>document.querySelector('.app-shell').inert));
+                await click('#setup-player-tour');
+                const firstRun=await execute(owner,async()=>{
+                    const $=selector=>document.querySelector(selector);
+                    const pages=[],samples=[];
+                    while(!$('#player-tour').hidden&&pages.length<30){
+                        if(!$('#setup-overlay').hidden||$('.app-shell').inert)throw Error('First-run card covers the tutorial');
+                        if($('#zone-viewer').hasAttribute('src'))throw Error('Tutorial opened the viewer');
+                        const step=$('#player-tour').dataset.step;
+                        pages.push(step);
+                        if(!$('#player-tour-example').hidden){
+                            await $('#player-tour-example img').decode();
+                            samples.push(step);
+                        }
+                        $('[data-tour-forward]').click();
+                    }
+                    return {pages,samples,focus:document.activeElement.id,setup:!$('#setup-overlay').hidden};
+                });
+                assert.equal(firstRun.pages.length,26);
+                assert(firstRun.samples.includes('loot')&&firstRun.samples.includes('recap'));
+                assert(firstRun.setup&&firstRun.focus==='setup-player-tour');
+                assert.equal(folderRequests,0);
+                await click('#setup-choose-folder');
+                await until(()=>folderRequests===1,'cancelled folder request');
+                await click('#setup-player-tour');
+                await click('[data-tour-forward]');
+                await click('#change-eq-folder');
+                await until(()=>execute(owner,()=>document.querySelector('#settings-eq-root').textContent.includes('synthetic-game')),'choose folder during tour');
+                await click('[data-tour-skip]');
+                assert(await execute(owner,()=>document.querySelector('#setup-overlay').hidden&&!document.querySelector('.app-shell').inert));
+                assert.equal(folderRequests,2);
                 await execute(owner,()=>{document.querySelector('[data-view="settings"]').click();document.getElementById('open-whats-new').click();});
                 await until(()=>execute(owner,()=>Boolean(document.querySelector('.whats-new-dialog')?.open)),'manual walkthrough');
                 const walkthrough=await execute(owner,async(currentTour,navigationTour)=>{

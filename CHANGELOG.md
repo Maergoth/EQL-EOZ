@@ -5,6 +5,101 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.1.10 - Compatible amplification donors
+
+- Donor recommendations and search now check both class and weapon slot. Gold labels show what the amplified weapon can still use.
+- Character checks the equipped slot when replacing an Amplification Exaltation. Searches started during startup update when the item catalog arrives.
+
+## 1.1.9 - Weapon slots after amplification
+
+Source tag only. The first public downloads with these changes are in 1.1.10.
+
+- Compare amplification and donor search now require a shared weapon slot. Gold labels show which slots remain after a swap.
+- The Character screen checks the equipped slot when replacing a weapon’s Amplification Exaltation. Existing examine readings stay intact.
+
+## 1.1.8 - Wiki sign-in for live lookups
+
+- Log in once under **Contribute** for live checks. Eye of Zomm reuses your current wiki session without asking you for an API key.
+- A private 24-hour report shows wiki administrators the app, wiki account, profile and connection IP for signed requests.
+- Your saved catalog, maps, parser and dataset updates keep working while signed out.
+
+## 1.1.7 - Class restrictions after amplification
+
+- Open **Compare amplification** to see which classes can still use a weapon after a swap. A donor that leaves the weapon Rogue-only shows **ROG only**.
+- Donor suggestions and search require at least one of your classes to appear on both the weapon and the amplification. Two different classes cannot qualify the two halves of a swap.
+
+## 1.1.6 - Amplification for your class combination
+
+- Set your classes once in **Character details**. In **Items**, **Compare amplification** checks your whole combination and shows the best gain over the weapon’s own amplification.
+- Each recommendation needs a class that can use both weapons. If your combination cannot equip the weapon, the comparison tells you.
+- The tutorial now shows where to set your classes and find the comparison.
+
+## 1.1.5 - Automatic signing for live wiki lookups
+
+- Eye of Zomm signs live lookups automatically. You can keep browsing without a wiki login or a personal API key when the wiki changes its API policy on December 31.
+- A random identifier lets wiki administrators see whether a spike comes from one installation or many. There is nothing to set up.
+- Offline data, downloads and account permissions are unchanged. Publishing edits, screenshots and observation batches still requires wiki login.
+
+## 1.1.4 - Best amplification donors by class
+
+- Open a weapon in Items and expand **Compare amplification** to see the best +11 donors for your class. Switch classes to see how the recommendations change.
+- Compare each swap with the weapon’s own amplification. Select a donor to see the damage, ratio and other stats you gain or give up.
+- When your own amplification already gives the highest damage, it stays selected. You can still compare ties or search for another donor.
+
+**Known limits** — Rankings use estimated damage and the classes listed on both weapons. GM event weapons are excluded from automatic recommendations. Check in-game eligibility before making a swap.
+
+## 1.1.3 - Weapon amplification comparisons
+
+- In Items, open a weapon and choose **Compare amplification**. Compare +11 damage and ratio with an empty slot, the weapon's own amplification and a donor of your choice.
+- See which classes can use both weapons and which other stats the donor may add. You can try swaps without changing your gear.
+- Character uses the weapon in the imported Amplification Exaltation slot. If it cannot identify a donor reliably, the preview flags the missing information and shows unamplified values. Recorded examines stay intact.
+
+**Known limits** — These estimates use player observations. Shared classes alone cannot guarantee a swap works in game. Haste and effect transfers remain unverified.
+
+## 1.1.2 - Spell drops at a glance
+
+- NPC cards, map loot and Intel keep scrolls together in a closed list. Select the level range to see individual spells.
+- Check which levels can learn each spell, then select a spell to open its wiki page. The app includes the levels so you can browse them offline.
+- Matching scrolls appear once. Existing item cards keep their usual actions, and scrolls known only through loot reports carry an Observed label.
+
+**Known limits** — Levels vary by class. Spells without a verified level stay in the list and do not affect the range. Authored scrolls require the updated wiki dataset.
+
+## 1.1.1 - Faster paths, clearer loot counts and a guided tour
+
+- Find path checks nearby streets and corners in the background and reuses verified routes as you move. Top-down view zooms in once for a new destination. Refreshes leave your zoom and clipboard alone.
+- Loot counts keep distinct wiki pages separate when names differ in capitalization or apostrophes. The exporter can now read monster lists on pages with repeated notes and recognize explicitly empty lists.
+- Take the tour before choosing a game folder. Each of the 13 sections has two pages. Skip any topic or leave at any time. Turn off optional features as you go and restore them later in Settings.
+
+### More changes
+
+- A wiki page containing only its own thumbnail no longer prevents unrelated items from receiving verified loot counts. The image alone does not confirm a drop.
+- Overview waits for a zone before listing nearby NPCs. Combat events show who hit whom and which spell wore off.
+- Character sharing waits for the photo review to finish. Viewing an already shared photo keeps the completed Share button disabled.
+
+**Known limits** — Live Map follows logged `/loc` updates. If the map cannot verify a walk, it shows the destination marker alone. Loot with incomplete or conflicting evidence can still have an unknown classification.
+
+## 1.1.0 - Find useful drops, route to a target and inspect a fight
+
+- Take the optional tour from Overview or select a nearby NPC to see its drops. Choose a path to draw a route and copy a ready-to-paste `/waypoint`. With Live Map off, copy the command alone. A notification confirms the copy.
+- Open Items to compare worn gear, star a drop and check your bank. Plan sets, quest turn-ins and mote costs on the same character.
+- Sort Parse by damage, healing or damage taken. Select a combatant or number to inspect abilities, hits, averages and attackers. Review your last hits and heals in Combat.
+
+### More changes
+
+- Move through the tour one page at a time, skip a section or exit at any point. Replay it from Settings → About Eye of Zomm.
+- Paths follow the newest logged position. Moving along the same path keeps it visible. Leaving it triggers a fresh search. Repeated requests share the zone load.
+- Track prices and merchant reminders locally, plan raid targets and respawn timers in NPCs, and follow zone connections on Live Map.
+- In Parse options, switch to active DPS or pair a known pet with its owner.
+- With screen reading enabled, Item Check compares one open examine window with the wiki on request. Review differences before choosing any edits.
+
+**Known limits** — Refresh inventory after moving items. Quest, recipe, spell and exit coverage is partial. Respawns are estimates. Amplified Haste needs another in-game reading.
+
+## 1.0.28 - Preview +11 items and Amplification
+
+- Move the item slider to +11 and check **Amplified** to preview a filled Amplification Exaltation slot. The game can show **Augmented** for other slots too.
+- The catalog, Character, map and loot previews now use the wiki’s mote calculations. A −25 penalty at +5 becomes −37 on items with `Neg=yes` and −13 by default.
+- Item contributions can flag stronger penalties. Inventory imports recognize the filled Amplification slot on a +11 item.
+
 ## 1.0.27 - Review drop sources and zone populations
 
 - Kill and loot reports now travel together by zone visit. EoZ recognizes explicit raid entry labels. Otherwise it holds reports locally until you choose **Normal**, **Raid**, or **Unsure**. Unsure shares the visit with the instance marked unknown.

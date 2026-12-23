@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import {mountItemBaseReview} from '../app/item-base-review-ui.js';
 import {ITEM_CONTRIBUTION_STATS,itemContributionStatSource} from '../app/item-contribution-stats.js';
-import {buildContributionDraft} from '../app/contribution-model.js';
+import {buildContributionDraft,patchContributionPrimary} from '../app/contribution-model.js';
 import {validateItemBaseReview} from '../app/item-base-review.js';
 import {contributionFieldMarkup} from '../app/contribution-editor.js';
 import {mountCaptureWorkspace} from '../app/capture-workspace.js';
@@ -15,6 +15,15 @@ const mount=fields=>{widget?.dispose();candidate={kind:'item',name:'Synthetic Fo
 const input=field=>host.querySelector(`[data-item-stat-field="${field}"]`);
 const edit=(field,value)=>{input(field).value=String(value);input(field).dispatchEvent(new dom.window.Event('input',{bubbles:true}));};
 const review=()=>{candidate={...candidate,...widget.readPatch(candidate,{reviewed:true})};return buildContributionDraft(candidate,blueprints);};
+const negField=contributionFieldMarkup('amplifyNegatives',wrap(''),{kind:'item'});
+assert.match(negField,/Neg=yes/);assert.match(negField,/Neg=no/);
+const draftItem={kind:'item',name:'Synthetic Neg',title:'Synthetic Neg',era:'Classic Era',fields:{statLines:{value:['HP: -25'],confirmed:true}}};
+const changeNeg=value=>({...draftItem,fields:{...draftItem.fields,amplifyNegatives:{value,confirmed:true,edited:true}}});
+const yes=buildContributionDraft(changeNeg(true),blueprints).text;
+assert.match(yes,/\|Neg = yes/);
+assert.doesNotMatch(buildContributionDraft(draftItem,blueprints).text,/\|Neg/);
+assert.match(patchContributionPrimary(yes,changeNeg(false)).text,/\|Neg = no/);
+assert.equal(patchContributionPrimary(yes,draftItem).text,yes);
 try{
  mount({tier:wrap(0)});
  assert.equal(host.querySelectorAll('[data-base-tier]').length,1);assert.equal(host.querySelectorAll('textarea,table').length,0);

@@ -23,6 +23,7 @@ export function loggedLocationToWorld(logY, logX, z, heading = null) {
 /** Wiki NPC locations preserve the game's displayed Y, X, Z order. */
 export function wikiLocationToWorld(location) {
     if (!Array.isArray(location) || location.length < 2) return null;
+    if (commandCoordinate(location[0])===null || commandCoordinate(location[1])===null) return null;
     const logY = Number(location[0]);
     const logX = Number(location[1]);
     if (!Number.isFinite(logY) || !Number.isFinite(logX)) return null;
@@ -83,6 +84,7 @@ export function formatWorldLocationForGameMap(location, digits = 2) {
 }
 
 function commandCoordinate(value) {
+    if (typeof value!=='number' && !(typeof value==='string' && value.trim()))return null;
     const number = Number(value);
     if (!Number.isFinite(number)) return null;
     return Object.is(number, -0) ? '0' : String(number);
@@ -96,5 +98,5 @@ export function waypointCommandForWorldLocation(location) {
     const required = values.slice(0, 2).map(commandCoordinate);
     if (required.some(value => value === null)) return '';
     const optionalZ = commandCoordinate(values[2]);
-    return `/waypoint ${[...required, ...(optionalZ === null ? [] : [optionalZ])].join(' ')}`;
+    return `/waypoint ${[...required, ...(optionalZ === null ? [] : [optionalZ])].join(', ')}`;
 }

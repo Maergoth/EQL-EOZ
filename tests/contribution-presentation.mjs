@@ -12,6 +12,10 @@ const rows=[
 assert.deepEqual(visibleContributionQueue(rows).map(row=>row.id),['newmob','newitem','source','population','tier','ambiguous']);
 assert.deepEqual(visibleContributionQueue(rows,['tier0-verification']).map(row=>row.id),['source','tier']);
 assert.deepEqual(visibleContributionQueue(rows,[]),[]);
+const dated=[{...rows[1],name:'Old Blade',zone:'Deep Vale'},{...rows[2],name:'New Blade'},{...rows[3],name:'Guardian'}];
+assert.deepEqual(visibleContributionQueue(dated,undefined,' BLADE ').map(row=>row.id),['newitem','source']);
+assert.deepEqual(visibleContributionQueue(dated,undefined,'deep vale').map(row=>row.id),['source']);
+assert.deepEqual(visibleContributionQueue(dated,['new-item'],'blade').map(row=>row.id),['newitem']);
 assert.deepEqual(contributionQueueInfo(rows[1]).labels,['Drop source','Tier 0 verification']);
 assert.equal(contributionQueueInfo(rows[3]).kind,'Monster');
 assert.equal(contributionQueueInfo(rows[3]).pageType,'New Page');

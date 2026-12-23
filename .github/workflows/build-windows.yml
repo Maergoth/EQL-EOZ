@@ -185,6 +185,8 @@ jobs:
         run: npm run dist:win
       - name: Verify packaged version and coordinate code
         run: npm run test:artifact
+      - name: Test packaged tour choices and feature settings across restart
+        run: npm run test:feature-controls -- --packaged-root dist/win-unpacked/resources/app.asar
       - name: Test packaged capture host and physical offline OCR resources
         run: npm run test:capture-native -- --packaged-root dist/win-unpacked/resources/app.asar
       - name: Test installed fonts in the verified packaged ASAR

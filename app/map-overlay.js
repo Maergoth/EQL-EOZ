@@ -191,7 +191,9 @@ export function mountMapOverlay({ root, bridge, getSession, document = globalThi
         three.render(sessionFor3D());three.setFollow?.(follow);three.setSlice?.({center:activeSlice(),tolerance:sliceTolerance});
         if(threeMode!==mode){threeMode=mode;const owner=++modeSerial;void Promise.resolve(three.setMode(mode)).catch(()=>{if(!disposed&&owner===modeSerial)$('.native-map-3d-status').textContent='This 3D view is unavailable. Choose Map or check the selected game folder.';});}
     }
-    function setMode(next){const previous=mode;mode=NATIVE_MAP_MODES.includes(next)?next:'map';const button=$('[data-map-action="mode"]');button.textContent=modes[mode];button.setAttribute('aria-label',`Map view: ${modes[mode]}; switch to ${modes[nextNativeMapMode(mode)]}`);button.title=button.getAttribute('aria-label');if(mode==='map'&&previous!==mode){update3D();fit({resetZoom:false,resetCenter:false});}draw();}
+    function setMode(next){const previous=mode;mode=NATIVE_MAP_MODES.includes(next)?next:'map';
+        if((previous==='map')!==(mode==='map'))void Promise.resolve(bridge?.action?.('map-view',mode!=='map')).catch(()=>{});
+        const button=$('[data-map-action="mode"]');button.textContent=modes[mode];button.setAttribute('aria-label',`Map view: ${modes[mode]}; switch to ${modes[nextNativeMapMode(mode)]}`);button.title=button.getAttribute('aria-label');if(mode==='map'&&previous!==mode){update3D();fit({resetZoom:false,resetCenter:false});}draw();}
     async function selectNpc(npc){if(!npc)return;actionStatus.textContent='';try{await bridge.action('session:select-npc',{id:npc.id,npc:npc.name,zone:npc.zone||zone,raidInstance:!!npc.raidInstance});}catch(error){if(!disposed)actionStatus.textContent=error?.message||'This destination is no longer available. Choose a current map marker.';}}
     function renderNpcButtons(){
         const keys=new Set();

@@ -35,7 +35,14 @@ async function run({root,temporary,screenshots}) {
         const result = await window.webContents.executeJavaScript(`(async()=>{try{return{ok:true,value:await (${fn.toString()})(...${JSON.stringify(args)})};}catch(error){return{ok:false,error:String(error?.stack||error)}}})()`);
         if (!result.ok) throw Error(result.error); return result.value;
     };
-    const capture = async name => { if (screenshots) { await new Promise(done=>setTimeout(done,100));await fs.mkdir(screenshots,{recursive:true}); await fs.writeFile(path.join(screenshots,name+'.png'),(await window.capturePage()).toPNG()); } };
+    const capture = async name => {
+        if(!screenshots)return;
+        window.webContents.invalidate();
+        await window.capturePage(undefined,{stayHidden:true,stayAwake:true});
+        await new Promise(done=>setTimeout(done,150));
+        await fs.mkdir(screenshots,{recursive:true});
+        await fs.writeFile(path.join(screenshots,name+'.png'),(await window.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+    };
     try {
         await window.loadURL(origin+'/app/overlay.html?panel=parse');
         await execute(async() => {
@@ -60,6 +67,38 @@ async function run({root,temporary,screenshots}) {
         assert.doesNotMatch(await execute(()=>document.querySelector('#parse-body').textContent),/Logged combatants only; pets keep their own names\.|Other combatant rates use|Your DPS keeps its existing outgoing-damage clock/,'Routine captions stay out of native Whole-session Overview');
         assert.equal(await execute(() => document.querySelector('.overview-table').getAttribute('aria-label')),'Logged combatants overview');
         await capture('whole-session-combatants');
+        await execute(()=>document.querySelector('[data-parse-actor="Ally"] .actor-toggle').focus());
+        window.webContents.sendInputEvent({type:'keyDown',keyCode:'Space'});
+        window.webContents.sendInputEvent({type:'keyUp',keyCode:'Space'});
+        await new Promise(done=>setTimeout(done,60));
+        const inspect = () => execute(()=>document.querySelector('.actor-inspection')?.innerText);
+        assert.match(await inspect(),/Ally[\s\S]*Avg 42.5[\s\S]*hits/);
+        await execute(()=>document.querySelector('[data-parse-actor="Ally"] [data-parse-metric="healing"]').click());
+        assert.match(await inspect(),/Synthetic Recovery[\s\S]*Synthetic Heal/);
+        await execute(()=>document.querySelector('[data-parse-sort="healing"]').click());
+        assert.equal(await execute(()=>document.querySelector('.overview-table .meter-label').textContent),'Synthetic');
+        assert.equal(await execute(()=>document.querySelector('.actor-toggle[aria-expanded="true"]').closest('tr').dataset.parseActor),'Ally');
+        await execute(()=>document.querySelector('.actor-switch [data-parse-metric="taken"]').click());
+        assert.match(await inspect(),/a synthetic keeper/);
+        await capture('parse-incoming');
+        window.setContentSize(420,220);
+        await execute(()=>document.querySelector('.actor-switch [data-parse-metric="damage"]').click());
+        await capture('parse-inspect-default');
+        window.setContentSize(260,500);
+        await execute(()=>document.querySelector('.actor-switch [data-parse-metric="taken"]').click());
+        await execute(()=>{fixture.state.preferences.fontScale=1.3;fixture.push(fixture.state);});
+        await new Promise(done=>setTimeout(done,80));
+        const overflow=await execute(()=>[...document.querySelectorAll('#panel-content,#parse-body,.overview-table,.actor-inspection,.actor-breakdown,.parse-tabs button')].map(node=>[node.className,node.scrollWidth-node.clientWidth]));
+        assert(overflow.every(([,delta])=>delta<=1),JSON.stringify(overflow));
+        await capture('parse-inspect-narrow');
+        await execute(()=>{fixture.state.preferences.fontScale=1;fixture.push(fixture.state);document.querySelector('.actor-switch [data-parse-metric="taken"]').focus();});
+        window.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});
+        window.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'});
+        await new Promise(done=>setTimeout(done,60));
+        assert.equal(await inspect(),undefined);
+        assert.equal(await execute(()=>document.activeElement.dataset.parseFocus),'actor:Ally');
+        window.setContentSize(650,640);
+        await execute(()=>document.querySelector('[data-parse-sort="damage"]').click());
         await execute(() => { document.querySelector('[data-tab="damage"]').click(); const details=[...document.querySelectorAll('.combatant-details')].find(node=>node.querySelector('.combatant-name').textContent==='Ally');details.open=true; });
         assert.match(await execute(() => [...document.querySelectorAll('.combatant-details')].find(node=>node.open).textContent),/Ally[\s\S]*hits/);
         // A new live snapshot must not collapse an expanded combatant.

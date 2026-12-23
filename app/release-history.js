@@ -2,6 +2,271 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.10",
+  "title": "Compatible amplification donors",
+  "changes": [
+    "Find donors that share a weapon slot and fit your classes.",
+    "See where the amplified weapon can still be equipped.",
+    "Keep your search when the catalog finishes loading."
+  ],
+  "steps": [
+    {
+      "title": "Check the gold label under a donor",
+      "image": "1.1.10/club",
+      "view": "items",
+      "action": "Open Items",
+      "copy": "In Items, open a weapon and choose Compare amplification. When a donor narrows the available slots or classes, the gold label shows what remains.",
+      "alt": "Brokenskull Club raises Gnoll Slayer from 34 to 37 damage. The resulting weapon fits Primary only for Warriors and Shadow Knights.",
+      "caption": "The club fits Range, Primary and Ammo. The sword fits Primary and Secondary. They share only Primary.",
+      "imageSha256": "b87878df233236b6467cc497d2f4b26dda2a8847904996a01fb1e2718a051a3b"
+    },
+    {
+      "title": "Choose a donor for an equipped weapon",
+      "image": "1.1.10/picker",
+      "view": "character",
+      "action": "Open Character",
+      "copy": "In Character, open an imported weapon’s Amplification Exaltation. Search for a donor that fits the equipped slot. Your search stays in place while the catalog loads.",
+      "alt": "The Amplification Exaltation picker for Gnoll Slayer in Primary shows Brokenskull Club as a match.",
+      "caption": "A ranged-only donor cannot replace an amplification on a weapon equipped in Primary.",
+      "imageSha256": "f136364326177ebee50ef9a87c96c9e790598a8abdbf0deb8b94de807ed352a9"
+    }
+  ]
+},
+{
+  "version": "1.1.9",
+  "title": "Weapon slots after amplification",
+  "changes": [
+    "Compare only donors that share a weapon slot with the item.",
+    "See which slots remain available after a swap."
+  ],
+  "steps": [
+    {
+      "title": "Check the slot before choosing a donor",
+      "image": "1.1.9/slots",
+      "view": "items",
+      "action": "Open Items",
+      "copy": "Open a weapon in Items and choose Compare amplification. Gold labels show which slots or classes remain when a donor limits your options.",
+      "alt": "Gnoll Slayer starts in Primary or Secondary. Blackstone Maul adds five damage over its own amplification and limits it to Primary for Warriors, Paladins and Shadow Knights.",
+      "caption": "Blackstone Maul raises Gnoll Slayer from 34 to 39 damage. The sword can then go in Primary only.",
+      "imageSha256": "58e5b5ea04a5339eb7321871b9a66341ec4ddd341c925347f9edc5ee64519539"
+    }
+  ]
+},
+{
+  "version": "1.1.8",
+  "title": "Wiki sign-in for live lookups",
+  "changes": [
+    "Live lookups now require your EQLWiki login in Eye of Zomm.",
+    "Your saved catalog, maps, combat parser and dataset updates still work while you’re signed out."
+  ],
+  "steps": [
+    {
+      "title": "Sign in to check live wiki data",
+      "image": "1.1.8/sign-in",
+      "view": "contribute",
+      "action": "Open Contribute",
+      "copy": "Open Contribute to Wiki and choose Log in to wiki. If Eye of Zomm already shows your wiki name, you’re ready. No API key is needed.",
+      "alt": "The Contribute panel shows Not logged in above the Log in to wiki and Refresh account buttons.",
+      "caption": "For live requests, wiki administrators can see the app, your confirmed wiki name, a profile ID and your IP address in a private 24-hour report.",
+      "imageSha256": "e4faa21a0336d5bac883886e47b72ef5eb82b7800a0a425bda537ccd07694eb0"
+    }
+  ]
+},
+{
+  "version": "1.1.7",
+  "title": "Class restrictions after amplification",
+  "changes": [
+    "See which classes can still equip a weapon when a donor narrows its class list.",
+    "Compare class restrictions and damage gains side by side before choosing a donor."
+  ],
+  "steps": [
+    {
+      "title": "Check who can equip the amplified weapon",
+      "image": "1.1.7/restrictions",
+      "view": "items",
+      "action": "Open Items",
+      "copy": "In Items, open a weapon and choose Compare amplification. Gold labels under donors show which classes can still equip the weapon. Without a label, the weapon keeps its original classes.",
+      "alt": "Rod of Annihilation limits Hammer of Exoneration to NEC. Blackstone Maul allows WAR, SHD and MNK. Jagged Blade of War limits the hammer to WAR.",
+      "caption": "Rod of Annihilation adds 17 damage over the hammer’s own amplification, but only Necromancers can equip the resulting hammer.",
+      "imageSha256": "eccdbd5a18af3340e7981bc3dd321ccaea39d087a149fd0bd7cd99c789411361"
+    }
+  ]
+},
+{
+  "version": "1.1.6",
+  "title": "Amplification for your class combination",
+  "changes": [
+    "See the best amplification donors across all your classes in one list.",
+    "Each recommendation shows which of your classes can use both weapons."
+  ],
+  "steps": [
+    {
+      "title": "Compare donors across your classes",
+      "image": "1.1.6/combination",
+      "view": "items",
+      "action": "Open Items",
+      "copy": "Select your classes once in Character details. In Items, open a weapon and choose Compare amplification to see the estimated damage gain over its own amplification.",
+      "alt": "The WAR / NEC comparison for Hammer of Exoneration shows 9 damage with its own amplification, 26 with Rod of Annihilation and 20 with Blackstone Maul.",
+      "caption": "For this Warrior and Necromancer, Rod of Annihilation adds 17 damage over the hammer’s own amplification. The Necromancer class can use both weapons.",
+      "imageSha256": "d7e3028dd911984ae71278f75591448da6997e2140454b482b9cccad001a02b0"
+    }
+  ]
+},
+{
+  "version": "1.1.5",
+  "title": "Automatic signing for live wiki lookups",
+  "changes": [
+    "Keep using live lookups without creating an account or pasting an API key.",
+    "Each profile signs its own requests so the wiki can distinguish a busy installation from many players looking up an item."
+  ],
+  "steps": [
+    {
+      "title": "Keep using your saved wiki data",
+      "image": "1.1.5/device",
+      "view": "settings",
+      "action": "Open Settings",
+      "copy": "Your live lookups now sign automatically. There is nothing to set up. In Settings, open Updates and wiki to check your saved dataset or sync it manually.",
+      "alt": "The existing Wiki data panel in Settings shows the sample catalog and the Sync with Wiki button.",
+      "caption": "The downloaded dataset still works offline. Sign in only when you want to contribute.",
+      "imageSha256": "68b243bee567959222a285cdfb5e948f4a3d4c9ef6b4744a46159b7b09dda538"
+    }
+  ]
+},
+{
+  "version": "1.1.4",
+  "title": "Best amplification donors by class",
+  "changes": [
+    "See which donors give your class the most damage on a +11 weapon.",
+    "Compare each estimate with the weapon's own amplification and check which other stats you would gain or lose."
+  ],
+  "steps": [
+    {
+      "title": "Find the best donor for your class",
+      "image": "1.1.4/donors",
+      "view": "items",
+      "action": "Open Items",
+      "copy": "In Items, select a weapon and open Compare amplification. Choose your class to see the top donors. Select a row to check the stat changes, or search for a specific donor.",
+      "alt": "Hammer of Exoneration shows 9 damage with its own amplification. For a Necromancer, Rod of Annihilation ranks first with 26 damage, followed by Herbalist's Spade with 19 and Shissar Fangs with 17.",
+      "caption": "Rod of Annihilation adds an estimated 17 damage and 2 Magic resistance over the hammer's own amplification.",
+      "imageSha256": "ad8e07a6864d2c86804899c9a7e2b36ce3ef0b505685a756354db24f8894662b"
+    }
+  ]
+},
+{
+  "version": "1.1.3",
+  "title": "Weapon amplification comparisons",
+  "changes": [
+    "Compare a +11 weapon with an empty slot, its own amplification or one from another weapon.",
+    "See estimated damage, ratio, other bonuses and shared classes without changing your gear."
+  ],
+  "steps": [
+    {
+      "title": "Try a different donor weapon",
+      "image": "1.1.3/amplification",
+      "view": "items",
+      "action": "Open Items",
+      "copy": "In Items, select a weapon name and open Compare amplification. Type part of a donor weapon's name to see matches. Select one to focus on that comparison.",
+      "alt": "Gnoll Slayer (final) at +11 shows 31 damage with an empty slot, 34 with its own amplification and 36 with Arydryidriyorn.",
+      "caption": "Arydryidriyorn adds 2 more damage than Gnoll Slayer's own amplification. Only rangers can equip both weapons.",
+      "imageSha256": "c1046029fa15229b889486fa71d5904ffcbf75d426aa99a3fa562ec83156fb5e"
+    }
+  ]
+},
+{
+  "version": "1.1.2",
+  "title": "Spell drops at a glance",
+  "changes": [
+    "NPC cards, map loot and Intel group scrolls into one expandable list.",
+    "See the level range for a spell even when you're offline. Select its name to read more on EQLWiki.",
+    "A scroll appears once when the wiki and loot reports agree. The Observed label marks spells found only in reports."
+  ],
+  "steps": [
+    {
+      "title": "Check a monster's spell drops",
+      "image": "1.1.2/spells",
+      "view": "npcs",
+      "action": "Open NPCs",
+      "copy": "Under Known Drops, select the level range to see the spells. A range beside a spell means different classes learn it at different levels.",
+      "alt": "The Froglok Ilis Knight card shows three spells at levels 50 to 53. The nearby shaman's spell list is closed.",
+      "caption": "Spirit of Scale shows levels 52 to 53. Select a spell to see which level applies to your class.",
+      "imageSha256": "dd62b041eaff4d4066ee4394ea321f68743571ca5671e588edb5bddcb0c7c47b"
+    }
+  ]
+},
+{
+  "version": "1.1.1",
+  "title": "Faster paths, clearer loot counts and a guided tour",
+  "changes": [
+    "Find path checks nearby streets and reuses verified routes as you move. Automatic refreshes leave your zoom and clipboard alone.",
+    "Loot counts keep similarly named items separate and recognize more sources on wiki pages with repeated notes.",
+    "Explore the app before choosing a game folder. Skip any of the 13 sections or turn off optional tools as you go."
+  ],
+  "steps": [
+    {
+      "title": "Choose the tools you want",
+      "image": "1.1.1/tour",
+      "view": "overview",
+      "action": "Open Overview",
+      "copy": "Select Take a tour on Overview. On the second page of an optional section, check Disable and choose Next Page to turn that tool off. Skip Section leaves the setting alone.",
+      "alt": "The Live Map section shows the Plot a route page above Overview, with a checkbox and buttons for Next Page, Skip Section and Skip tutorial.",
+      "caption": "Leave the box unchecked to keep Live Map. You can bring a tool back from Settings → Features.",
+      "imageSha256": "2f1d1ec95685ed631dce993120dbe6dbeac8b57dbfd6909367a705af49e201b8"
+    }
+  ]
+},
+{
+  "version": "1.1.0",
+  "title": "Find useful drops, route to a target and inspect a fight",
+  "changes": [
+    "Take a tour from Overview or select a nearby NPC to see its drops. Open an item to compare worn gear, check your bank or save it for later.",
+    "Request a route to a known location to copy its /waypoint command. With 3D enabled, Eye of Zomm also draws the path. Automatic updates leave your clipboard alone.",
+    "In Parse, sort by a column or select a combatant to see abilities, attackers, hit counts and averages. Combat shows the final hits and heals before a death."
+  ],
+  "steps": [
+    {
+      "title": "Which ring would you replace?",
+      "image": "1.1.0/ring",
+      "view": "items",
+      "action": "Open Items",
+      "copy": "Select an item to compare both slots. Lock the ring you want to keep wearing, or star the drop to find it again in Zone & loot.",
+      "alt": "The starred Ashen Band adds 20 HP at a cost of 2 AC on the left hand, or 16 HP at a cost of 3 AC on the right.",
+      "caption": "Rowan already has one Ashen Band in the bank. Route leads to the Vault Keeper in Old Sebilis.",
+      "imageSha256": "30349d599210198f49c292253fbde6d748430f34ae4d75a35003ec012d8a3f3c"
+    },
+    {
+      "title": "See what happened before the final hit",
+      "image": "1.1.0/recap",
+      "view": "combat",
+      "action": "Open Combat",
+      "copy": "Open an encounter and expand Death recap. To investigate a player or attacker, select a name or number in the Parse overview and switch between Damage, Healing and Taken.",
+      "alt": "The Vault Keeper hits Rowan for 78. Iris heals 120 HP, then the Vault Keeper lands hits for 95 and 144.",
+      "caption": "The final hit appears first. Iris cast Greater Healing six seconds before Rowan died.",
+      "imageSha256": "b8721f3659210d43706880afaaa20033372cd569e830b8bbbac90144ebb011bf"
+    }
+  ]
+},
+{
+  "version": "1.0.28",
+  "title": "Preview +11 items and Amplification",
+  "changes": [
+    "Move the item slider to +11 and check Amplified when the Amplification Exaltation slot is filled. Other augments can also cause the game to show Augmented.",
+    "Item previews now use the wiki’s mote calculations for penalties. Bracer of the Feeble loses more HP as its rank rises.",
+    "When contributing an item, mark stronger penalties only after checking how they change with motes."
+  ],
+  "steps": [
+    {
+      "title": "Compare a +11 item with and without Amplification",
+      "image": "1.0.28/amplified",
+      "view": "character",
+      "action": "Open Character",
+      "copy": "Open Search the wiki item catalog, find an item and move the slider to 11. Toggle Amplified to compare the two versions before adding the item to inventory.",
+      "alt": "A sample ring at tier 11 with Amplified checked. Its HP penalty has grown from 25 to 57 and its armor class has risen from 20 to 46.",
+      "caption": "This example item has stronger penalties. Its base HP is −25, its +11 HP is −52, and Amplification takes it to −57.",
+      "imageSha256": "ac19b0835c7682ee0560d2856c4fdc3c3c6c4379088e3e5031a8f449512c7d99"
+    }
+  ]
+},
+{
   "version": "1.0.27",
   "title": "Review drop sources and zone populations",
   "changes": [

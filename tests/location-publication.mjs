@@ -41,5 +41,5 @@ function fixture(){
 {
     const f=fixture();f.owner.requestPublish();await flush();f.owner.requestPublish();assert.equal(f.timers.size,1);f.owner.dispose();assert.equal(f.timers.size,0);await f.advance(1000);assert.equal(f.sent.length,1,'Closing cancels queued location work');
 }
-assert.equal(locationPollDelay(),650);assert.equal(locationPollDelay({mapVisible:true}),250);assert.equal(locationPollDelay({routeActive:true}),180);
+assert.equal(locationPollDelay(),650);assert.equal(locationPollDelay({mapVisible:true}),250);assert.equal(locationPollDelay({routeActive:true}),100);
 console.log('Location publication: bounded pre-snapshot coalescing, trailing newest/source clears, single transport, unchanged heartbeat and disposal passed.');

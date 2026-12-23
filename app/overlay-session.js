@@ -126,10 +126,10 @@ export function fitOverlaySnapshot(snapshot) {
         intel:{ npcs:[], zone:text(session.zone), message:'This dataset exceeds the overlay limit. Open NPCs in the main app.' } } };
 }
 
-export function createOverlaySession({ api, storage = globalThis.localStorage, getSession, onCommand = () => {}, onCues = () => {}, notify = () => {}, now = Date.now,
+export function createOverlaySession({ api, storage = globalThis.localStorage, getSession, onLiveEvent, onCommand = () => {}, onCues = () => {}, notify = () => {}, now = Date.now,
     setInterval = globalThis.setInterval, clearInterval = globalThis.clearInterval,
     setTimeout = globalThis.setTimeout, clearTimeout = globalThis.clearTimeout, features={} } = {}) {
-    let saved = null;
+    let saved = null, journalWarning = false;
     try {
         const raw = storage?.getItem(STORAGE_KEY);
         if (raw && raw.length <= 1024 * 1024) saved = JSON.parse(raw);
@@ -148,8 +148,10 @@ export function createOverlaySession({ api, storage = globalThis.localStorage, g
     // Location batches share the ordinary bounded snapshot. Coalesce bursts
     // before constructing it, with at most ten prompt snapshots per second.
     // The normal one-second heartbeat and explicit actions remain unchanged.
+    const hasPanels=()=>availability.overlays&&(availability.map||availability.combat||availability.npcIntel||availability.triggers);
+    const active=()=>availability.triggers||hasPanels();
     function requestPublish() {
-        if (disposed || flushQueued || requestTimer !== null) return;
+        if (disposed || !active() || flushQueued || requestTimer !== null) return;
         if (busy) { publishPending = true; return; }
         const delay = Math.min(100, Math.max(0, 100 - (now() - lastPublishedAt)));
         if (!delay) { scheduleFlush(); return; }
@@ -175,17 +177,16 @@ export function createOverlaySession({ api, storage = globalThis.localStorage, g
         }
     }
     async function publish() {
-        if (disposed) return;
+        if (disposed || !active()) return;
         if (busy) { publishPending = true; return; }
         busy = true;
         clearTimeout(requestTimer); requestTimer = null;
         lastPublishedAt = now();
         try {
-            const timers = engine.snapshot(now());
-            cues();
-            persist();
-            emitTimers(timers);
-            if (api?.publish&&featureEnabled(availability,'overlays')) await api.publish(fitOverlaySnapshot({ schemaVersion:1, sessionId, sequence:++sequence, at:now(), session:{ ...getSession(), timers, notice } }));
+            const timers = availability.triggers ? engine.snapshot(now()) : null;
+            if(notice?.status==='waypoint' && now()-notice.at>5000)notice=null;
+            if (timers) { cues(); persist(); emitTimers(timers); }
+            if (api?.publish&&hasPanels()) await api.publish(fitOverlaySnapshot({ schemaVersion:1, sessionId, sequence:++sequence, at:now(), session:{ ...getSession(), timers, notice } }));
         } catch { /* A closing renderer or unavailable panel cannot stop the owner. */ }
         finally { busy = false; if (publishPending && !disposed) { publishPending = false; requestPublish(); } }
     }
@@ -200,6 +201,9 @@ export function createOverlaySession({ api, storage = globalThis.localStorage, g
                 await engine.command(action, command.payload || {});
                 persist();
             } else result = await onCommand(command);
+            if(result?.waypointNotice){
+                notice={id:`waypoint-${now()}-${sequence}`,at:now(),panel:text(command.panel,16),message:text(result.waypointNotice),status:'waypoint'};
+            }
             if (command.requestId) await api?.reply?.(command.requestId, result || {});
             await publish();
         } catch (error) {
@@ -209,10 +213,16 @@ export function createOverlaySession({ api, storage = globalThis.localStorage, g
             notify(message); await publish();
         }
     });
-    const interval = setInterval(() => { if(featureEnabled(availability,'triggers')||featureEnabled(availability,'overlays'))void publish(); }, 1000);
+    let interval=null;
+    function syncClock(){
+        if(!active()){
+            clearInterval(interval);interval=null;clearTimeout(requestTimer);requestTimer=null;publishPending=false;
+        }else if(interval===null&&!disposed)interval=setInterval(()=>void publish(),1000);
+    }
+    syncClock();
     return {
         engine, publish, requestPublish,
-        setFeatures(value){availability=normalizeFeatures(value);engine.setEnabled(featureEnabled(availability,'triggers'));if(!featureEnabled(availability,'triggers'))persist();},
+        setFeatures(value){const running=availability.triggers;availability=normalizeFeatures(value);engine.setEnabled(availability.triggers);if(running&&!availability.triggers)persist();syncClock();},
         getTimers:() => engine.snapshot(now()),
         onTimers(listener) {
             if (typeof listener !== 'function' || disposed) return () => {};
@@ -230,6 +240,11 @@ export function createOverlaySession({ api, storage = globalThis.localStorage, g
         },
         testTimer:(definition,line) => engine.preview(definition,line),
         consume(event, context) {
+            if(!disposed&&context?.live){
+                try {onLiveEvent?.(event,context);}
+                catch {if(!journalWarning){journalWarning=true;notify('Some camp or trade details could not be recorded.');}}
+            }
+            if(!availability.triggers||disposed)return;
             const result = engine.consume(event, context);
             if (result?.then) void result.then(scheduleFlush).catch(scheduleFlush);
         },

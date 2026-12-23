@@ -8,7 +8,7 @@ export function mountItemBaseReview({host,getCandidate,onChange,onApply,onInvali
     if(!host)return {dispose(){},readPatch(){return null;}};
     let disposed=false,dirty=new Set(),reviewEdited=false,tierEdited=false,acceptedUpdatedReading=false,stale=false,manualProblem='';
     const candidate=getCandidate(),source=itemRecoverySource(candidate),saved=candidate.baseRecovery;
-    host.innerHTML=`<section class="item-base-review"><label>Observed tier<input type="number" min="0" max="10" step="1" data-base-tier value="${candidate.fields?.itemStatDraft?.value?.invalidTier===true?'':saved?.tier??source.tier??0}" aria-label="Observed item tier"></label><p data-base-note class="settings-helper"></p><div data-base-results></div><p data-base-status role="status"></p><button type="button" class="secondary-button" data-base-refresh hidden>Use updated reading</button></section>`;
+    host.innerHTML=`<section class="item-base-review"><label>Observed tier<input type="number" min="0" max="11" step="1" data-base-tier value="${candidate.fields?.itemStatDraft?.value?.invalidTier===true?'':saved?.tier??source.tier??0}" aria-label="Observed item tier"></label><p data-base-note class="settings-helper"></p><div data-base-results></div><p data-base-status role="status"></p><button type="button" class="secondary-button" data-base-refresh hidden>Use updated reading</button></section>`;
     const $=selector=>host.querySelector(selector),status=$('[data-base-status]'),results=$('[data-base-results]'),tierInput=$('[data-base-tier]');
     const tier=()=>tierInput.value.trim()===''?null:Number(tierInput.value);
     const ranked=()=>Number.isInteger(tier())&&tier()>0;
@@ -40,7 +40,7 @@ export function mountItemBaseReview({host,getCandidate,onChange,onApply,onInvali
         const level=tier(),fields={...current.fields,tier:{...current.fields?.tier,value:level,confirmed:reviewed||current.fields?.tier?.confirmed===true,edited:current.fields?.tier?.edited===true||tierEdited}},read=itemContributionStatSource(current.fields);
         const inputs=[...results.querySelectorAll('[data-item-stat-field]')],values=Object.fromEntries(inputs.flatMap(input=>input.value.trim()!==''&&Number.isFinite(Number(input.value))?[[input.dataset.itemStatField,Number(input.value)]]:[]));
         const prior=fields.itemStatDraft?.value,bad=inputs.filter(input=>input.validity.badInput).map(input=>input.dataset.itemStatField),pending=(Array.isArray(prior?.invalidFields)?prior.invalidFields.slice(0,ITEM_CONTRIBUTION_STATS.length):[]).filter(field=>ITEM_CONTRIBUTION_STATS.some(stat=>stat.field===field)&&!dirty.has(field)),invalidFields=[...new Set([...bad,...pending])];
-        const invalidTier=tierInput.validity.badInput||prior?.invalidTier===true&&!tierEdited||!Number.isInteger(level)||level<0||level>10;
+        const invalidTier=tierInput.validity.badInput||prior?.invalidTier===true&&!tierEdited||!Number.isInteger(level)||level<0||level>11;
         if(invalidFields.length||invalidTier){fields.itemStatDraft={value:{schemaVersion:1,tier:level,values,invalidFields,invalidTier,...(itemRecoveryHasKnownModifiers(current)||prior?.reason==='known-modifiers'?{reason:'known-modifiers'}:{})},confirmed:false,edited:true};tierInput.setAttribute('aria-invalid',String(invalidTier));status.textContent='Correct the invalid number, or explicitly clear that field to omit it, before previewing.';return {fields,baseRecovery:invalidReview(level)};}
         tierInput.removeAttribute('aria-invalid');
         if(read.conflicts.some(field=>!dirty.has(field))){status.textContent='Correct the conflicting saved statistics before previewing.';return {fields,baseRecovery:invalidReview(level)};}
@@ -92,5 +92,13 @@ export function mountItemBaseReview({host,getCandidate,onChange,onApply,onInvali
     // Wait for actual OCR values instead of protecting a manufactured empty
     // proposal before the screen reader has supplied any statistics.
     if(!saved&&Object.keys(itemRecoverySource(candidate).observed).length&&ranked())emit();
-    return {readPatch,dispose(){disposed=true;host.replaceChildren();}};
+    function refreshPenalty(){
+        if(!ranked()||dirty.size)return;
+        const current=getCandidate();
+        if(!current||current.fields?.itemStatDraft?.value?.invalidFields?.length)return;
+        reviewEdited=true;
+        paint({...current,baseRecovery:null,fields:{...current.fields,itemStatDraft:null,statLines:{...current.fields.statLines,edited:false}}});
+        emit();
+    }
+    return {readPatch,refreshPenalty,dispose(){disposed=true;host.replaceChildren();}};
 }

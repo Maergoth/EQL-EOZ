@@ -22,6 +22,7 @@ function parseClasses(value){
     }
     return {codes:selected,unrecognized};
 }
+export {parseClasses as parseCharacterClasses};
 const pickerFor=root=>root?.matches?.('[data-character-class-picker]')?root:root?.querySelector?.('[data-character-class-picker]');
 const boxes=picker=>[...picker.querySelectorAll('input[data-character-class]')];
 function storedList(picker,key){try{const value=JSON.parse(picker.dataset[key]||'[]');return Array.isArray(value)?value.filter(item=>typeof item==='string'):[];}catch{return [];}}

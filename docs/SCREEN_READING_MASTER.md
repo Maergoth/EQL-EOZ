@@ -1,5 +1,26 @@
 # Screen-reading master permission
 
+## On-demand item checks
+
+The separate `itemCheckKey` is empty by default. The native shortcut exists
+only while Screen reading availability and consent are on. The button works
+without a shortcut. The renderer passes the current source and optional
+calibration through main-frame capture IPC. Native selection prefers a unique
+game window when no source was selected. The capture coordinator rejects a
+concurrent Character read, holds continuous frames during the one-shot read
+and stops the OCR worker afterward. Disabling permission cancels the read,
+invalidates the review, removes the shortcut and aborts an outstanding lookup.
+
+The result stays separate from the observation journal and automatic
+contribution queue. Several recognized panes require a choice before the
+lookup. Only the chosen base title is queried. The public lookup uses one
+anonymous GET, no retries, a five-second minimum start interval and a
+one-minute in-memory cache for up to eight titles including misses. Failed
+lookups back off for at least fifteen seconds and honor longer Retry-After
+values. Only an explicit missing result offers a new draft.
+
+## Capture consent
+
 Settings → Screen reading uses one device-local boolean, `screenReadingEnabled`,
 in the existing native configuration. Only literal `true` enables it. Missing,
 false or malformed values remain disabled. The former checkbox had no persisted

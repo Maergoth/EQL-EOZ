@@ -1,5 +1,113 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## `v1.1.10` Compatible amplification donors
+
+Open a primary weapon’s Amplification Exaltation while the catalog loads.
+Type Brokenskull Club. Check that the result appears without reopening
+the picker, then verify the slot restrictions below.
+
+## `v1.1.9` Weapon slots after amplification
+
+As a Warrior, open Gnoll Slayer (final) in Items. Blackstone Maul should
+show Primary only. Search for Antonian Javelin and check that no donor
+matches. In Character, open an imported primary weapon's Amplification
+socket and verify that a ranged-only donor cannot replace the existing one.
+
+## `v1.1.8` Wiki sign-in for live lookups
+
+1. Signed out, open Contribute. Check that the account and IP disclosure is visible. Browse cached items and maps and refresh the dataset without signing in.
+2. Use **Log in to wiki**. Check a live item and a discovery. Confirm the session sync supplies identity without another dialog or API key. Verify that public reads omit cookies.
+3. Sign out and switch accounts. Confirm stale checks cannot reuse the old identity. Change networks and verify a read can recover. Never repeat a write as a test.
+
+## 1.1.7 Class restrictions
+
+In `v1.1.7`, open Hammer of Exoneration with Warrior and Necromancer. Confirm Rod of Annihilation shows NEC only. Change to Warrior and Monk and check that searching for the rod returns no donors.
+
+## 1.1.6 Class combinations
+
+In `v1.1.6`, save Warrior and Necromancer in Character details. Open Hammer of Exoneration
+in Items and expand Compare amplification. Expect Rod of Annihilation and
+26 damage. Replace Necromancer with Monk and expect Bo Staff of Trorsmang
+and 22 damage. Switch profiles and check that the old selection does not
+carry over. Check the tutorial's Character and Items sections.
+
+## 1.1.5 Signed requests
+
+In `v1.1.5`, use an anonymous lookup and verify the signature in the
+administrator report. Confirm counts stay separate across two profiles,
+the same profile persists across restarts, offline data remains available
+and writes still need login. No key setup or public identifier appears.
+
+## 1.1.4 Best amplification donors by class
+
+In `v1.1.4`, open Hammer of Exoneration in Items with Kunark included. Expand Compare amplification and choose Necromancer. Check 8 empty, 9 own and 26 with Rod of Annihilation, a gain of 17. Switch to Warrior for 20 with Blackstone Maul. Check Monk for 22 and Shaman for 19. Check a second page of recommendations, manual search and the stat differences when selecting another row. On Greenmist, own stays selected at 41 with equal damage options. Confirm no equipped items changed.
+
+## 1.1.3 Weapon amplification comparisons
+
+In `v1.1.3`, open Items, select Gnoll Slayer (final) and expand Compare amplification. Confirm 31 DMG empty and 34 with its own amplification. Search for Arydryidriyorn. Expect 36 DMG, ratio 0.900, RNG only, HP +10 and heroic STR and WIS +1. Clear the query, try another weapon and check that no equipped totals changed. In Character, compare an imported slot 11 donor with an unknown one. Only the resolved donor should add the estimated bonus.
+
+## 1.1.2 Spell drops
+
+Use `v1.1.2` with the current dataset. Open a spell-dropping NPC in Old Sebilis, then check its map loot and Intel. Expand the level range with the keyboard. Confirm the links, levels, item actions and Observed labels work. Refresh filters and then switch instances. Check that a refresh preserves an open list and a different instance starts closed.
+
+## 1.1.1 Movement and tour choices
+
+Use `v1.1.1` with Live Map enabled and a fresh game log. Request a
+known NPC route in top-down view. Confirm the clipboard notice, zoom
+manually and log another `/loc` while moving. Step off course and stop
+while a replacement is calculating. Check the final route against the
+latest position. Check that the original zoom adjustment and clipboard
+contents survive the refresh.
+
+From Overview, replay the tour. On page two of Live Map check Disable,
+then choose Skip Section. Confirm the map stays enabled. Repeat using
+Next Page and confirm it stays disabled after restart. Restore it from
+Settings. Verify that Skip tutorial returns focus to the prior view.
+
+## 1.1.0 From a nearby NPC to a fight
+
+Use `v1.1.0` with a disposable profile and sample data.
+
+Select **Take a tour** on Overview. **Next Page** advances one page.
+**Skip Section** should move directly to the first page of the next topic.
+**Skip tutorial** should restore the starting view and keyboard focus.
+Use **Settings → About Eye of Zomm → Replay tour** and follow all ten
+pages. Disable a feature and check that its topic disappears.
+
+1. In Overview, click a nearby NPC and repeat using Tab and Enter.
+   Verify the name, zone, instance and drops. Try two targets with the
+   same name and different instances. A missing raid location must stay
+   unknown even when the normal spawn has coordinates.
+2. Start a route to a known spawn in First person, then Top down. Check
+   both the drawn path and the copied waypoint. Change destination during
+   loading. After the second click, replace the clipboard value and update
+   `/loc` several times. Check that the latest route wins, a cancelled path
+   stays cleared and refreshes leave the new clipboard value untouched.
+3. Turn Live Map off. Request a known destination and paste into a text
+   editor. Verify `/waypoint Y, X, Z` in game coordinate order, with Z
+   omitted when unknown. Confirm the 3D viewer stays closed. Repeat in flat Map.
+   Change the clipboard and trigger a refresh. It must stay unchanged.
+4. Compare a ring against both fingers, star it and find it in Zone & loot.
+   Switch servers with the same character name. Check that the saved list
+   and bank counts stay private to the first profile.
+5. In Parse, sort by damage and select a combatant. Switch to Healing and
+   Taken, then check that new hits can change rank without changing the
+   selection. Press Escape to close the details. Check active DPS and
+   a confirmed pet pairing against unchanged overall damage.
+6. In What's new, switch back to 1.0.28 and return. Verify that the
+   illustrations load and that the feature buttons open the matching views.
+7. With Screen Reading off, check that Item Check cannot read a window.
+   Enable it in the test profile. Check one synthetic item, review the
+   differences and close without submitting anything.
+
+## 1.0.28 Item previews
+
+In `v1.0.28`, sync the wiki catalog. Open Character and find Bracer of the
+Feeble. With base HP −45, check for −67 at +5, −94 at +11 and −103 with
+Amplified checked. Return to +10 and check that the toggle disappears.
+Compare a captured item's original values and the recorded Character totals
+before and after previewing.
+
 ## 1.0.27 Contribution review
 
 With a synthetic receiver, enter a zone and log a kill and loot. Wait
@@ -699,7 +807,7 @@ Pass: the player can identify and start navigating to an interesting current-zon
 3. Search by named mob, toggle **My Class**, and verify selected tier, distance and item details. Class-filtered loot excludes statless/weight-only items.
 4. On a mob with more than five matching drops, **Show More** must reveal every matching item; **Show Less** must survive subsequent session snapshots. Repeat after class/era/tier/zone/data refresh to reject stale cached drops.
 5. Consider and kill a listed named mob. Its Intel row must select, scroll and expand with a mild flash/blip; reduced-motion mode suppresses animation. The game must retain OS focus. No Consider popup opens.
-6. Copy `/waypoint Y X [Z]` and verify coordinate order in a safe text field. Route respects the routing opt-in and keeps the native workspace active; opening full details is explicit.
+6. Copy `/waypoint Y, X[, Z]` and verify coordinate order in a safe text field. Route respects the routing opt-in and keeps the native workspace active; opening full details is explicit.
 7. Check the native Map's client line geometry, labels, current location, floors, follow and zoom. A shared validated route/selected source must agree with the full Map Explorer. First/Top/Map controls appear only on the main Map page.
 8. In Items, **Through era** includes the chosen era and earlier eras. Options must correspond to eras present in this pack. Compare known Classic-only and later-era items and verify selection survives view changes.
 

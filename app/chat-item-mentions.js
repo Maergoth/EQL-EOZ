@@ -4,7 +4,7 @@ import { itemExaltationBaseIdentity, normalizeWikiIdentity, wikiPageTitleKey } f
 // establish where prose ends and an unknown item starts. Typed catalog names
 // establish known identities; quotes/brackets alone cannot prove unknown items.
 const indexes = new WeakMap(), EMPTY = Object.freeze({});
-const rank = '(10|[0-9])(?![\\p{L}\\p{N}]|\\.\\d|\\+\\d)';
+const rank = '(1[01]|[0-9])(?![\\p{L}\\p{N}]|\\.\\d|\\+\\d)';
 const markerPatterns = [new RegExp('\\[([^\\]\\r\\n]{1,240})\\](?:[ \\t]+\\+'+rank+')?','gu'),new RegExp('"([^"\\r\\n]{1,240})"(?:[ \\t]+\\+'+rank+')?','gu')];
 const safeName = value => {
     const name=String(value||'').trim().replace(/\s+/g,' ');
@@ -100,14 +100,14 @@ export function rankedChatItemMentions(text, pack=EMPTY) {
     // Explicit non-item or malformed link controls must not be reinterpreted
     // as plain chat. Authentic item links have already won in the parser.
     if(/[\x12]|\\a(?:ITEM|PC)\b/i.test(String(text||'')))return [];
-    const payload=chatPayload(text);if(!payload||!/[ \t]\+(?:10|[0-9])(?!\d)/u.test(payload))return [];
+    const payload=chatPayload(text);if(!payload||!/[ \t]\+(?:1[01]|[0-9])(?!\d)/u.test(payload))return [];
     const found=[],marked=[];
     const append=(name,tier,index)=>{if(name)found.push({name:`${name} +${tier}`,index});};
     for(const pattern of markerPatterns){
         pattern.lastIndex=0;
         for(const match of payload.matchAll(pattern)){
             marked.push([match.index,match.index+match[0].length]);
-            const inside=match[1].match(/^(.+?)[ \t]+\+(10|[0-9])$/u),tier=match[2]??inside?.[2];
+            const inside=match[1].match(/^(.+?)[ \t]+\+(1[01]|[0-9])$/u),tier=match[2]??inside?.[2];
             if(tier===undefined||match[2]!==undefined&&inside)continue;
             const name=safeName(match[2]!==undefined?match[1]:inside?.[1]);if(!name)continue;
             const known=canonicalChatItemMatch(name,pack);

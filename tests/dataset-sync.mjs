@@ -11,6 +11,7 @@ import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import {loggedZoneName} from '../app/zone-identity.js';
 import {defaultBrowseEra} from '../app/contribution-era.js';
+import {needsCatalog} from '../app/feature-registry.js';
 import {applyLiveWikiOverlay} from '../app/live-wiki-overlay.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -68,7 +69,7 @@ async function runtime(fetchImpl, options = {}) {
     });
     vm.runInContext(source, context, { filename:mainPath });
     if(options.bundledPack){context.syntheticBootstrapPath=path.join(userData,'synthetic-bootstrap.json');await writeFile(context.syntheticBootstrapPath,JSON.stringify(options.bundledPack));vm.runInContext('bundledBootstrapPath=()=>syntheticBootstrapPath;',context);}
-    const api = vm.runInContext('({ updateStaticDataPack, startDataPackRefresh, stopDataPackRefresh, dataPackRefreshState, readPackState, readResponseBytes, productionPackPath, packStatePath, sendBuffer, automaticWikiCatalog })', context);
+    const api = vm.runInContext('({ validatePack, updateStaticDataPack, startDataPackRefresh, stopDataPackRefresh, dataPackRefreshState, readPackState, readResponseBytes, productionPackPath, packStatePath, sendBuffer, automaticWikiCatalog })', context);
     await mkdir(path.dirname(api.productionPackPath()), { recursive:true });
     return {
         ...api, calls,
@@ -119,6 +120,25 @@ async function runBootstrap(manifest, compressed) {
 
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
+
+test('optional NPC spell loot accepts only bounded, distinct scroll titles', async () => {
+    const schema = JSON.parse(await readFile(path.join(root, 'server/eye-of-zomm-pack.schema.json'), 'utf8'));
+    const field = schema.properties.npcs.items.properties.spellLoot;
+    assert.equal(field.uniqueItems, true);
+    assert.equal(field.maxItems, 512);
+    assert.equal(field.items.maxLength, 240);
+    await withRuntime(() => assert.fail('No network expected'), ({validatePack}) => {
+        const valid = spellLoot => validatePack({...pack('scrolls'), npcs:[{name:'Guardian', zone:'Vale', spellLoot}]});
+        assert.equal(valid(undefined), true);
+        assert.equal(valid(['Spell: Gale', "Spell: Seer's Sight"]), true);
+        for (const name of ['Gale', 'Spell: ', 'Spell:  Gale', 'Spell: Gale ', 'Spell: [[Gale]]', 'Spell: <tag>', 'Spell: Gale\n']) {
+            assert.equal(new RegExp(field.items.pattern).test(name), false);
+            assert.equal(valid([name]), false);
+        }
+        for (const value of [null, 'Spell: Gale', [null], ['Spell: Gale', 'Spell: Gale'], ['Spell: '+'x'.repeat(234)],
+            Array.from({length:513}, (_, i) => 'Spell: Gale '+i)]) assert.equal(valid(value), false);
+    });
+});
 
 test('refresh diagnostics distinguish network, inflation, parse and disk phases without dataset content',async()=>{
     const clock=fakeClock(),compressed=compressedPack('diagnostic-private-version');
@@ -524,7 +544,7 @@ test('bootstrap packaging preserves complete and incomplete global count records
 test('renderer fallback retains the whole producer count index for contribution previews',async()=>{
     const start=rendererSource.indexOf('async function loadPack('),end=rendererSource.indexOf('async function connectBridge()',start),value=classificationPack('renderer-counts'),calls=[];
     const context=vm.createContext({pack:{meta:{},zones:[],npcs:[],items:[]},basePack:null,packLoadPromise:null,packLoadRequestedRevision:'',handledPackFileRevision:'',bridgeInfo:null,liveEntrySnapshot:{schemaVersion:1,entries:[]},applyLiveWikiOverlay,parser:{},settings:{},loggedZoneName,fetch:async url=>{calls.push(url);if(!url.includes('bootstrap'))throw Error('No local cache');return jsonResponse(value);},rebuildPackIndexes(){},buildEraSelect(){},buildItemSlotSelect(){},renderAll(){},$:()=>({textContent:''})});
-    context.defaultBrowseEra=defaultBrowseEra;
+    Object.assign(context,{defaultBrowseEra,needsCatalog,features:{},catalogEpoch:0});
     vm.runInContext(rendererSource.slice(start,end),context);await vm.runInContext('loadPack()',context);
     assert.deepEqual(context.pack.lootSourceCounts,value.lootSourceCounts);assert.equal(context.pack.meta.lootSourceCountsVersion,2);assert.deepEqual(context.pack.npcs[0].aliases,['Guardian Redirect']);assert.equal(calls.length,2);
     assert.deepEqual(context.pack.wikiRelationshipCoverage,value.wikiRelationshipCoverage);
@@ -536,6 +556,7 @@ test('Kunark defaults new browse filters without replacing saved era selections'
     const value=classificationPack('era-cutover');value.meta.currentEra='Classic';
     for(const saved of ['', 'Classic', 'Velious']){
         const context=vm.createContext({pack:{meta:{},zones:[],npcs:[],items:[]},basePack:null,packLoadPromise:null,packLoadRequestedRevision:'',handledPackFileRevision:'',bridgeInfo:null,liveEntrySnapshot:{schemaVersion:1,entries:[]},applyLiveWikiOverlay,parser:{},settings:{era:saved},loggedZoneName,defaultBrowseEra:era=>defaultBrowseEra(era,Date.parse('2026-12-08T00:01:38Z')),fetch:async()=>jsonResponse(value),rebuildPackIndexes(){},buildEraSelect(){},buildItemSlotSelect(){},renderAll(){},$:()=>({textContent:''})});
+        Object.assign(context,{needsCatalog,features:{},catalogEpoch:0});
         vm.runInContext(rendererSource.slice(start,end),context);await vm.runInContext('loadPack()',context);
         assert.equal(context.settings.era,saved||'Kunark','A stale Classic cache cannot reset the new default or an explicitly saved filter');
     }
@@ -556,7 +577,7 @@ test('the renderer skips primary caches with missing or nonnumeric schema versio
             rebuildPackIndexes() {}, buildEraSelect() {}, buildItemSlotSelect() {}, renderAll() {},
             $:() => ({ textContent:'' })
         });
-        context.defaultBrowseEra=defaultBrowseEra;
+        Object.assign(context,{defaultBrowseEra,needsCatalog,features:{},catalogEpoch:0});
         vm.runInContext(rendererSource.slice(start, end), context);
         await vm.runInContext('loadPack()', context);
         assert.equal(context.pack.meta.manifestVersion, 'fallback');

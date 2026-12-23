@@ -2,8 +2,8 @@ import { MAX_NAVIGATION_CLIMB_Z, NAVIGATION_AGENT_HEIGHT, NAVIGATION_AGENT_RADIU
 
 const SAMPLE_SPACING = 2;
 const SURFACE_TOLERANCE = .9;
-const TRIANGLE_CELL_SIZE = 48;
-const MAX_CELLS_PER_TRIANGLE = 64;
+const TRIANGLE_CELL_SIZE = 16;
+const MAX_CELLS_PER_TRIANGLE = 256;
 const MIN_WALKABLE_NORMAL_Y = .5;
 const WALL_CHECK_HEIGHT = NAVIGATION_AGENT_HEIGHT;
 const spatialIndexCache = new WeakMap();
@@ -237,12 +237,23 @@ function legalStepTransitions(geometry, path) {
     }
     for (let index = 0; index + 1 < steps.length; index += 1) {
         const step = steps[index], next = steps[index + 1];
+        // A narrow recessed strip has two independently proved risers.
+        // A player's footprint can touch both while descending into it.
+        // Link only matching, opposite sides of the same depression.
+        const recessed = step.to.y < step.from.y && next.to.y > next.from.y &&
+            Math.abs(step.from.y - next.to.y) <= .001 &&
+            Math.hypot(step.center.x - next.center.x, step.center.z - next.center.z) <= NAVIGATION_AGENT_RADIUS;
         if (Math.abs(step.to.y - next.from.y) > .001 ||
-            Math.sign(step.to.y - step.from.y) !== Math.sign(next.to.y - next.from.y) ||
+            (!recessed && Math.sign(step.to.y - step.from.y) !== Math.sign(next.to.y - next.from.y)) ||
             step.direction.x * next.direction.x + step.direction.z * next.direction.z < .95) continue;
         let contiguous = true;
         for (let pointIndex = step.segmentIndex; pointIndex < next.segmentIndex; pointIndex += 1) {
             const point = path[pointIndex], following = path[pointIndex + 1];
+            // The lower lip probes alone cannot rule out a gap shorter than
+            // the normal walk sample spacing. Check every triangle interval.
+            if (recessed && pointIndex + 1 < next.segmentIndex && !continuousLanding(point,following,geometry,{step:true})) {
+                contiguous = false; break;
+            }
             if (Math.abs(point.y - step.to.y) > .001 || pointIndex + 1 < next.segmentIndex && Math.abs(following.y - step.to.y) > .001 ||
                 (following.x - point.x) * step.direction.x + (following.z - point.z) * step.direction.z < -.001) {
                 contiguous = false; break;
@@ -402,8 +413,7 @@ function clippedTriangleIntersectsBox(vertices, minimum, maximum) {
 }
 
 /** Continuous upright body sweep; thin barriers cannot hide between samples. */
-function segmentBodyBlocked(from, to, geometry, clearance = null) {
-    const radius = NAVIGATION_AGENT_RADIUS;
+function segmentBodyBlocked(from, to, geometry, clearance = null, radius = NAVIGATION_AGENT_RADIUS) {
     const { index, offsets } = segmentTriangleCandidates(from, to, geometry, radius * Math.SQRT2);
     const length = Math.hypot(to.x - from.x, to.z - from.z);
     const directionX = length > .0001 ? (to.x - from.x) / length : 1;
@@ -415,6 +425,16 @@ function segmentBodyBlocked(from, to, geometry, clearance = null) {
     ] : [{ minimumU:-radius, maximumU:radius, start:from, end:from, slope:0, floorY:from.y }];
     for (const offset of offsets) {
         if (clearance?.riserOffsets.has(offset) || clearance?.transition && clearance.capOffsets.has(offset)) continue;
+        // Cull stacked floors and nearby cells before constructing the sweep.
+        const {positions, indices} = geometry;
+        const a = indices[offset] * 3, b = indices[offset + 1] * 3, c = indices[offset + 2] * 3;
+        const pad = radius * Math.SQRT2;
+        if (Math.max(positions[a+1],positions[b+1],positions[c+1]) < Math.min(from.y,to.y) + .001 ||
+            Math.min(positions[a+1],positions[b+1],positions[c+1]) > Math.max(from.y,to.y) + NAVIGATION_AGENT_HEIGHT - .001 ||
+            Math.max(positions[a],positions[b],positions[c]) < Math.min(from.x,to.x) - pad ||
+            Math.min(positions[a],positions[b],positions[c]) > Math.max(from.x,to.x) + pad ||
+            Math.max(positions[a+2],positions[b+2],positions[c+2]) < Math.min(from.z,to.z) - pad ||
+            Math.min(positions[a+2],positions[b+2],positions[c+2]) > Math.max(from.z,to.z) + pad) continue;
         const points = [0, 1, 2].map(corner => {
             const vertex = geometry.indices[offset + corner] * 3;
             return { x:geometry.positions[vertex], y:geometry.positions[vertex + 1], z:geometry.positions[vertex + 2] };
@@ -475,6 +495,49 @@ function surfaceEdgeParameters(from, to, geometry) {
 
 function supported(point, geometry) {
     return surfaceYs(point, geometry).some(y => Math.abs(y - point.y) <= SURFACE_TOLERANCE);
+}
+
+function continuousLanding(from, to, geometry, {step=false} = {}) {
+    const cuts = [0,...surfaceEdgeParameters(from,to,geometry),1].sort((a,b)=>a-b);
+    // Step sweeps already account for the adjoining upper caps. Raw headroom
+    // samples at their shared edges can mistake the lip itself for a ceiling.
+    const onGround = p => surfaceYs(p,geometry,true,1e-7).some(y=>Math.abs(y-from.y)<=.001) &&
+        (step || hasClearance(p,geometry));
+    if (!onGround(from) || !onGround(to)) return false;
+    for (let j = 1; j < cuts.length; j++) {
+        const t = (cuts[j-1] + cuts[j]) / 2;
+        if (!onGround({x:from.x+(to.x-from.x)*t,y:from.y,z:from.z+(to.z-from.z)*t})) return false;
+    }
+    return true;
+}
+
+// Some logged destinations are closer to a wall than the player's radius.
+// Retain that exact marker. Only stop the ribbon short if it stays on the
+// same continuous landing, within reach, with no intervening obstruction.
+// The caller must still validate the entire proposed walk at full radius.
+export function approachOnLanding(geometry, path) {
+    const goal = path.at(-1);
+    if (!goal || !segmentBodyBlocked(goal, goal, geometry)) return null;
+    for (let i = path.length - 2; i >= 0; i--) {
+        const previous = path[i];
+        if (Math.abs(previous.y - goal.y) > .001) return null;
+        const span = distance(previous, goal);
+        if (span < .001) continue;
+        const along = fraction => ({
+            x:goal.x + (previous.x - goal.x) * fraction, y:goal.y,
+            z:goal.z + (previous.z - goal.z) * fraction
+        });
+        const limit = Math.min(1, 4 / span);
+        const end = along(limit);
+        if (segmentCrossesWall(end, goal, geometry) || segmentBodyBlocked(end, goal, geometry, null, 0)) return null;
+        const entry = limit < 1 ? previous : path[i-1];
+        if (entry && !segmentBodyBlocked(entry,end,geometry)) {
+            if (!continuousLanding(goal,end,geometry)) return null;
+            return limit === 1 ? path.slice(0,i+1) : [...path.slice(0,i+1), end];
+        }
+        if (limit < 1) break;
+    }
+    return null;
 }
 
 /** Densify Detour's funnel result and restore the collision-surface height. */
@@ -541,11 +604,11 @@ export function projectRouteToGeometry(request, path) {
 }
 
 /** First-party post-query guard; no candidate path is eligible without it. */
-export function validateRouteGeometry(request, path) {
-    return validateRouteWithSteps(request, path, legalStepTransitions(request?.geometry, path));
+export function validateRouteGeometry(request, path, blockedSegments) {
+    return validateRouteWithSteps(request, path, legalStepTransitions(request?.geometry, path), 0, blockedSegments);
 }
 
-function validateRouteWithSteps(request, path, steps, segmentIndexOffset = 0) {
+function validateRouteWithSteps(request, path, steps, segmentIndexOffset = 0, blockedSegments) {
     const violations = [];
     const geometry = request?.geometry;
     if (!geometry?.positions || !geometry?.indices || !Array.isArray(path) || path.length < 2) {
@@ -574,6 +637,7 @@ function validateRouteWithSteps(request, path, steps, segmentIndexOffset = 0) {
             continue;
         }
         if (segmentBodyBlocked(from, to, geometry, clearance)) {
+            blockedSegments?.push(segmentIndex);
             violations.push(`segment ${segmentIndex}: insufficient body clearance`);
             continue;
         }

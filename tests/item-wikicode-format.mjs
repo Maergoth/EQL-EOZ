@@ -18,7 +18,7 @@ assert.equal((draft.text.match(/Equipment\]\]/g)||[]).length,16,'Class ALL retai
 
 const weapon=format(['Class: ROG','Race: ALL','Size: SMALL','Weight: 0','Delay: 22','Backstab DMG: 15','Damage Bonus: 0','DMG: 10','Skill: Piercing','Slot: PRIMARY SECONDARY','LORE EQUIPPED, NO TRADE','STR: +10','STA: 0','HP: -5','SV Fire: +5','SV Cold: 0','Haste: 0%','Effect: Kept spell','A retained contributor sentence.']);
 assert.deepEqual(weapon,[
-    'LORE EQUIPPED, NO TRADE','Slot: PRIMARY SECONDARY','Skill: Piercing  Atk Delay: 22',
+    'Lore Equipped, No Trade','Slot: PRIMARY SECONDARY','Skill: Piercing  Atk Delay: 22',
     'DMG: 10','BACKSTAB: 15','DMG Bonus: 0','STR: +10  STA: 0  HP: -5',
     'SV Fire: +5  SV Cold: 0','Haste: 0%','Effect: Kept spell','A retained contributor sentence.',
     'WT: 0  Size: SMALL','Class: ROG','Race: ALL'

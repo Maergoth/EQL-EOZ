@@ -67,7 +67,7 @@ const MAX_EQ_FILE_COUNT = 50000;
 const SUPPORTED_EQ_EXTENSIONS = new Set(['.s3d', '.eqg', '.txt', '.eff', '.xmi', '.emt', '.zon']);
 
 let server = null;
-let windowRef = null;
+let windowRef = null, mapMemoryTimer = null;
 let port = DEFAULT_PORT;
 let appUpdater = null;
 let overlayHost = null;
@@ -125,6 +125,13 @@ function recordLogAvailability(available) {
     appLog.record(available?'log.ready':'log.missing',{stage:'game-log'});
 }
 
+function syncMapDiagnostics() {
+    clearInterval(mapMemoryTimer);
+    mapMemoryTimer=null;
+    if(!featureEnabled('map')||!windowRef)return;
+    mapMemoryTimer=setInterval(()=>recordRendererMemory(windowRef,'map-viewer'),5000);
+    mapMemoryTimer.unref();
+}
 function recordRendererMemory(window, stage = 'renderer') {
     try {
         if (window.isDestroyed() || window.webContents.isCrashed()) return;
@@ -368,7 +375,7 @@ async function resolveLogPath(config) {
     finally{clearTimeout(warning);}
 }
 
-async function selectEqRoot({ firstRun = false } = {}) {
+async function selectEqRoot() {
     const config = await readConfig();
     const knownRoot = String(config.eqRootPath || inferEqRootPath(config.logPath));
     const standardLegendsRoot = process.platform === 'win32' && fs.existsSync('C:\\EverQuest Legends')
@@ -376,7 +383,7 @@ async function selectEqRoot({ firstRun = false } = {}) {
         : '';
     appLog.record('log.choose',{stage:'game-folder'});
     const result = await dialog.showOpenDialog(windowRef || undefined, {
-        title: firstRun ? 'Choose your EverQuest Legends folder' : 'Change EverQuest Legends folder',
+        title: knownRoot ? 'Change EverQuest Legends folder' : 'Choose your EverQuest Legends folder',
         message: 'Choose the folder that contains Logs, Maps, and the EverQuest game files.',
         buttonLabel: 'Use this folder',
         defaultPath: knownRoot || standardLegendsRoot || undefined,
@@ -502,6 +509,13 @@ function validatePack(pack) {
         Number(pack.meta?.schemaVersion) >= 3 &&
         Array.isArray(pack.zones) &&
         Array.isArray(pack.npcs) &&
+        pack.npcs.every(npc => {
+            const names = npc?.spellLoot;
+            return names === undefined || (Array.isArray(names) && names.length <= 512 &&
+                names.every(name => typeof name === 'string' && name.length <= 240 &&
+                    /^Spell: (?!\s)(?!.*\s$)[^\x00-\x1f<>\[\]{}|]+$/.test(name)) &&
+                new Set(names).size === names.length);
+        }) &&
         Array.isArray(pack.items)
     );
 }
@@ -727,7 +741,7 @@ async function readLogWindow(offsetValue) {
             text
         };
         if(reset){
-            const catalog=await automaticWikiCatalog();
+            const catalog=featureRegistry.needsCatalog(featureControls.features)?await automaticWikiCatalog():{};
             const prefix=logContextHistory.prefix({logPath,startOffset,zones:catalog.zones||[]}),generation=logContextHistory.generation;
             result.logContext=await prefix;
             if(generation!==logContextHistory.generation)return{logPath,logExists:true,stale:true};
@@ -1138,8 +1152,7 @@ function createWindow(config = {}, savedPlacement = {}) {
     const mainWindow = windowRef;
     const memoryTimer = setInterval(() => recordRendererMemory(mainWindow), 30_000);
     memoryTimer.unref();
-    const mapMemoryTimer = setInterval(() => recordRendererMemory(mainWindow, 'map-viewer'), 5_000);
-    mapMemoryTimer.unref();
+    syncMapDiagnostics();
     const unavailable = () => { sessionNeedsReload = true; overlayHost?.markSessionUnavailable(); };
     mainWindow.webContents.on('render-process-gone', (_event, details) => {
         clearTimeout(rendererStartupTimer);
@@ -1151,11 +1164,11 @@ function createWindow(config = {}, savedPlacement = {}) {
         void offerWindowRecovery(mainWindow, message);
     });
     windowRef.webContents.on('render-process-gone',()=>rendererDrain?.reset());
-    windowRef.webContents.on('render-process-gone', () => {discoveryHost?.clear();void captureHost?.stop().catch(()=>{});});
+    windowRef.webContents.on('render-process-gone', () => {discoveryHost?.clear();captureHost?.itemCheck?.cancel();void captureHost?.stop().catch(()=>{});});
     windowRef.webContents.on('did-start-navigation', (details, _url, isInPlace, isMainFrame) => {
         if (!(details.isMainFrame??isMainFrame)||(details.isSameDocument??isInPlace))return;
         dismissWindowRecovery();
-        rendererDrain?.reset();discoveryHost?.clear();void captureHost?.stop().catch(()=>{});
+        rendererDrain?.reset();discoveryHost?.clear();captureHost?.itemCheck?.cancel();void captureHost?.stop().catch(()=>{});
         appLog.record('window.load',{stage:'renderer'});
         clearTimeout(rendererStartupTimer);
         const started=Date.now();
@@ -1213,15 +1226,12 @@ async function bootstrap() {
     featureControls=new FeatureControls({registry:featureRegistry,initial:config.features,persist:features=>updateConfig({features}),prepare:prepareFeatureState,apply:applyFeatureState,
         allowed:event=>Boolean(windowRef&&!windowRef.isDestroyed()&&event.sender===windowRef.webContents&&event.senderFrame===windowRef.webContents.mainFrame&&event.senderFrame?.url===`http://${HOST}:${port}/`),
         onChanged:state=>{if(windowRef&&!windowRef.isDestroyed())windowRef.webContents.send('eye-of-zomm:features-changed',state);}});
-    recordStartupStage('game-folder');
-    if (!config.eqRootPath || !fs.existsSync(config.eqRootPath)) {
-        await selectEqRoot({ firstRun: true });
-        config = await readConfig();
-    }
+    // The first-run card lets players take the tour before choosing a folder.
+    // Only a player's explicit folder action should open the system picker.
 
     // Never delay first paint on remote data. The cached/bootstrap pack loads immediately;
     // a tiny GitHub manifest check runs now and hourly while EoZ stays open.
-    void startDataPackRefresh().catch(error => console.warn('[Eye of Zomm] data sync:', error));
+    if(featureRegistry.needsCatalog(featureControls.features))void startDataPackRefresh().catch(error => console.warn('[Eye of Zomm] data sync:', error));
     recordStartupStage('overlay');
     overlayHost = new OverlayHost({
         electron,
@@ -1263,6 +1273,16 @@ async function bootstrap() {
         onItemCatalog:automaticWikiCatalog,
         isContributionIgnored:(target,catalog)=>getContributionIgnores().isIgnored(target,catalog),
         onIconRequest:(action,value)=>iconFinderHost.handle(action,value)});
+    const {ItemCheck}=require('./item-check.cjs');
+    captureHost.itemCheck=new ItemCheck({
+        shortcut:electron.globalShortcut,capture:captureHost,client:wikiHost.client,key:config.itemCheckKey,
+        enabled:()=>!quitting&&featureEnabled('screenReading')&&captureHost.readingEnabled,
+        canEdit:()=>featureEnabled('contributions'),save:itemCheckKey=>updateConfig({itemCheckKey}),
+        trigger:()=>{if(windowRef&&!windowRef.isDestroyed()&&!windowRef.webContents.isCrashed())
+            windowRef.webContents.send('eye-of-zomm:check-open-item');},
+        show:()=>showMainWindow()
+    });
+    wikiHost.onPageChanged=title=>captureHost?.itemCheck?.invalidate(title);
     const sourceReceipt=result=>{if(windowRef&&!windowRef.isDestroyed())windowRef.webContents.send('eye-of-zomm:automatic-source-result',{
         ...result,itemTitle:result.item||'',npcTitle:result.npc||'',zoneTitle:result.zone||''});};
     automaticLootSources=new AutomaticLootSources({client:wikiHost.client,isIgnored:(target,catalog)=>getContributionIgnores().isIgnored(target,catalog),onResult:sourceReceipt,onDeferred:sourceReceipt,onDecision:sourceReceipt,
@@ -1290,7 +1310,7 @@ async function bootstrap() {
     createWindow(config,await readJson(windowPlacementPath(),{}));
     // Only native collection waits for this quiet account restore. WikiHost's
     // revision guard prevents a late startup response from overriding a login.
-    void observationStartup.start(()=>wikiHost.publishStatus());
+    void observationStartup.start(()=>['character','contributions','dropObservations'].some(featureEnabled)?wikiHost.publishStatus():null);
     // Metadata checks are quiet. Application downloads require an explicit
     // request or the saved opt-in; a staged installer never runs on startup.
     void getAppUpdater().startup().catch(() => console.warn('[Eye of Zomm] application update check unavailable.'));
@@ -1403,6 +1423,13 @@ async function prepareFeatureState(next,before,changed){
 }
 
 async function applyFeatureState(_next,_before,changed){
+    if(changed.includes('map'))syncMapDiagnostics();
+    if(featureRegistry.needsCatalog(_next.features)!==featureRegistry.needsCatalog(_before.features)){
+        if(featureRegistry.needsCatalog(_next.features))void startDataPackRefresh().catch(()=>{});
+        else{stopDataPackRefresh();automaticCatalog=null;}
+    }
+    if(!featureRegistry.needsLog(_next.features)){servedLogPath='';logContextHistory.reset();}
+    if(!['character','contributions','dropObservations'].some(id=>_before.features[id])&&['character','contributions','dropObservations'].some(featureEnabled))void wikiHost?.publishStatus().catch(()=>{});
     if(changed.includes('contributions')&&!featureEnabled('contributions')){automaticLogReader?.reset(true);automaticLootSources?.cancel();discoveryHost?.clear();}
     if(changed.some(id=>['contributions','character','dropObservations'].includes(id)))wikiHost?.featuresChanged();
     if(changed.includes('dropObservations'))observationHost?.featuresChanged();

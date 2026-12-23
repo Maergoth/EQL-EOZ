@@ -63,6 +63,32 @@ async function workspace({verify,wikiForPack=()=>({}),manual=false,seed=true,act
 }
 await workspace({},async({draft,view,rows,editor,navigations})=>{assert.equal(rows().length,0);assert.equal(editor(),null);view.openContribution(draft.id);assert.equal(editor(),null);assert.deepEqual(navigations,[],'A hidden legacy draft cannot be opened by its stale ID');});
 await workspace({manual:true},async({rows,editor})=>{assert.equal(rows().length,1);assert(editor(),'Manual new-page creation works without live admission API');});
+{
+    let network=0;
+    await workspace({seed:false,knownLoot:{item:'Old Blade',npc:'Test Keeper'},wikiForPack:()=>({reviewDiscovery(){network++;}})},async({dom,rows,editor})=>{
+        const doc=dom.window.document,find=selector=>doc.querySelector(selector);
+        const form=find('[data-add-contribution]');
+        for(const name of ['Crystal Blade','Crystal Ring','Old Blade']){
+            form.elements.name.value=name;form.requestSubmit();
+        }
+        assert.equal(rows().length,3);
+        find('[data-pages="new"]').click();assert.equal(rows().length,2);
+        const first=editor().elements.title.value;
+        find('[data-candidate-next]').click();assert.notEqual(editor().elements.title.value,first);
+        find('[data-candidate-previous]').click();assert.equal(editor().elements.title.value,first);
+        find('[data-pages="all"]').click();
+        const search=find('[data-queue-search]');
+        search.value='ring';search.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+        assert.equal(rows().length,1);
+        search.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+        assert.equal(editor().elements.title.value,'Crystal Ring');
+        assert(find('[data-candidate-next]').disabled);
+        search.value='';search.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+        find('[data-pages="updates"]').click();assert.equal(rows().length,1);
+        assert.equal(editor().elements.title.value,'Old Blade');
+        await tick();assert.equal(network,0);
+    });
+}
 // Exercise the actual renderer -> verifier projection. The live log does
 // not supply the normal/raid classification used in hand-built API fixtures.
 for(const [instance,expected] of [['normal','missing'],['raid','missing'],['normal','covered'],['normal','unknown']]){
@@ -125,7 +151,7 @@ for(const [instance,expected] of [['normal','missing'],['raid','missing'],['norm
             view.consumeLog({type:'loot',item:name,source:npc,sourceEvidence:{kind:'explicit-corpse'},at},{live:true,at,zone,cursor:cursor+1});
         }
         await tick();
-        const rows=[...document.querySelectorAll('[data-contribution-row-id]')];
+        let rows=[...document.querySelectorAll('[data-contribution-row-id]')];
         assert.equal(rows.length,2);
         const selected=name=>{
             assert.deepEqual(rows.filter(row=>row.classList.contains('is-active')).map(row=>row.querySelector('strong').textContent),[name]);
@@ -134,6 +160,15 @@ for(const [instance,expected] of [['normal','missing'],['raid','missing'],['norm
         };
         rows[1].querySelector('strong').click();selected(other);
         rows[0].click();selected(item);
+        const step=direction=>document.querySelector('[data-candidate-'+direction+']').click();
+        step('next');selected(other);
+        step('previous');selected(item);
+        const search=document.querySelector('[data-queue-search]');
+        search.value='Student';search.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+        assert(document.querySelector('[data-candidate-next]').disabled);
+        search.value='';search.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+        assert(!document.querySelector('[data-candidate-next]').disabled);
+        rows=[...document.querySelectorAll('[data-contribution-row-id]')];
         assert.equal(checks.length,0,'Selection does not request a live check or assume an instance');
         assert(JSON.parse(data.get('eql-eye-of-zomm-contributions-v1')).candidates.every(row=>row.instance==='unknown'));
         rows[1].querySelector('[data-review-instance="normal"]').click();await tick();selected(other);
@@ -181,8 +216,13 @@ for(const [instance,expected] of [['normal','missing'],['raid','missing'],['norm
     };
     await workspace({seed:false,knownLoot:{item,npc},wikiForPack},async({dom,view,editor})=>{
         const at=Date.now();view.consumeLog({type:'kill',victim:npc,at},{live:true,at,zone,cursor:1});await tick();
-        const rows=[...dom.window.document.querySelectorAll('.contribution-scope-review')];
+        const rows=[...dom.window.document.querySelectorAll('[data-contribution-list] .contribution-scope-review')];
         assert.equal(rows.length,2,'Both the monster and zone population checks need an instance');
+        const panel=dom.window.document.querySelector('[data-contribution-editor]');
+        const selected=panel.querySelector('[data-observation-details] h2').textContent;
+        panel.querySelector('[data-candidate-next]').click();
+        assert.notEqual(panel.querySelector('[data-observation-details] h2').textContent,selected);
+        assert.equal(checks.length,0,'Moving within local observations makes no live checks');
         const row=rows.find(node=>node.querySelector('strong').textContent===zone);
         row.querySelector('[data-review-instance="raid"]').click();await tick();
         assert.equal(editor(),null,'An inconclusive check never grants edit permission');

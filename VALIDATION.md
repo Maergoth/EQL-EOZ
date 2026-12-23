@@ -1,4 +1,181 @@
-# Validation report — v1.0.27
+# Validation report
+
+## Eye of Zomm 1.1.1 release candidate
+
+On Windows, six replays fed 214 historical movement samples through a
+disposable log and the native Electron viewer using local zone geometry.
+Each sample reached the player marker. The table measures the first WebGL
+draw of the route after a click on a loaded map. Marker p95 includes the
+log reader. The game client was offline. Neither measure captures the
+delay before a game writes a new position or physical display latency.
+
+| Route | First draw | Marker p95 |
+| --- | ---: | ---: |
+| East Freeport, recorded endpoint | 337 ms | 128 ms |
+| East Freeport, Brek Stolrus | 762 ms | 98 ms |
+| Nektropos Castle | 65 ms | 123 ms |
+| Ak'Anon | 202 ms | 121 ms |
+| West Freeport | 174 ms | 93 ms |
+| East Commonlands | 99 ms | 104 ms |
+
+Opening the zone took 2.1–6.2 seconds in these runs. The 36-case route
+matrix retained all 20 earlier walks and found one more detour in Befallen.
+All 21 displayed lines passed a second check on full-zone collision
+geometry with exact endpoints. The other 15 cases retained a marker.
+Synthetic cases also cover a gap between two supported lips, a cancelled
+wider search, an in-flight handoff and stopping during a reroute.
+
+Both Windows preview launch modes passed. Six Windows packaged checks
+covered feature choices, capture with an isolated clipboard, system fonts,
+character storage, drop observations and appearance. A preliminary Linux
+source run covered the tour, settings persistence and window lifecycle.
+Local Linux package inspection passed before a disk-space failure
+interrupted runtime testing. The release workflows build both platforms
+independently from the tagged source and a shared public catalog.
+
+The [exporter change](https://github.com/Maergoth/EQLWiki/pull/221)
+passed 475 synthetic count checks and 268 producer checks. Offline review
+recovered 13 item pages with repeated notes and three explicit empty lists.
+All 69 reviewed pages with a mismatched item name stayed unverified. The
+local preview bundle and the replay data are excluded from the release.
+
+## Global loot counts and preview shutdown, December 20, 2026
+
+The 09:34 UTC public pack `20261220T093412Z-592b13b643dc` marked
+all 11,784 source counts incomplete. Two NPCs referenced articles containing
+only their own thumbnails. Replaying the four public revisions showed that
+either [Head of Guard Nash](https://eqlwiki.com/index.php?oldid=203775)
+or [Tier'Dal Chainmail Tunic](https://eqlwiki.com/index.php?oldid=204631)
+alone could make every item uncertain. The exporter treated each as a loot
+group whose membership could include any item.
+
+The [wiki fix](https://github.com/Maergoth/EQLWiki/pull/220) limits uncertainty
+to the matching article for a single, self-named image. It requires a public
+revision and creates no positive drop from the image. Ten PHP suites passed
+on the staging and production versions, including 341 checks for loot counts.
+The [production deployment](https://github.com/Maergoth/EQLWiki/actions/runs/50627480573)
+passed its health check. The installed PHP files matched the tested versions.
+
+### Public refresh
+
+The [public dataset](https://github.com/Maergoth/EQL-EOZ/blob/dataset/manifest.json)
+`20261220T131225Z-08e133a48f82` passed the normal download, SHA-256 and
+release catalog checks. It retained every earlier source list unchanged
+and added one item, Bloodbeast Tooth. Both thumbnail articles retained
+their public revision and an empty list of confirmed drops.
+
+| Evidence in the refreshed index | Titles | Desktop result |
+| --- | ---: | --- |
+| Complete count below six, unambiguous name | 9,937 | Unique |
+| Complete count below six, similar item names | 29 | Review exact titles |
+| Complete count of at least six | 858 | Common |
+| Incomplete count with at least six verified sources | 532 | Common |
+| Incomplete count with fewer than six verified sources | 429 | Review sources |
+
+In total, 10,824 of 11,785 counts were complete. The 961 remaining
+incomplete counts apply to individual items. They include 132 possible
+members of conditional loot groups and the legacy Research catalog.
+No incomplete count produced Unique. A Broken Vine changed from Unique
+at five sources to Common with a proposed sixth in an offline test.
+Players can obtain the new data in **Settings → Updates and wiki → Sync
+with Wiki**. The desktop code below remains unreleased.
+
+### Local desktop checks
+
+On the same 09:34 pack, v1.1.0 disagreed with 95 counts. Ten crossed the
+six-source Common threshold. Distinct wiki pages can share a search spelling.
+The new lookup preserved the exact source lists for all 11,784 titles.
+Resubmitting the NPCs in uppercase for counts below six added no duplicate
+sources across 7,765 checks. A genuine sixth source still establishes Common.
+The release check rejected this earlier pack and identified both unresolved
+groups. Against the refreshed pack the desktop agreed with all 11,785
+NPC lists. Tests also checked revalidation of saved drafts. Different item
+titles keep their own proposed sources, including on a partial retry.
+All 250 source checks passed. The unsigned Windows build passed
+`test:artifact` with the refreshed dataset.
+
+A hidden tour preview outlived its output pipe. Repeated `EPIPE` failures
+opened Electron error dialogs. The unattended preview now exits after its
+own assertions. Tests with connected and closed output pipes left no
+preview running and recorded no fatal error. The change is confined to
+the preview tool.
+
+## Local follow-up to 1.1.0, December 20, 2026
+
+The baseline was the published v1.1.0 tag at `4ed4147`. This follow-up
+was tested on Windows x64 with Electron 43.8.3, Node 25.7.0 and PHP 8.3.
+It has no new tag, installer or public release.
+
+| Check | Result |
+| --- | --- |
+| Source suite | All 250 commands in `npm test` passed, including parser, settings, tour, worker, storage, map and packaging checks. |
+| Windows desktop | All 43 distinct desktop checks passed with isolated profiles. These covered first launch, map startup and routing, overlays, OCR, character imports, combat, contributions, log changes and restart. |
+| Player tour | All 26 pages passed at 1310 × 880 with 13 px text and 1024 × 700 with 20 px text. The checks covered visible buttons, targets, image decoding, no unwanted viewer startup and unchanged defaults. The README image is a capture of the desktop preview with synthetic data. |
+| First launch | A player can take the full tour without a game directory, cancel the picker, replay, then select a directory from the tutorial. Empty Drops and Combat views showed labeled examples. |
+| Choices | The native test disabled all 11 tools one at a time through the tour. It checked the exact settings after every change and verified retained data and consent after a second launch. DOM checks covered skip, Escape, focus, filtering, failed saves, retries and late replies. |
+| Character photo | The local wiki fixture passed with and without screenshots. Expanding a completed submission kept Share disabled. Reopening the review reused the image with one upload total, two edits and zero OCR calls. |
+| Unpacked Windows app | The unsigned build passed `test:artifact`, including runtime source and image checks, the verified public catalog and 238 files in 14 offline OCR packages. Six packaged checks covered feature settings across restart, appearance, fonts, Character storage, drop observations and native screen reading. |
+
+An additional packaged capture run timed out while switching from item
+tooltips to the character fixture. The timeout bypassed clipboard cleanup.
+The test now brings the synthetic window back into view before waiting for
+its next frame and verifies the native image with an in-memory clipboard.
+This keeps test runs off the system clipboard even if the process exits early.
+The packaged and source reruns passed with the existing timing and OCR assertions.
+
+### Data and verification limits
+
+The public dataset `20261219T083416Z-5a4e0635649b` passed the catalog
+checks with 137 zones, 9,870 NPCs and 11,626 item records. All 11,780
+titles in its broader loot index had incomplete source counts. At least six
+distinct monsters established Common for 1,390 titles. This earlier pack
+could not establish Unique. The December 20 investigation above covers the
+cause and the fix.
+
+The project's dependency audit passed its high-severity threshold. npm
+reported 12 moderate findings in development dependencies. The suggested
+forced fix would downgrade electron-builder across major versions. The
+lockfile is unchanged.
+
+The desktop checks used sample logs, synthetic characters and local wiki
+fixtures. Live gameplay, public writes, Linux behavior, signing and upgrade
+installation remain unverified for this follow-up. The original release
+results below describe the earlier builds.
+
+## 1.1.0 Navigation, planning and Parse
+
+The Windows Electron checks used isolated profiles and synthetic data. They
+covered opening the correct loot source from Overview, copying a waypoint
+and showing confirmation, native map and Parse overlays, combatant details,
+gear comparisons, bank matches, quest planning, death recap and Item Check.
+The clipboard check used a substitute clipboard. Item Check used a synthetic
+examine window and wiki.
+
+The desktop preview exercised all ten tour pages with default features,
+checked button visibility, skipped a section, exited early and replayed from
+Settings. The DOM tests covered hidden features, keyboard controls and focus
+restoration. The viewer bridge test verified that a background path updates
+the overlay snapshot immediately, including when a shortened map label
+resolves to its full name in the owner.
+
+The map tests exercised overlapping destination requests, fresh logged
+locations, failed clipboard access, routing with the map disabled and
+repeated starts on a synthetic floor. They do not measure performance in
+a live game zone. Door state, real log frequency and map coverage still matter.
+Amplified Haste remains excluded from upgrade rankings pending another reading.
+
+
+## 1.0.28 Item previews and contributions
+
+The production wiki parser passed 191 Itembox and 101 reader checks with
+unsaved overlays. The staging pages and scripts matched both +11 readings
+for Engineer's Ring and the +10 and two +11 readings for Wu's Fist of Mastery.
+The native Windows capture workspace, using an isolated profile and synthetic
+wiki, checked the hidden control at +10 and 210 HP versus 230 HP at +11.
+The illustrated catalog example used a synthetic negative stat.
+
+These checks cover the same-item Amplification model. The bonus from a
+different donor has no independent in-game measurement.
 
 ## 1.0.27 Contribution review
 

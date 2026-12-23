@@ -6,8 +6,11 @@
 <title>EQLWiki - Eye of Zomm</title>
 <link rel="icon" type="image/svg+xml" href="./assets/eye-of-zomm.svg">
 <link rel="stylesheet" href="./styles.css">
+<link rel="stylesheet" href="./planning.css">
 <link rel="stylesheet" href="./whats-new.css">
+<link rel="stylesheet" href="./player-tour.css">
 <link rel="stylesheet" href="./capture-workspace.css">
+<link rel="stylesheet" href="./item-check.css">
 <link rel="stylesheet" href="./character-inventory-pager.css">
 <link rel="stylesheet" href="./wiki-itembox.css">
 </head>
@@ -55,6 +58,32 @@
     </aside>
 
     <main class="content">
+        <section id="player-tour" aria-label="Eye of Zomm walkthrough" hidden>
+            <div class="player-tour-body">
+              <div aria-live="polite" aria-atomic="true">
+                <div class="player-tour-progress" data-tour-progress>
+                    <span data-tour-section></span>
+                    <span data-tour-page></span>
+                </div>
+                <h2 id="player-tour-title"></h2>
+                <p id="player-tour-instruction"></p>
+              </div>
+              <label class="player-tour-choice" hidden>
+                <input type="checkbox" data-tour-disable aria-describedby="player-tour-status">
+                <span data-tour-choice-label></span>
+              </label>
+              <p id="player-tour-status" data-tour-status role="status" hidden></p>
+            </div>
+            <div class="player-tour-actions">
+                <button type="button" class="primary-button" data-tour-forward aria-describedby="player-tour-title player-tour-instruction">Next Page</button>
+                <button type="button" class="secondary-button" data-tour-skip-section>Skip Section</button>
+                <button type="button" class="text-button" data-tour-skip>Skip tutorial</button>
+            </div>
+        </section>
+        <figure id="player-tour-example" hidden>
+            <figcaption></figcaption>
+            <img alt="">
+        </figure>
         <section id="observation-visits" class="observation-visits" hidden aria-label="Zone reports">
             <div class="visit-question">
                 <strong data-visit-question aria-live="polite"></strong>
@@ -76,6 +105,7 @@
                 <div class="hero-actions">
                     <button class="primary-button" data-feature-ui="map" data-feature-ui-hidden data-go-view="map">Open live map</button>
                     <a id="zone-wiki-link" class="secondary-button" target="_blank" rel="noopener">Open zone wiki</a>
+                    <button id="start-player-tour" type="button" class="text-button" aria-controls="player-tour">Take a tour</button>
                 </div>
             </div>
 
@@ -144,6 +174,7 @@
                 <button id="clear-route" class="secondary-button" type="button" hidden>Clear</button>
                 <div id="route-status" class="route-status" aria-live="polite">Choose a current-zone named mob or map label.</div>
             </div>
+            <details class="travel-plan" id="travel-plan"><summary>Zone travel</summary><div id="travel-tools"></div></details>
             <div id="map-viewer-error" class="panel" role="status" hidden>
                 <p id="map-viewer-error-message"></p>
                 <button id="map-viewer-retry" class="secondary-button" type="button">Retry 3D map</button>
@@ -167,6 +198,7 @@
                     <label class="check-control"><input id="npc-current-zone" type="checkbox" checked> Current zone only</label>
                 </div>
             </div>
+            <div id="camp-planner"></div>
             <div id="npc-list" class="card-grid"></div>
         </section>
 
@@ -178,13 +210,16 @@
                 </div>
                 <div class="filter-row">
                     <input id="item-search" class="search-input" type="search" placeholder="Search items">
+                    <button id="item-filter-toggle" type="button" class="secondary-button" aria-controls="item-filters" aria-expanded="false">Filters</button>
                     <label class="compact-field item-tier-control">Item tier
-                        <input id="item-tier" type="range" min="0" max="10" step="1" value="0">
+                        <input id="item-tier" type="range" min="0" max="11" step="1" value="0">
                         <strong id="item-tier-value">Base</strong>
                     </label>
+                    <label id="item-amplified-label" hidden><input id="item-amplified" type="checkbox"> Amplified</label>
                 </div>
             </div>
-            <div class="filter-panel panel">
+            <div id="item-plans" class="plan-line"></div>
+            <div id="item-filters" class="filter-panel panel" hidden>
                 <div>
                     <span class="filter-label">Selected classes</span>
                     <div id="class-chips" class="chip-row"></div>
@@ -207,7 +242,8 @@
                 </div>
             </div>
             <div id="item-context" class="item-context" aria-live="polite"></div>
-            <div id="item-list" class="card-grid"></div>
+            <div id="item-budget"></div>
+            <div id="item-list" class="plan-list"></div>
         </section>
 
         <section class="view" data-view-panel="drops" data-feature-ui="drops" data-feature-ui-hidden>
@@ -251,6 +287,7 @@
                 </article>
                 <article class="panel encounter-detail-panel">
                     <div class="panel-heading"><div><span class="eyebrow">EVENTS</span><h2 id="encounter-detail-title">Select an encounter</h2></div></div>
+                    <div id="death-recap"></div>
                     <div id="combat-events" class="combat-table"></div>
                 </article>
             </div>
@@ -441,6 +478,7 @@
                             <p class="settings-helper">See the latest features, report an issue or contribute on GitHub.</p>
                             <div class="settings-actions">
                                 <button id="open-whats-new" class="primary-button" type="button">What's new</button>
+                                <button id="replay-player-tour" type="button" class="secondary-button" aria-controls="player-tour">Replay tour</button>
                                 <a id="project-github-link" class="secondary-button" href="https://github.com/Maergoth/EQL-EOZ" target="_blank" rel="noopener noreferrer">Eye of Zomm on GitHub ↗</a>
                             </div>
                         </article>
@@ -450,12 +488,16 @@
         </section>
     </main>
 </div>
-<div id="setup-overlay" class="setup-overlay" hidden>
+<div id="setup-overlay" class="setup-overlay" role="dialog" aria-modal="true" aria-labelledby="setup-title" aria-describedby="setup-description" hidden>
     <div class="setup-card">
         <span class="eyebrow">FIRST RUN</span>
-        <h1>Choose your EverQuest Legends folder</h1>
-        <p>Eye of Zomm will use its <strong>Logs</strong> folder and follow the newest <strong>eqlog_*.txt</strong> automatically.</p>
-        <button id="setup-choose-folder" class="primary-button" type="button">Choose EverQuest folder</button>
+        <h1 id="setup-title">Welcome to Eye of Zomm</h1>
+        <p id="setup-description">Choose your EverQuest Legends folder to follow your newest log. You can also explore first and connect later in <strong>Settings → Game setup</strong>.</p>
+        <div class="hero-actions">
+            <button id="setup-choose-folder" class="primary-button" type="button">Choose EverQuest folder</button>
+            <button id="setup-player-tour" class="secondary-button" type="button" aria-controls="player-tour">Take a tour</button>
+            <button id="setup-later" class="text-button" type="button">Set up later</button>
+        </div>
     </div>
 </div>
 <div id="item-tooltip" class="item-tooltip" role="tooltip" hidden></div>

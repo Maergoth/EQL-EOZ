@@ -627,6 +627,7 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
             if(!save()){Object.assign(candidate,before);return fail('The notable choice could not be saved. Review it in Contribute.');}
             return{ok:true,notable:request.notable,candidate:structuredClone(candidate)};
         },
+        releaseCatalog(){catalogCache=null;},
         cancelSpawnLocation(){armed=null;},
         update(id,patch){const candidate=candidates.find(c=>c.id===id);if(!candidate)return null;const attachment=Object.hasOwn(patch,'attachment')?attachmentValue(patch.attachment):undefined;const priorKey=candidate.key,priorTitle=contributionNameKey(candidate.title);for(const key of ['name','title','zone','instance','era','playerText','fields','sources','relations','status','matchesReviewed','planId','baseRecovery'])if(Object.hasOwn(patch,key))candidate[key]=structuredClone(patch[key]);if(Object.hasOwn(patch,'intent')&&['create','update','review'].includes(patch.intent))candidate.intent=patch.intent;
             if(Object.hasOwn(patch,'attachment'))candidate.attachment=attachment;

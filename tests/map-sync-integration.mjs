@@ -3,13 +3,13 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { EQLogParser } from '../app/parser.js';
 import { createCrawlMode } from '../app/crawl-mode.js';
-import { formatWorldLocationForGameMap, formatWorldLocationForPlayer } from '../app/coordinate-system.js';
+import { formatWorldLocationForGameMap, formatWorldLocationForPlayer, wikiLocationToWorld, waypointCommandForWorldLocation } from '../app/coordinate-system.js';
 import { resolveZoneRecord, viewerZoneName,viewerZoneTarget,loggedZoneName } from '../app/zone-identity.js';
 import {locationPollDelay} from '../app/movement-tracking.js';
 import {frameLogLines} from '../app/log-line-buffer.js';
 import {collectDropObservation} from '../app/drop-observations.js';
 import {createWikiResolver} from '../app/wiki-identity.js';
-import {featureEnabled as registryEnabled} from '../app/feature-registry.js';
+import {featureEnabled as registryEnabled,needsLog} from '../app/feature-registry.js';
 
 const source = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');
 const wrapper = readFileSync(new URL('../app/zoneviewer/viewer.html', import.meta.url), 'utf8');
@@ -60,7 +60,7 @@ function harness() {
     };
     const operations = [];
     const context = vm.createContext({
-        features, featureEnabled:id=>registryEnabled(features,id),embeddedViewerNeeded:()=>registryEnabled(features,'map'),mapFeatureEpoch:0,recordAppLog(){},
+        features,needsLog,featureEnabled:id=>registryEnabled(features,id),embeddedViewerNeeded:()=>registryEnabled(features,'map'),mapFeatureEpoch:0,recordAppLog(){},
         parser, crawlMode:createCrawlMode(),crawlContext:()=>({zone:parser.zone}),pack:{ zones }, normalizedZoneKeys:new Map(), resolveZoneRecord,viewerZoneTarget,loggedZoneName, formatWorldLocationForPlayer,
         settings:{ mapMode:'top' }, bridgeInfo:{ eqRootExists:true, logExists:true,eqRootPath:'synthetic-root-a',logPath:'eqlog_Synthetic_example.txt' },mapDataRevision:0,
         viewerFolderStatus:'ready', viewerZoneState:{ zone:'', status:'idle', message:'' },
@@ -98,11 +98,13 @@ function harness() {
 // location sync across the preparation awaits instead of copying their guards.
 function sourceOwners(h){
     const polls=[];
+    h.node('#setup-overlay').hidden=true;
+    h.node('#player-tour').hidden=true;
     Object.assign(h.context,{logOffset:0,pollInFlight:false,pollPending:false,logCatchupBurst:0,nativeMapVisible:false,viewerFolderPath:'synthetic-root-a',
         whatsNew:{refresh(){}},mapDataLoader:{invalidations:0,invalidate(){this.invalidations++;}},
         document:{body:{classList:{contains(){return false;}}}},
         locationPollDelay:()=>100,schedulePoll:delay=>polls.push(delay),renderAll(){},renderLiveLocation(){},updateViewerFolderStatus(){}});
-    vm.runInContext(between(source,'async function pollLog(', 'function consumeText(')+between(source,'async function applyLogSelection(', 'async function chooseEqFolder('),h.context);
+    vm.runInContext(between(source,'async function pollLog(', 'function consumeText(')+between(source,'function syncGameSetup(', 'async function chooseEqFolder('),h.context);
     return polls;
 }
 
@@ -182,12 +184,19 @@ function sourceOwners(h){
 // initial promise, so hiding the panel cannot be undone by stale visibility.
 for(const changed of [false,true]){
     const initial=deferred();let listener;
-    const context=vm.createContext({nativeMapVisible:false,appearanceGeneration:0,appearancePending:false,appearanceDraft:false,acceptAppearance(){},
+    const context=vm.createContext({nativeMapVisible:false,nativeMap3D:false,activeRoute:null,appearanceGeneration:0,appearancePending:false,appearanceDraft:false,acceptAppearance(){},
         window:{eyeOfZommOverlays:{onState(fn){listener=fn;},getState(){return initial.promise;}}}});
     vm.runInContext(between(source,'let initialOverlayStateCurrent = true;','const overlayController ='),context);
     if(changed)listener({panels:{map:{visible:false}}});
     initial.resolve({panels:{map:{visible:true}}});for(let index=0;index<10;index++)await Promise.resolve();
     assert.equal(context.nativeMapVisible,!changed,'Restored visibility respects newer native state events');
+    let loads=0,releases=0;
+    Object.assign(context,{activeRoute:{},document:{body:{classList:{contains:()=>false}}},
+        embeddedViewerNeeded:()=>context.nativeMap3D,queueCurrentViewerSync:()=>loads++,unmountEmbeddedViewer:()=>releases++});
+    listener({panels:{map:{visible:true}},nativeMap3D:true});
+    listener({panels:{map:{visible:true}},nativeMap3D:true});
+    listener({panels:{map:{visible:false}},nativeMap3D:false});
+    assert.equal(loads,1);assert.equal(releases,1);
 }
 for(const field of ['logPath','eqRootPath','mapDataRevision'])for(const phase of ['api','zone']){
     const h=harness(),blocked=deferred(),arrived=deferred();
@@ -380,6 +389,81 @@ for (const outcome of ['failure', 'exception']) {
 }
 }
 
+// Three competing view and position requests must share one decode.
+{
+    const h=harness();
+    h.parser.zone='Mistmoore Castle';
+    const loads=await Promise.all([false,true,false].map(y=>h.context.syncZoneToViewer(y)));
+    assert(loads.every(Boolean));assert.equal(h.viewer.calls.length,1);
+    assert(await h.context.syncZoneToViewer(false));assert.equal(h.viewer.calls.length,1);
+}
+
+// Route ownership, copy-on-click, and projection-first updates.
+{
+    const clipboard=[],notices=[],jobs=[],draws=[];
+    const snapshot={zone:'Unrest',location:{x:1,y:2,z:3}};
+    const map={status:()=>({zone:'Unrest'}),pathTo:async(...args)=>{
+        draws.push(args);
+        return {ok:true,routed:true,distance:30,guidance:{active:true,offRouteDistance:0}};
+    }};
+    let allowed=false,broken=false;
+    const c=vm.createContext({
+        activeRoute:null,routeRequestSerial:0,routeRefreshTimer:null,ROUTE_REFRESH_DISTANCE:6,nativeMap3D:false,
+        document:{body:{classList:{contains:()=>allowed}}},pack:{meta:{schemaVersion:3}},
+        state:()=>snapshot,zoneKey:value=>value.toLowerCase(),settings:{mapMode:'first'},
+        npcRecordForName:(name,zone,raid)=>({loc:raid?[66,2,0]:[44,12]}),
+        wikiLocationToWorld,waypointCommandForWorldLocation,featureEnabled:()=>allowed,
+        viewerZoneState:{zone:'unrest',status:'ready'},overlaySession:{requestPublish(){}},
+        viewerApi:()=>map,embeddedViewerNeeded:()=>allowed,waitForViewerApi:async()=>map,
+        syncLocationToViewer:async()=>true,routeDistanceLabel:String,applyRouteGuidance:g=>{c.activeRoute.guidance=g;},
+        setActiveMapMode(){},renderMapRoutePlanner(){},setRouteDestinationValue(){},
+        clearTimeout(){},setTimeout:fn=>jobs.push(fn),showNotice:message=>notices.push(message),
+        writeClipboardText:async value=>{if(broken)throw Error('busy');clipboard.push(value);return true;}
+    });
+    vm.runInContext(between(source,'async function copyWaypoint(', 'function bindWaypointButtons(')+
+        between(source,'function locationDistance(', 'function runWikiSearch('),c);
+    await c.pathToNpc('Keeper',{raidInstance:false});
+    assert.deepEqual(clipboard,['/waypoint 44, 12']);assert.equal(c.activeRoute,null);
+    allowed=true;
+    await c.pathToNpc('Keeper',{raidInstance:true});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(clipboard,['/waypoint 44, 12','/waypoint 66, 2, 0']);
+    assert.equal(draws.length,1);assert.deepEqual(draws[0][1],[2,66,0]);assert(draws[0][2].exact);
+    snapshot.location.x=65;c.scheduleRouteRefresh(snapshot.location);
+    assert.equal(jobs.length,0,'Travel along the route uses guidance, without another search');
+    c.activeRoute.guidance.offRouteDistance=30;
+    for(let i=0;i<10;i++)c.scheduleRouteRefresh(snapshot.location);
+    assert.equal(jobs.length,1,'Only one pending reroute');
+    jobs.shift()();await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(draws.length,2);assert.equal(clipboard.length,2,'Refreshing cannot overwrite clipboard');
+    broken=true;
+    await c.pathToNpc('Keeper',{raidInstance:false});await new Promise(resolve=>setImmediate(resolve));
+    assert.match(notices.at(-1),/Couldn’t copy.*44, 12/);assert.equal(draws.length,3,'Clipboard failure cannot prevent drawing');
+    broken=false;
+    c.npcRecordForName=()=>null;
+    map.resolveMapDestination=async()=>({ok:true,label:'Vault Keeper',destination:[23,46,0]});
+    map.pathTo=async()=>({ok:true,label:'Vault Keeper',routed:false,source:'map-label'});
+    await c.pathToNpc('Vault');await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(clipboard.at(-1),'/waypoint 46, 23, 0');
+    assert.equal(c.activeRoute.status,'marked');
+    const receive=vm.runInContext('(event=>{'+between(source,
+        'if (!activeRoute || npcNameKey(event.data.name)',"} else if (event.data?.type === 'eoz-route-cancelled'")+'})',c);
+    c.npcNameKey=value=>value.toLowerCase();
+    receive({data:{name:'Other target',distance:4}});
+    assert.equal(c.activeRoute.status,'marked');
+    const earlierX=c.activeRoute.lastRoutedLocation.x;
+    snapshot.location.x+=40;
+    map.pathTo=async()=>({ok:true,routed:false,searchPending:true});
+    await c.calculateActiveRoute({automatic:true});
+    assert.equal(c.activeRoute.lastRoutedLocation.x,earlierX,'Sharing an older search must preserve its /loc');
+    receive({data:{name:'Vault Keeper',distance:39,guidance:{active:true,offRouteDistance:40}}});
+    assert.equal(jobs.length,1,'Finishing the older path still queues a reroute if movement stopped');
+    receive({data:{name:'Vault Keeper',distance:6,guidance:{active:true,offRouteDistance:0}}});
+    assert.equal(c.activeRoute.status,'ready','A partial label accepts the validated path for its resolved destination');
+    assert.equal(waypointCommandForWorldLocation([2,null,3]),'');
+    assert.equal(wikiLocationToWorld(['',2]),null);
+}
+
 // Execute the actual route owner across each preparation await. Cancel and
 // replacement must abort before clearing/routing and before mutating a newer
 // route, including cancellation while the presentation update is pending.
@@ -404,6 +488,7 @@ for (const action of actions) {
     };
     const context = vm.createContext({
         activeRoute:route, routeRequestSerial:0, routeRefreshTimer:null, pack:{ meta:{ schemaVersion:3 } },
+        viewerZoneState:{zone:'',status:'idle'},overlaySession:{requestPublish(){}},
         settings:{ mapMode:'top' }, state:() => snapshot, embeddedViewerNeeded:() => true,
         zoneKey:value => String(value).toLowerCase(), npcNameKey:value => String(value).toLowerCase(),
         clearTimeout, renderMapRoutePlanner() {}, showNotice() {},
@@ -462,7 +547,7 @@ for (const outcome of ['load-failure', 'same-zone-supersession']) {
     const pending = h.context.calculateActiveRoute();
     if (outcome === 'same-zone-supersession') {
         await arrived.promise;
-        assert.equal(await h.context.syncZoneToViewer(false), true);
+        assert.equal(await h.context.syncZoneToViewer(false,true), true);
         blocked.resolve({ ok:true });
     }
     assert.equal(await pending, false);

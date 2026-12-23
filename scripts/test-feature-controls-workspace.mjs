@@ -245,7 +245,33 @@ async function native({root,temporary,profile,game,proof,screenshots,phase,expec
                 await run(()=>document.querySelector('[data-settings-topic="features"]').click());
                 assert.equal(await run(()=>document.activeElement.id),'settings-topic-features-title');assert.equal(await run(()=>document.querySelector('#settings-search').value),'');
                 await capture('feature-controls',1400,1050);await capture('feature-controls-narrow',1024,900);
-                for(const id of ids)await change(id,false);
+                // Use the tutorial's real controls for the second disable pass.
+                // The restart phase below checks the committed profile and consents.
+                const click=selector=>run(selector=>document.querySelector(selector).click(),selector);
+                await click('#replay-player-tour');
+                await click('[data-tour-skip-section]');
+                const completed=new Set();
+                for(let i=0;i<ids.length;i++){
+                    const id=await run(()=>document.querySelector('#player-tour').dataset.section);
+                    assert(ids.includes(id)&&!completed.has(id),'Each enabled tool gets one section: '+id);
+                    assert.equal(await run(()=>document.querySelector('.player-tour-choice').hidden),true);
+                    await click('[data-tour-forward]');
+                    assert(await run(()=>{const box=document.querySelector('[data-tour-disable]');return !box.checked&&box.getClientRects().length>0;}));
+                    await click('[data-tour-disable]');
+                    assert.equal((await state()).features[id],true,'Checking the option alone does not disable the tool');
+                    await click('[data-tour-forward]');
+                    await until(()=>run(id=>document.querySelector('#player-tour').dataset.section!==id&&
+                        document.querySelector('#feature-settings').getAttribute('aria-busy')==='false',id),'Tour advanced after saving '+id);
+                    completed.add(id);
+                    assert.deepEqual((await state()).features,Object.fromEntries(ids.map(key=>[key,!completed.has(key)])));
+                    assert.equal(await run(()=>document.querySelector('#zone-viewer').hasAttribute('src')),false);
+                    assert.equal((await run(()=>window.eyeOfZommCapture.status())).enabled,false,'Tour never starts capture');
+                }
+                assert.equal(await run(()=>document.querySelector('#player-tour').dataset.section),'tools');
+                await click('[data-tour-skip-section]');
+                assert.equal(await active(),'settings');
+                assert.equal(await run(()=>document.activeElement.id),'replay-player-tour');
+                mark('tour-settings',{disabled:[...completed],capture:false});
                 assert.deepEqual((await state()).features,Object.fromEntries(ids.map(id=>[id,false])));
             }
             await run(()=>window.eyeOfZommCharacterRepository.flush()).catch(()=>{});

@@ -134,8 +134,8 @@ export async function exportViewerCollisionGeometry(root, options = {}) {
                 bounds.max.y = Math.max(bounds.max.y, transformed[1]);
                 bounds.max.z = Math.max(bounds.max.z, transformed[2]);
             }
-            if (shouldCancel()) return null;
-            if (performance.now() - lastYield >= yieldEveryMs) {
+            if (!(vertex & 255) && shouldCancel()) return null;
+            if (!(vertex & 255) && performance.now() - lastYield >= yieldEveryMs) {
                 options.onProgress?.((recordIndex + vertex / record.vertexCount) / records.length * .65);
                 await yieldControl();
                 lastYield = performance.now();
@@ -144,27 +144,29 @@ export async function exportViewerCollisionGeometry(root, options = {}) {
         }
 
         for (let offset = 0; offset < record.indexCount; offset += 3) {
+            if (!(offset & 255)) {
+                if (shouldCancel()) return null;
+                if (performance.now() - lastYield >= yieldEveryMs) {
+                    options.onProgress?.(.65 + (recordIndex + offset / record.indexCount) / records.length * .35);
+                    await yieldControl();
+                    lastYield = performance.now();
+                    if (shouldCancel()) return null;
+                }
+            }
             sourceTriangles += 1;
-            const local = record.index
-                ? [record.index.getX(offset), record.index.getX(offset + 1), record.index.getX(offset + 2)]
-                : [offset, offset + 1, offset + 2];
-            if (record.reverseWinding) [local[1], local[2]] = [local[2], local[1]];
-            const triangle = local.map(value => Number(value) + vertexBase);
-            if (local.some(value => !Number.isInteger(Number(value)) || value < 0 || value >= record.vertexCount) ||
-                triangle.some(value => !validVertices[value]) || triangleIsDegenerate(positions, ...triangle)) {
+            const ia = record.index ? Number(record.index.getX(offset)) : offset;
+            const ib = record.index ? Number(record.index.getX(offset + 1)) : offset + 1;
+            const ic = record.index ? Number(record.index.getX(offset + 2)) : offset + 2;
+            const a = ia + vertexBase, b = ib + vertexBase, c = ic + vertexBase;
+            if (!Number.isInteger(ia) || !Number.isInteger(ib) || !Number.isInteger(ic) ||
+                Math.min(ia, ib, ic) < 0 || Math.max(ia, ib, ic) >= record.vertexCount ||
+                !validVertices[a] || !validVertices[b] || !validVertices[c] || triangleIsDegenerate(positions, a, b, c)) {
                 skippedTriangles += 1;
                 continue;
             }
-            indices[indexOffset++] = triangle[0];
-            indices[indexOffset++] = triangle[1];
-            indices[indexOffset++] = triangle[2];
-            if (shouldCancel()) return null;
-            if (performance.now() - lastYield >= yieldEveryMs) {
-                options.onProgress?.(.65 + (recordIndex + offset / record.indexCount) / records.length * .35);
-                await yieldControl();
-                lastYield = performance.now();
-                if (shouldCancel()) return null;
-            }
+            indices[indexOffset++] = a;
+            indices[indexOffset++] = record.reverseWinding ? c : b;
+            indices[indexOffset++] = record.reverseWinding ? b : c;
         }
         vertexBase += record.vertexCount;
     }
@@ -175,7 +177,7 @@ export async function exportViewerCollisionGeometry(root, options = {}) {
         coordinateSystem:COLLISION_COORDINATE_SYSTEM,
         units:'eq-units',
         positions,
-        indices:indices.slice(0, indexOffset),
+        indices:indexOffset === indices.length ? indices : indices.slice(0, indexOffset),
         offMeshConnections:[],
         agent:{ maxClimb:MAX_NAVIGATION_CLIMB_Z },
         bounds,
@@ -249,7 +251,7 @@ export async function cropCollisionGeometryForRoute(geometry, points, options = 
     const triangleCount = Math.floor(geometry.indices.length / 3);
 
     for (let offset = 0; offset + 2 < geometry.indices.length; offset += 3) {
-        if (shouldCancel()) return { ok:false, reason:'cancelled' };
+        if (!(offset & 255) && shouldCancel()) return { ok:false, reason:'cancelled' };
         const a = geometry.indices[offset] * 3;
         const b = geometry.indices[offset + 1] * 3;
         const c = geometry.indices[offset + 2] * 3;
@@ -267,7 +269,7 @@ export async function cropCollisionGeometryForRoute(geometry, points, options = 
                 };
             }
         }
-        if (performance.now() - lastYield >= yieldEveryMs) {
+        if (!(offset & 255) && performance.now() - lastYield >= yieldEveryMs) {
             options.onProgress?.((offset / Math.max(1, geometry.indices.length)) * .65);
             await yieldControl();
             lastYield = performance.now();
@@ -295,7 +297,7 @@ export async function cropCollisionGeometryForRoute(geometry, points, options = 
             maximumY = Math.max(maximumY, geometry.positions[source + 1]);
             targetVertex += 1;
         }
-        if (performance.now() - lastYield >= yieldEveryMs) {
+        if (!(selectedIndex & 255) && performance.now() - lastYield >= yieldEveryMs) {
             if (shouldCancel()) return { ok:false, reason:'cancelled' };
             options.onProgress?.(.65 + selectedIndex / selected.length * .35);
             await yieldControl();

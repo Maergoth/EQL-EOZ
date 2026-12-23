@@ -27,7 +27,11 @@ async function run({root,temporary,packagedRoot,hoverHtml,baselineHtml,scaleFact
     const ocr=new (require(path.join(sourceRoot,'desktop','ocr-service.cjs')).OcrService)({packaged:Boolean(packagedRoot),resourcesPath:packagedRoot?path.dirname(packagedRoot):process.resourcesPath});
     const recognize=ocr.recognize.bind(ocr),ocrTimes=[],ocrReads=[],records=[],admissions=[],submissions=[],stages=[];let gateNext=false,releaseGate,gateStarted,captureStages=false,frameRate=null,renderGeometry=null,lastSubmittedPng=null,lastRejectedPng=null;
     ocr.recognize=async(...args)=>{if(gateNext){gateNext=false;await new Promise(resolve=>{releaseGate=resolve;gateStarted?.();});}const started=Date.now();try{const read=await recognize(...args);if(captureStages){ocrReads.push({layout:args[1]?.layout||'sparse',size:electron.nativeImage.createFromBuffer(args[0]).getSize(),text:read.text?.slice(0,600),words:read.words?.slice(0,12)});if(ocrReads.length>12)ocrReads.shift();}return read;}finally{ocrTimes.push(Date.now()-started);}};
-    const host=new CaptureHost({readingEnabled:true,electron,ocr,origin,getMainWindow:()=>main,onObservation:value=>{records.push(value);resolveObservation(value);}});
+    // Validate the exact native image handed to the clipboard without ever
+    // reading or replacing the user's clipboard, even if the watchdog fires.
+    let copiedImage=null;
+    const isolatedElectron=Object.create(electron,{clipboard:{value:{writeImage(image){copiedImage=image;}}}});
+    const host=new CaptureHost({readingEnabled:true,electron:isolatedElectron,ocr,origin,getMainWindow:()=>main,onObservation:value=>{records.push(value);resolveObservation(value);}});
     // A synthetic two-color strip outside the tooltip acknowledges the pixels
     // that crossed the actual native stream. It is never supplied to OCR as a
     // name/result, and a previous frame's heartbeat cannot satisfy a new stage.
@@ -54,8 +58,6 @@ async function run({root,temporary,packagedRoot,hoverHtml,baselineHtml,scaleFact
     // Allow500ms scheduling headroom while holding each examine pane3.5s.
     const examineExposureMs=3500,maximumChangedCaptureMs=2500;
     const commit=()=>game.webContents.executeJavaScript('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
-    const previousClipboard={text:electron.clipboard.readText(),html:electron.clipboard.readHTML(),rtf:electron.clipboard.readRTF()};
-    const previousImage=electron.clipboard.readImage();if(!previousImage.isEmpty())previousClipboard.image=previousImage;
     const watchdog=setTimeout(()=>{console.error('Native capture watchdog:',JSON.stringify(diagnostics()));app.exit(1);},60000);
     try{
         const sources=await host.listSources(),source=sources.find(source=>source.name==='EverQuest Synthetic Capture Fixture');
@@ -72,7 +74,7 @@ async function run({root,temporary,packagedRoot,hoverHtml,baselineHtml,scaleFact
         if(cropped.subject.name!=='Synthetic Test Blade +3'||cropped.input.region.x<1||cropped.input.region.width>=cropped.input.sourceSize.width)throw new Error('Calibrated native capture did not preserve crop provenance.');
         await host.setRegion({region:null,sourceId:preview.sourceId,sessionId:preview.sessionId});
         await host.captureScreenshot({sourceId:source.id});
-        if(electron.clipboard.readImage().isEmpty())throw new Error('The synthetic screenshot was not copied.');
+        if(!copiedImage||copiedImage.isEmpty()||copiedImage.toPNG().length<8)throw new Error('The synthetic screenshot was not copied.');
         // Hold the first real OCR invocation while the authorized native stream
         // sees three stable examine tooltips at the production 1FPS cadence.
         // No pixel fixture is sent by IPC.
@@ -116,7 +118,13 @@ async function run({root,temporary,packagedRoot,hoverHtml,baselineHtml,scaleFact
         const acquisitions=[...new Set(cadence)].sort((a,b)=>a-b);if(acquisitions.some((at,index)=>index&&at-acquisitions[index-1]<1000))throw Error('The native source exceeded one PNG acquisition per second.');
         captureStages=false;const devicePixelRatio=await game.webContents.executeJavaScript('devicePixelRatio');
         console.log('EOZ_TRANSIENT_CAPTURE='+JSON.stringify({ok:true,purpose:'contribution-stable-examine',tooltips:3,stableExamineExposureMs:examineExposureMs,timingBudgetReason:'two independent1FPS clocks plus500ms scheduling headroom',realWindowStream:true,offlineOcr:true,heldFirstRead:true,queuedBeforeRelease:cadence.length,originalCaptureTime:true,ownerAndGeneration:true,requestedFrameRate:1,actualFrameRate:frameRate,requestedScaleFactor:scaleFactor,devicePixelRatio,stages,maximumChangedTooltipDrawToCaptureMs:maximumChangedCaptureMs,nativeAcknowledgmentTimeoutMs:5000,maximumPngRate:1,maximumQueuedFrames:12,maximumQueuedBytes:48*1024*1024,ocrCalls:ocrTimes.length,ocrMeanMs:Math.round(ocrTimes.reduce((sum,value)=>sum+value,0)/ocrTimes.length),ocrMaxMs:Math.max(...ocrTimes)}));
-        await host.pause();await game.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(baselineHtml));await commit();
+        await host.pause();
+        console.log('Hover reader paused. Loading the synthetic character window.');
+        await game.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(baselineHtml));
+        // Restore the fixture to view before waiting for the first new frame,
+        // just as when switching to the hover fixture above.
+        game.showInactive();await commit();
+        console.log('Character window painted. Starting the character reader.');
         await host.start({mode:'character',sourceId:source.id,sessionId:'native-character-stats'});const baselineGeneration=host.generation;
         await until(()=>records.some(record=>record.subject.kind==='character'&&record.input?.captureGeneration===baselineGeneration),'Initial NoEquipment stat frame was not recognized');const phaseCutoff=Date.now();
         // A retained pre-cutoff frame can spend seven seconds in Windows IPC,
@@ -131,9 +139,9 @@ async function run({root,temporary,packagedRoot,hoverHtml,baselineHtml,scaleFact
         await host.stop({mode:'character'});
         if(host.captureWindow||host.ocr.worker||host.owner)throw new Error('Capture Stop retained a source or OCR worker.');
         const history=await host.journal.read();if(history.records.length<1)throw new Error('Native observation was not journaled.');
-        console.log(`Native ${packagedRoot?'packaged ASAR':'source'} persistent capture -> local OCR -> calibration preview/region -> character observation -> private journal -> clipboard -> Stop passed.`);
+        console.log(`Native ${packagedRoot?'packaged ASAR':'source'} persistent capture -> local OCR -> calibration preview/region -> character observation -> private journal -> isolated clipboard -> Stop passed.`);
     }catch(error){await saveFailurePixels().catch(captureError=>console.error('Native failure diagnostics:',String(captureError?.message||captureError)));throw error;}
-    finally{releaseGate?.();clearTimeout(watchdog);await host.dispose();electron.clipboard.write(previousClipboard);game.destroy();main.destroy();await new Promise(done=>server.close(done));}
+    finally{releaseGate?.();clearTimeout(watchdog);await host.dispose();game.destroy();main.destroy();await new Promise(done=>server.close(done));}
     app.exit(0);
 }
 try{

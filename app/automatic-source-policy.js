@@ -70,7 +70,7 @@ function explicitBasicEquipment(record){
     }
     return weightSeen&&slotSeen&&baseSeen&&[...stats.keys()].every(name=>seen.has(name));
 }
-const KNOWN_CARD_FIELDS=new Set(['itemname','statsblock','dropsfrom','drops_from','lucy_img_ID','lucy_img_id','icon','icon_id','notes','soldby','merchant_value','recipes','relatedquests','foraged']);
+const KNOWN_CARD_FIELDS=new Set(['itemname','statsblock','dropsfrom','drops_from','lucy_img_ID','lucy_img_id','icon','icon_id','notes','soldby','merchant_value','recipes','relatedquests','foraged','Neg']);
 const CONTEXT_TEMPLATES=new Set(['ItemWhereTable','ItemWhereRow','Loc','VeliousGray','Era']);
 const templateKey=value=>{const [first,...rest]=value.trim().replace(/^Template\s*:/i,'').replace(/_/g,' ');return first?first.toUpperCase()+rest.join(''):'';};
 function templateParts(body){
@@ -112,6 +112,8 @@ function liveCardMatches(record,page,predicate){
         const stats=fields.filter(field=>field.name==='statsblock'),name=fields.find(field=>field.name==='itemname');if(stats.length!==1||!stats[0].value.trim()||!name?.value.trim())return false;
         if(names.includes('dropsfrom')&&names.includes('drops_from'))return false;
         const literal=page.content.slice(templates[0].start,templates[0].end).replace(/<!--[\s\S]*?(?:-->|$)/g,'');if(/<\/?(?:nowiki|pre|source|syntaxhighlight|ref|code)\b/i.test(literal))return false;
+        const neg=fields.find(field=>field.name==='Neg')?.value.trim().toLowerCase()||'';
+        if(!['','yes','no'].includes(neg)||(neg==='yes')!==(record.amplifyNegatives===true))return false;
         if(fields.some(field=>!KNOWN_CARD_FIELDS.has(field.name)&&field.value.trim()))return false;
         if(fields.some(field=>field.name.toLowerCase()!=='statsblock'&&!literalContext(field.value)))return false;
         if(fields.some(field=>['itemname','lucy_img_id','icon','icon_id'].includes(field.name.toLowerCase())&&/\{\{|\}\}/.test(field.value)))return false;

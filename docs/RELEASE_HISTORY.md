@@ -1,5 +1,114 @@
 # Browsable release history
 
+The 1.1.10 Windows Electron captures use a disposable synthetic profile
+and the public Kunark catalog with outbound requests blocked. The Items
+comparison and the Character picker show Brokenskull Club on Gnoll Slayer.
+The 1.1.9 source tag was held before distribution for the startup fix.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.10/club.png` | 843 × 518 | `b87878df233236b6467cc497d2f4b26dda2a8847904996a01fb1e2718a051a3b` |
+| `1.1.10/picker.png` | 950 × 903 | `f136364326177ebee50ef9a87c96c9e790598a8abdbf0deb8b94de807ed352a9` |
+
+The 1.1.9 capture shows the narrowed slots and classes when comparing
+Gnoll Slayer (final) with three primary weapons. A hidden Windows Electron
+window used a synthetic Warrior and Necromancer profile, the public Kunark
+catalog and blocked external requests.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.9/slots.png` | 843 × 623 | `58e5b5ea04a5339eb7321871b9a66341ec4ddd341c925347f9edc5ee64519539` |
+
+The 1.1.8 capture shows **Log in to wiki** and the privacy notice in
+**Contribute to Wiki**. A hidden Windows Electron window used a disposable
+profile, a synthetic signed-out wiki response and blocked external requests.
+The source window measured 1260 × 960 with 14px text.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.8/sign-in.png` | 982 × 105 | `e4faa21a0336d5bac883886e47b72ef5eb82b7800a0a425bda537ccd07694eb0` |
+
+The 1.1.7 capture shows how three donors narrow the five classes that can
+equip Hammer of Exoneration. The selected Rod of Annihilation leaves only
+Necromancers eligible. The capture used a synthetic Warrior and Necromancer
+profile, the public Kunark catalog and a hidden Windows Electron window
+with external network access blocked.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.7/restrictions.png` | 843 × 623 | `eccdbd5a18af3340e7981bc3dd321ccaea39d087a149fd0bd7cd99c789411361` |
+
+The 1.1.6 capture shows a Warrior and Necromancer comparing Hammer of
+Exoneration donors in a single list. The hidden Windows Electron window
+used a synthetic character profile and the public Kunark catalog with
+external network access blocked.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.6/combination.png` | 843 × 593 | `d7e3028dd911984ae71278f75591448da6997e2140454b482b9cccad001a02b0` |
+
+The 1.1.5 capture shows the existing Wiki data panel in a hidden Windows
+Electron window using the shipped Settings markup and stylesheet, sample
+catalog state and blocked external network access.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.5/device.png` | 960 × 660 | `68b243bee567959222a285cdfb5e948f4a3d4c9ef6b4744a46159b7b09dda538` |
+
+The 1.1.4 capture shows a Necromancer comparing Hammer of Exoneration
+with its best damage donors. It uses the public Kunark catalog and a
+synthetic Windows Electron profile with external network access blocked.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.4/donors.png` | 843 × 593 | `ad8e07a6864d2c86804899c9a7e2b36ce3ef0b505685a756354db24f8894662b` |
+
+The 1.1.3 image shows the Items comparison for Gnoll Slayer (final) and Arydryidriyorn in Windows Electron. It uses a synthetic ranger and the public catalog with network requests blocked.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.3/amplification.png` | 858 × 398 | `c1046029fa15229b889486fa71d5904ffcbf75d426aa99a3fa562ec83156fb5e` |
+
+The 1.1.2 capture shows the NPC view with the Froglok Ilis Knight spell
+list open. It was captured in Windows Electron using the offline Rowan
+profile, the local catalog and the NPC view in the planning preview.
+It contains no player logs or game files.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.2/spells.png` | 1160 × 755 | `dd62b041eaff4d4066ee4394ea321f68743571ca5671e588edb5bddcb0c7c47b` |
+
+The 1.1.1 illustration shows the second Live Map page with its optional
+choice unchecked. The Windows Electron capture used the synthetic Rowan
+profile and the offline tour check in `scripts/preview-planning.cjs`.
+The release version was displayed during capture. No game files or
+personal logs were used.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.1/tour.png` | 1160 × 755 | `2f1d1ec95685ed631dce993120dbe6dbeac8b57dbfd6909367a705af49e201b8` |
+
+The two 1.1.0 illustrations are native captures from a hidden Windows
+Electron window. A disposable profile used the synthetic Rowan and
+Vault Keeper fixtures from `scripts/preview-planning.cjs`, with an added
+timed heal and incoming hits for the recap. External data requests were
+blocked. The Items capture shows both ring slots and a banked copy.
+The Combat capture shows four events in the final ten seconds.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.0/ring.png` | 1382 × 653 | `30349d599210198f49c292253fbde6d748430f34ae4d75a35003ec012d8a3f3c` |
+| `1.1.0/recap.png` | 951 × 321 | `b8721f3659210d43706880afaaa20033372cd569e830b8bbbac90144ebb011bf` |
+
+The 1.0.28 illustration uses the Character catalog component and app styles
+in a hidden Windows Electron window with a disposable profile and external
+requests blocked. The synthetic Glassthorn Band has `amplifyNegatives` set.
+At +11, checking Amplified changed HP from −52 to −57 and AC from 42 to 46.
+The catalog fit at widths of 480, 820 and 1400 pixels. Adding the selected
+item preserved the flag and the Amplification choice. The 821 × 651 capture
+`1.0.28/amplified.png` has SHA-256
+`ac19b0835c7682ee0560d2856c4fdc3c3c6c4379088e3e5031a8f449512c7d99`.
+
 The 1.0.27 visit question uses the same isolated Electron fixture as the
 source review below. The 480-pixel window with 150% text supplied the
 668 × 359 capture `1.0.27/zone-visit.png`, SHA-256
@@ -503,6 +612,29 @@ browsable. This is a mandatory future release gate, not a reminder to overwrite
 the same four images.
 
 ## Validation
+
+The 1.1.10 Windows picker retained a query entered before catalog load,
+then showed the matching club, excluded two ranged-only items, accepted
+Blackstone Maul and left an unrelated Exaltation socket unchanged.
+
+The 1.1.9 Windows Electron check reproduced the image hash. The release
+viewer loaded 1.1.8 at 1100 × 850 with 10px text and 1.1.9 at 1002 × 900
+with 20px text, both without horizontal overflow. The Items search kept
+Brokenskull Club as Primary only and excluded Antonian Javelin.
+
+The 1.1.8 Windows Electron check reproduced the image hash on a second
+capture. **What's new** loaded 1.1.8, then 1.1.7 at 1100 × 850 with 10px
+text and 1.1.8 again at 1002 × 900 with 20px text. Both images loaded
+without horizontal overflow. **Open Contribute** returned to the sign-in
+control. The fixture did not attempt a live login.
+
+The 1.1.7 Windows Electron check verified all three class labels and
+reproduced the same image hash across three captures. Search showed no
+restriction for Cracked Staff or Burnished Wooden Stave and restored
+**NEC only** for Rod of Annihilation. In **What's new**, the viewer loaded
+1.1.6 at 1100 × 850 with 10px text and 1.1.7 at 1002 × 900 with 20px text.
+Neither view required horizontal scrolling. **Open Items** returned to
+the comparison.
 
 `node tests/whats-new.mjs`, `node scripts/check-release-history.mjs` and
 `node scripts/check-release.mjs` passed after recovery. Tests cover manual-only

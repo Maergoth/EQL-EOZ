@@ -1,3 +1,6 @@
+import { mountParseOptions } from './combat-review.js';
+import {spellRows} from './spell-loot.js';
+import { starMarkup,deltas } from './plan-markup.js';
 // A lightweight native-window renderer. Session ownership and all log reads stay
 // in the main app; opening or reloading a panel cannot create another parser.
 import { applyAppearance } from './appearance.js';
@@ -17,7 +20,8 @@ const TAB_LABELS = { overview:'Overview', damage:'Damage', healing:'Healing', ta
 const CON_KEYS = new Set(['gray', 'green', 'light-blue', 'blue', 'white', 'yellow', 'red']);
 export const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
 const number = value => Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0;
-const fmt = value => number(value).toLocaleString(undefined, { maximumFractionDigits:1 });
+const displayNumber = new Intl.NumberFormat(undefined, {maximumFractionDigits:1});
+const fmt = value => displayNumber.format(number(value));
 const conKey = value => CON_KEYS.has(typeof value === 'object' ? value?.key : value) ? (value?.key || value) : 'unknown';
 const empty = message => `<div class="empty">${escapeHtml(message)}</div>`;
 const attr = escapeHtml;
@@ -63,7 +67,7 @@ export function parseView(parse = {}, scope = 'live', tab = 'damage') {
         events:session ? (parse.recentEvents || []).slice(0, 40) : events.slice().reverse().slice(0, 40),
         available:session || Boolean(chosen), truncated:!aggregate && (session && total > recordedTotal || Boolean(chosen?.eventsTruncated)), feedTruncated:session || Boolean(chosen?.eventsTruncated) };
 }
-export function renderParseContent(view, expanded = new Set()) {
+export function renderParseContent(view, expanded = new Set(), overview = {}) {
     if (view.tab === 'session') {
         const s = view.stats;
         const rows = [['Damage',fmt(s.totalDamage)],['Healing',fmt(s.totalHealing)],['Damage taken',fmt(s.totalTaken)],['AA Gained',fmt(s.totalAaGained)],['Own kills',fmt(s.totalOwnKills)],['Items looted',fmt(s.totalLoot),'drops'],['Encounters',fmt(s.encounterCount ?? s.encounters?.length)]];
@@ -71,11 +75,7 @@ export function renderParseContent(view, expanded = new Set()) {
         rows.push(['Session elapsed',durationLabel(number(s.sessionSeconds) * 1000)]);
         return '<div class="session-actions"><button type="button" data-new-session>New session</button><span>Split the parse here<span data-feature-ui="triggers">; keep your running triggers</span>.</span></div>' + summaryRows(rows, 'Whole session');
     }
-    if (view.tab === 'overview') {
-        if (!view.available) return empty('Waiting for combat…');
-        const rows = view.combatants.length ? view.combatants : [{name:view.character,...view.metrics}];
-        return `<table class="meter-table overview-table" aria-label="Logged combatants overview"><thead><tr><th>Name</th><th>Damage</th><th>DPS</th><th>Heal</th><th>Taken</th></tr></thead><tbody>${rows.map((row,index) => `<tr title="Logged actions; names do not imply player or NPC status" style="--amount:${rows[0]?.damage ? Math.min(100,number(row.damage) / number(rows[0].damage) * 100).toFixed(1) : 0}%"><td class="meter-name" title="${attr(row.name)}"><span class="meter-rank">${index + 1}</span><span class="meter-label">${escapeHtml(row.name)}</span></td><td>${fmt(row.damage)}</td><td>${fmt(row.dps)}</td><td>${fmt(row.healing)}</td><td>${fmt(row.taken)}</td></tr>`).join('')}</tbody></table>` + combatantCaption(view);
-    }
+    if (view.tab === 'overview') return renderOverview(view,overview);
     if (view.combatants.length && ['damage','healing','taken'].includes(view.tab)) return renderCombatantDetails(view,expanded) + (view.tab === 'healing' ? summaryRows([['Rune capacity granted',fmt(view.metrics.runeCapacity)]], 'Your rune capacity granted') + '<div class="meter-caption">Logged capacity granted; damage absorbed is not measured. Excluded from healing and HPS.</div>' : '') + combatantCaption(view);
     const metric = TAB_LABELS[view.tab] || 'Damage';
     const heading = view.tab === 'taken' ? 'Attacker' : 'Ability';
@@ -90,15 +90,69 @@ export function renderParseContent(view, expanded = new Set()) {
 function combatantCaption(view) {
     return view.stats.encounterHistoryLimited ? '<div class="meter-caption">Encounter history was regrouped from retained events. Older encounter details may be incomplete; whole-session combatant totals are retained.</div>' : '';
 }
+const METRIC_RATES = {damage:'dps',healing:'hps',taken:'dtps'};
+const actorMetrics = actor => Object.keys(METRIC_RATES).filter(metric=>number(actor[metric])||number(actor[metric+'Hits']));
+const rateLabel = (view,metric) => metric==='damage'&&view.activeDps?'Active DPS':METRIC_RATES[metric].toUpperCase();
+
+function actorBreakdown(view,actor,metric,all) {
+    const rows = actor.breakdowns?.[metric] || [], amount = number(actor[metric]), hits = number(actor[metric+'Hits']);
+    const rate=rateLabel(view,metric), active=metric==='damage'&&actor.activeSeconds;
+    const seconds=active || (metric==='damage' && view.scope==='session' && !actor.combined && actor.name.toLowerCase()===view.character.toLowerCase()
+        ? number(view.stats.sessionSeconds) : view.combatantSeconds);
+    const parts=[all ? fmt(amount/all*100)+'% of '+(metric==='taken'?'damage taken':'logged '+metric) : '',hits?fmt(hits)+(hits===1?' hit':' hits'):'',
+        hits?'Avg '+fmt(amount/hits):'',seconds?durationLabel(seconds*1000)+(active?' active':''):''].filter(Boolean);
+    return `<div class="actor-facts">${parts.map(text=>`<span>${text}</span>`).join('')}</div>
+        ${rows.length?`<table class="meter-table actor-breakdown" aria-label="${attr(actor.name)} ${TAB_LABELS[metric]} breakdown">
+        <thead><tr><th>${metric==='taken'?'Attacker':'Ability'}</th><th>${TAB_LABELS[metric]}</th><th>${rate}</th><th>%</th><th>Hits</th><th>Avg</th></tr></thead>
+        <tbody>${rows.map(row=>{
+            const total=number(row.total), count=number(row.count);
+            return `<tr style="--amount:${rows[0]?.total ? (total / number(rows[0].total) * 100).toFixed(1) : 0}%">
+                <td class="meter-name">${escapeHtml(row.name)}</td><td>${fmt(total)}</td>
+                <td>${seconds?fmt(total/seconds):'—'}</td><td>${amount?fmt(total/amount*100)+'%':'—'}</td>
+                <td>${count?fmt(count):'—'}</td><td>${count?fmt(total/count):'—'}</td></tr>`;
+        }).join('')}</tbody></table>` : empty('No breakdown recorded.')}`;
+}
+
+function renderOverview(view,{inspected,sort='damage',ascending=false}) {
+    if (!view.available) return empty('Waiting for combat…');
+    const columns={name:'Name',damage:'Damage',dps:rateLabel(view,'damage'),healing:'Heal',taken:'Taken'};
+    const rows=view.combatants.length ? view.combatants.slice() : [{name:view.character,...view.metrics}];
+    rows.sort((a,b)=>(ascending?1:-1)*(sort==='name'?a.name.localeCompare(b.name):number(a[sort])-number(b[sort])));
+    const peak=Math.max(0,...rows.map(row=>number(row[sort==='name'?'damage':sort])));
+    const headers=Object.entries(columns).map(([key,label])=>{
+        const current=key===sort;
+        return `<th scope="col"${current?' aria-sort="'+(ascending?'ascending':'descending')+'"':''}>
+            <button type="button" data-parse-sort="${key}" data-parse-focus="sort:${key}" title="Sort by ${label}">${label}${current?ascending?' ↑':' ↓':''}</button></th>`;
+    }).join('');
+    return `<table class="meter-table overview-table" aria-label="Logged combatants overview"><thead><tr>${headers}</tr></thead><tbody>${rows.map((row,index)=>{
+        const metrics=actorMetrics(row), available=!!(row.breakdowns&&metrics.length);
+        const open=available&&inspected?.name===row.name;
+        const field=sort==='name'?'damage':sort;
+        const metric=open&&metrics.includes(inspected.metric)?inspected.metric:metrics[0];
+        const name=attr(row.name);
+        const label=`<span class="meter-rank">${index+1}</span><span class="meter-label">${name}</span>`;
+        const amount=key=>{
+            const m=key==='dps'?'damage':key, value=fmt(row[key]);
+            return available&&metrics.includes(m) ? `<td><button type="button" tabindex="-1" data-parse-metric="${m}" title="${name} · ${columns[key]} ${value}" class="${open&&metric===m?'is-selected':''}">${value}</button></td>` : `<td>${value}</td>`;
+        };
+        return `<tr data-parse-actor="${name}" style="--amount:${peak?(number(row[field])/peak*100).toFixed(1):0}%">
+            <td class="meter-name">${available?`<button type="button" class="actor-toggle" aria-expanded="${open}" data-parse-focus="actor:${name}" aria-label="${name} breakdown" title="${name}">${label}</button>`:label}</td>
+            ${amount('damage')}${amount('dps')}${amount('healing')}${amount('taken')}</tr>
+            ${open?`<tr class="actor-inspection" data-parse-actor="${name}"><td colspan="5">
+                <div class="actor-switch"><strong>${name}</strong>
+                ${metrics.map(m=>`<button type="button" aria-pressed="${m===metric}" data-parse-metric="${m}" data-parse-focus="${m}:${name}">${TAB_LABELS[m]}</button>`).join('')}</div>
+                ${actorBreakdown(view,row,metric,rows.reduce((sum,a)=>sum+number(a[metric]),0))}</td></tr>`:''}`;
+    }).join('')}</tbody></table>` + combatantCaption(view);
+}
+
 function renderCombatantDetails(view, expanded) {
-    const metric = view.tab, rateKey = {damage:'dps',healing:'hps',taken:'dtps'}[metric], rateLabel = {damage:'DPS',healing:'HPS',taken:'DTPS'}[metric];
-    const actors = view.combatants.filter(row => number(row[metric]) > 0 || number(row[`${metric}Hits`]) > 0).slice().sort((a,b) => number(b[metric]) - number(a[metric]));
+    const metric=view.tab, rateKey=METRIC_RATES[metric];
+    const actors = view.combatants.filter(row => number(row[metric]) > 0 || number(row[`${metric}Hits`]) > 0).sort((a,b) => number(b[metric]) - number(a[metric]));
     const total = actors.reduce((sum,row) => sum + number(row[metric]),0);
     if (!actors.length) return empty('No recorded actions.');
-    return `<div class="combatant-columns" aria-hidden="true"><span>Combatant · expand</span><span>${TAB_LABELS[metric]}</span><span>${rateLabel}</span></div>` + actors.map(actor => {
-        const key = JSON.stringify([view.scope,view.scope === 'session' ? null : view.encounterId,view.tab,actor.name]), rows = actor.breakdowns?.[metric] || [];
-        const seconds = metric === 'damage' && view.scope === 'session' && actor.name?.toLowerCase() === view.character.toLowerCase() ? number(view.stats.sessionSeconds) : view.combatantSeconds;
-        return `<details class="combatant-details" data-combatant-key="${attr(key)}"${expanded.has(key) ? ' open=""' : ''}><summary title="${attr(actor.name)} · ${fmt(total ? number(actor[metric]) / total * 100 : 0)}% of logged ${metric}"><span class="combatant-name">${escapeHtml(actor.name)}</span><strong>${fmt(actor[metric])}</strong><span>${fmt(actor[rateKey])}</span></summary><table class="meter-table" aria-label="${attr(actor.name)} ${TAB_LABELS[metric]} breakdown"><thead><tr><th>${metric === 'taken' ? 'Attacker' : 'Ability'}</th><th>${TAB_LABELS[metric]}</th><th>${rateLabel}</th><th>%</th><th>Hits</th></tr></thead><tbody>${rows.map((row,index) => `<tr style="--amount:${rows[0]?.total ? (number(row.total) / number(rows[0].total) * 100).toFixed(1) : 0}%"><td class="meter-name" title="${attr(row.name)}"><span class="meter-rank">${index + 1}</span><span class="meter-label">${escapeHtml(row.name)}</span></td><td>${fmt(row.total)}</td><td>${seconds ? fmt(number(row.total) / seconds) : '—'}</td><td>${fmt(number(actor[metric]) ? number(row.total) / number(actor[metric]) * 100 : 0)}%</td><td>${fmt(row.count)}</td></tr>`).join('')}</tbody></table></details>`;
+    return `<div class="combatant-columns" aria-hidden="true"><span>Combatant</span><span>${TAB_LABELS[metric]}</span><span>${rateLabel(view,metric)}</span></div>` + actors.map(actor => {
+        const key = JSON.stringify([view.scope,view.scope === 'session' ? null : view.encounterId,view.tab,actor.name]);
+        return `<details class="combatant-details" data-combatant-key="${attr(key)}"${expanded.has(key) ? ' open=""' : ''}><summary title="${attr(actor.name)}"><span class="combatant-name">${escapeHtml(actor.name)}</span><strong>${fmt(actor[metric])}</strong><span>${fmt(actor[rateKey])}</span></summary>${actorBreakdown(view,actor,metric,total)}</details>`;
     }).join('');
 }
 function summaryRows(rows, title) { return `<div class="summary-section">${escapeHtml(title)}</div><table class="summary-table"><tbody>${rows.map(([label,value,feature]) => `<tr${feature?` data-feature-ui="${attr(feature)}"`: ''}><td title="${label === 'Rune capacity granted' ? 'Logged capacity granted; damage absorbed is not measured.' : ''}">${escapeHtml(label)}</td><td>${escapeHtml(value)}</td></tr>`).join('')}</tbody></table>`; }
@@ -117,7 +171,7 @@ export const intelNpcKey = (npc, context = '') => {
     const intel = typeof context === 'object' && context ? context : {zone:context};
     return JSON.stringify([String(intel.zone || ''),Boolean(intel.myClassOnly),String(intel.packVersion || ''),String(intel.profileKey || ''),intelTierValue(intel.itemTier),String(npc?.id || npc?.name || ''),isRaidSource(npc)]);
 };
-export const intelTierValue = value => Math.max(0,Math.min(10,Math.trunc(Number(value)||0)));
+export const intelTierValue = value => Math.max(0,Math.min(11,Math.trunc(Number(value)||0)));
 const crawlDefeated = (npc,intel) => intel?.crawlEnabled === true && npc?.defeated === true;
 export const intelSectionKey = (intel,raid) => JSON.stringify([String(intel?.zone || ''),raid ? 'raid' : 'normal']);
 export function intelMobAction(command,npc,zone) {
@@ -130,12 +184,24 @@ export function renderItem(item = {}, index = 0, context = '') {
     const stats = Object.entries(item.stats || {}).filter(([,value]) => ['string', 'number'].includes(typeof value)).slice(0, 18);
     const statText=(key,value)=>key==='ACCURACY'&&itemAccuracyIsPercent(item)?`${Number(value)>0?'+':''}${value}%`:value;
     const hoverAttrs = `data-item-hover data-item-index="${index}" data-item-context="${attr(context)}" data-item-name="${attr(item.name || 'Unknown item')}" aria-describedby="intel-item-tooltip"`;
-    return `<div class="item-card"><div class="item-heading"><button type="button" class="item-icon-button" ${hoverAttrs} aria-label="${attr(`Stats for ${item.name || 'Unknown item'}`)}">${icon ? `<img class="item-icon" src="${attr(icon)}" alt="">` : '<span class="item-icon item-icon-placeholder" aria-hidden="true">◇</span>'}</button><div><button type="button" class="item-name" ${hoverAttrs}>${escapeHtml(item.name || 'Unknown item')}</button><div class="item-meta">${escapeHtml((item.slots || []).join(' · ') || 'Item')}${number(item.tier) ? ` · Tier ${number(item.tier)}` : ' · Base'}</div></div></div>${stats.length ? `<div class="item-stats">${stats.map(([key,value]) => `<span${isItemStatModified(item.baseStats?.[key],value,item.tier)?' class="is-scaled"':''}>${escapeHtml(characterItemboxStatLabel(key))} ${escapeHtml(statText(key,value))}</span>`).join(' · ')}</div>` : ''}</div>`;
+    return `<div class="item-card"><div class="item-heading">${item.advice?.trackable?starMarkup(item.name,item.name,item.advice.saved):''}<button type="button" class="item-icon-button" ${hoverAttrs} aria-label="${attr(`Stats for ${item.name || 'Unknown item'}`)}">${icon ? `<img class="item-icon" src="${attr(icon)}" alt="">` : '<span class="item-icon item-icon-placeholder" aria-hidden="true">◇</span>'}</button><div><button type="button" class="item-name" ${hoverAttrs}>${escapeHtml(item.name || 'Unknown item')}</button><div class="item-meta">${item.spellLevel?escapeHtml(item.spellLevel):escapeHtml((item.slots || []).join(' · ') || 'Item')}${item.spellLevel?'':number(item.tier) ? ` · Tier ${number(item.tier)}` : ' · Base'}</div></div></div>${item.advice?`<div class="plan-changes">${deltas(item.advice.changes||[])} ${escapeHtml(item.advice.owned||'')}${item.advice.needed?' · Needed':''}</div>`:''}${stats.length ? `<div class="item-stats">${stats.map(([key,value]) => `<span${isItemStatModified(item.baseStats?.[key],value,item.tier)?' class="is-scaled"':''}>${escapeHtml(characterItemboxStatLabel(key))} ${escapeHtml(statText(key,value))}</span>`).join(' · ')}</div>` : ''}</div>`;
 }
 export function renderItemTooltip(item = {}) {
     return catalogItemboxMarkup(item);
 }
-export function renderIntel(intel = {}, {query = '', expanded = new Set(), loading = new Set(), dropCache = new Map(), errors = new Map(), actionKey = '', collapsedSections = new Set()} = {}) {
+function intelSpells(npc, index, zone, cached, opened, error, key) {
+    if (!npc.spellLabel) return '';
+    const id = JSON.stringify([zone,npc.id || npc.name,isRaidSource(npc)]);
+    const rows = cached?.spells && spellRows(cached.spells,
+        row=>renderItem(cached.items[row.itemIndex],row.itemIndex,`intel:${index}`),
+        (row,label)=>`<button type="button" class="spell-link" data-spell="${attr(row.name)}" data-npc-action="wiki" data-npc-index="${index}">${label}</button>`);
+    const empty = error ? `<button type="button" class="show-more-drops" data-intel-retry="${attr(key)}">Retry loading spells</button>` :
+        cached ? 'No spells available.' : 'Loading spells…';
+    return `<details class="spell-loot" data-spell-source="${attr(id)}"${opened.has(id)?' open=""':''}>
+        <summary>${escapeHtml(npc.spellLabel)}</summary><div class="spell-list">${rows || empty}</div></details>`;
+}
+
+export function renderIntel(intel = {}, {query = '', expanded = new Set(), loading = new Set(), dropCache = new Map(), errors = new Map(), actionKey = '', collapsedSections = new Set(), openSpells = new Set()} = {}) {
     const needle = String(query).trim().toLocaleLowerCase();
     // Distances change as logged positions arrive. Keep the research list in a
     // stable name order while preserving the source index used by its actions.
@@ -148,19 +214,21 @@ export function renderIntel(intel = {}, {query = '', expanded = new Set(), loadi
             const defeated = crawlDefeated(npc,intel);
             const open = !defeated && expanded.has(key);
             const cached = dropCache.get(key);
-            const drops = Array.isArray(cached?.items) ? cached.items : Array.isArray(npc.drops) ? npc.drops : [];
+            const drops = Array.isArray(cached?.items) ? cached.items.slice(0,cached.total) : Array.isArray(npc.drops) ? npc.drops : [];
             const shown = defeated ? [] : open ? drops : drops.slice(0,3);
             const total = number(cached?.total ?? npc.dropCount ?? drops.length);
             const previewCount = Math.min(3,(npc.drops || []).length);
             const pending = open && loading.has(key) && drops.length < total;
             const focused = !defeated && Boolean(intel.focusedNpcId && String(npc.id || npc.name) === String(intel.focusedNpcId));
-            return `<article class="npc-row con-${conKey(npc.con)}${defeated ? ' is-defeated' : ''} ${focused ? 'is-focused' : ''}" data-intel-key="${attr(key)}" ${focused ? 'aria-current="true"' : ''}><div class="npc-summary${!defeated && actionKey === key ? ' is-actions-open' : ''}"><div class="npc-heading"><button type="button" class="npc-name" aria-label="${attr(defeated ? `${npc.name} · defeated in Crawl mode` : `Actions for ${npc.name}`)}" ${defeated ? 'disabled' : `aria-describedby="npc-actions-${index}"`}>${escapeHtml(npc.name)}</button>${raid ? '<span class="raid-source-badge">Raid</span>' : ''}<small>${npc.level || npc.levelMax ? `L${escapeHtml(npc.level || (npc.levelMin === npc.levelMax ? npc.levelMax : `${npc.levelMin}–${npc.levelMax}`))}` : ''}<span data-intel-distance-index="${index}">${Number.isFinite(npc.distance) ? ` · ${fmt(npc.distance)}u` : ''}</span></small></div><div class="npc-meta">${defeated ? 'Defeated · ' : ''}${npc.named ? 'Named' : npc.rare ? 'Rare' : 'NPC'} · ${knownDropLabel({...npc,drops,dropCount:total},intel.myClassOnly,shown.length)}${npc.waypoint ? ' · waypoint available' : ''}</div><div id="npc-actions-${index}" class="row-actions"${defeated ? ' hidden inert' : ''} role="group" aria-label="${attr(`Actions for ${npc.name}`)}"><button type="button" data-feature-ui="npcIntel" data-npc-action="details" data-npc-index="${index}">Details</button><button type="button" data-feature-ui="map" data-npc-action="route" data-npc-index="${index}" ${!intel.canRoute || !npc.waypoint ? 'disabled title="Enable maps and use a current logged location in the main app"' : ''}>Route</button><button type="button" data-feature-ui="map" data-npc-action="copy-waypoint" data-npc-index="${index}" ${!npc.waypoint ? 'disabled' : ''}>Copy /waypoint</button><button type="button" data-npc-action="wiki" data-npc-index="${index}">Wiki</button><button type="button" data-feature-ui="map" data-npc-action="map" data-npc-index="${index}" ${!npc.waypoint ? 'disabled title="No known location for this mob"' : 'title="Open native Map at this mob"'}>Map</button></div></div><div class="npc-drop-list" ${pending ? 'aria-busy="true"' : ''}>${shown.map((item,itemIndex) => renderItem(item,itemIndex,`intel:${index}`)).join('')}</div>${!defeated && total > previewCount ? `<button type="button" class="show-more-drops" data-intel-expand="${attr(key)}" data-npc-index="${index}" aria-expanded="${open}">${open ? 'Show Less' : `Show More (${Math.max(0,total - previewCount)})`}</button>` : ''}${pending ? '<div class="npc-meta">Loading remaining drops…</div>' : ''}${open && errors.has(key) ? `<div class="intel-drop-error" role="status">${escapeHtml(errors.get(key))}</div><button type="button" class="show-more-drops" data-intel-retry="${attr(key)}" data-npc-index="${index}">Retry loading drops</button>` : ''}</article>`;
+            return `<article class="npc-row con-${conKey(npc.con)}${defeated ? ' is-defeated' : ''} ${focused ? 'is-focused' : ''}" data-intel-key="${attr(key)}" ${focused ? 'aria-current="true"' : ''}><div class="npc-summary${!defeated && actionKey === key ? ' is-actions-open' : ''}"><div class="npc-heading"><button type="button" class="npc-name" aria-label="${attr(defeated ? `${npc.name} · defeated in Crawl mode` : `Actions for ${npc.name}`)}" ${defeated ? 'disabled' : `aria-describedby="npc-actions-${index}"`}>${escapeHtml(npc.name)}</button>${raid ? '<span class="raid-source-badge">Raid</span>' : ''}<small>${npc.level || npc.levelMax ? `L${escapeHtml(npc.level || (npc.levelMin === npc.levelMax ? npc.levelMax : `${npc.levelMin}–${npc.levelMax}`))}` : ''}<span data-intel-distance-index="${index}">${Number.isFinite(npc.distance) ? ` · ${fmt(npc.distance)}u` : ''}</span></small></div><div class="npc-meta">${defeated ? 'Defeated · ' : ''}${npc.saved?'★ Saved · ':''}${npc.needed?'Needed · ':''}${npc.lockout?escapeHtml(npc.lockout)+' · ':''}${npc.named ? 'Named' : npc.rare ? 'Rare' : 'NPC'} · ${knownDropLabel({...npc,drops,dropCount:total},intel.myClassOnly,shown.length)}${npc.waypoint ? ' · waypoint available' : ''}</div><div id="npc-actions-${index}" class="row-actions"${defeated ? ' hidden inert' : ''} role="group" aria-label="${attr(`Actions for ${npc.name}`)}"><button type="button" data-feature-ui="npcIntel" data-npc-action="details" data-npc-index="${index}">Details</button><button type="button" data-feature-ui="map" data-npc-action="route" data-npc-index="${index}" ${!intel.canRoute || !npc.waypoint ? 'disabled title="Enable route controls and choose an NPC with a known location"' : ''}>Route</button><button type="button" data-feature-ui="npcIntel" data-npc-action="copy-waypoint" data-npc-index="${index}" ${!npc.waypoint ? 'disabled' : ''}>Copy /waypoint</button><button type="button" data-npc-action="wiki" data-npc-index="${index}">Wiki</button><button type="button" data-feature-ui="map" data-npc-action="map" data-npc-index="${index}" ${!npc.waypoint ? 'disabled title="No known location for this mob"' : 'title="Open native Map at this mob"'}>Map</button></div></div><div class="npc-drop-list" ${pending ? 'aria-busy="true"' : ''}>${shown.map((item,itemIndex) => renderItem(item,itemIndex,`intel:${index}`)).join('')}</div>
+                ${defeated ? '' : intelSpells(npc,index,intel.zone,cached,openSpells,errors.has(key),key)}
+                ${!defeated && total > previewCount ? `<button type="button" class="show-more-drops" data-intel-expand="${attr(key)}" data-npc-index="${index}" aria-expanded="${open}">${open ? 'Show Less' : `Show More (${Math.max(0,total - previewCount)})`}</button>` : ''}${pending ? '<div class="npc-meta">Loading remaining drops…</div>' : ''}${open && errors.has(key) ? `<div class="intel-drop-error" role="status">${escapeHtml(errors.get(key))}</div><button type="button" class="show-more-drops" data-intel-retry="${attr(key)}" data-npc-index="${index}">Retry loading drops</button>` : ''}</article>`;
         }).join('') : `<div class="intel-empty">${needle ? 'No matching mobs.' : raid ? 'No raid-instance mobs in this zone.' : 'No matching named or rare mobs.'}</div>`}</div></section>`;
     }).join('');
 }
 export function panelMarkup(panel) {
     if (panel === 'parse') return `<nav class="parse-tabs" aria-label="Parse metrics">${TABS.map(tab => `<button type="button" data-tab="${tab}" aria-pressed="${tab === 'damage'}" class="${tab === 'damage' ? 'is-active' : ''}">${TAB_LABELS[tab]}</button>`).join('')}</nav><div id="parse-body"></div>`;
-    if (panel === 'intel') return '<div class="intel-controls"><div class="panel-toolbar intel-filter-row"><label class="intel-tier-label" for="intel-item-tier">Tier <output id="intel-item-tier-value" for="intel-item-tier">Base</output></label><input id="intel-item-tier" type="range" min="0" max="10" step="1" value="0" aria-label="Item level"><label class="intel-class-label"><input id="class-filter" type="checkbox"> My Class</label><label class="intel-crawl-label" title="Keep defeated mobs dimmed until the next zone entry"><input id="intel-crawl-mode" type="checkbox"> Crawl</label></div><input id="intel-search" class="intel-search" type="search" maxlength="160" placeholder="Find named or rare mob…" aria-label="Search named and rare mobs"><span id="intel-attention" class="sr-only" role="status" aria-live="polite"></span></div><div id="intel-body" class="intel-mob-list" role="region" aria-label="Named and rare mob loot"></div>';
+    if (panel === 'intel') return '<div class="intel-controls"><div class="panel-toolbar intel-filter-row"><label class="intel-tier-label" for="intel-item-tier">Tier <output id="intel-item-tier-value" for="intel-item-tier">Base</output></label><input id="intel-item-tier" type="range" min="0" max="11" step="1" value="0" aria-label="Item level"><label id="intel-amp-label" hidden><input type="checkbox" id="intel-amplified"> Amplified</label><label class="intel-class-label"><input id="class-filter" type="checkbox"> My Class</label><label class="intel-crawl-label" title="Keep defeated mobs dimmed until the next zone entry"><input id="intel-crawl-mode" type="checkbox"> Crawl</label></div><input id="intel-search" class="intel-search" type="search" maxlength="160" placeholder="Find named or rare mob…" aria-label="Search named and rare mobs"><span id="intel-attention" class="sr-only" role="status" aria-live="polite"></span></div><div id="intel-body" class="intel-mob-list" role="region" aria-label="Named and rare mob loot"></div>';
     if (panel === 'map') return '<div id="native-map-root"></div>';
     return '<div class="timer-display"><div id="timer-list"></div><div id="swing-body"></div></div>';
 }
@@ -200,6 +268,7 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
     document.body.dataset.panel = panel;
     $('#overlay-title').textContent = PANELS[panel]; document.title = `Eye of Zomm · ${PANELS[panel]}`;
     $('#panel-content').innerHTML = panelMarkup(panel);
+    const applyParseOptions=panel==='parse'?mountParseOptions($('#panel-menu'),()=>render()):null;
     if (panel === 'timers') {
         // The small PNUT-style dock is a display surface. Configuration and
         // timer management live in the main app; one hover button opens it.
@@ -209,7 +278,9 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
     let intelQuery = '', lastIntelFocus = '', lastIntelFocusEvent = '', draftIntelTier = null, intelActionKey = '', activeItemTooltip = null, itemTooltipHideTimer = null, lastParseSession = null;
     const expandedIntel = new Set(), collapsedIntelSections = new Set(), intelLoading = new Map(), intelDropCache = new Map(), intelErrors = new Map();
     const expandedCombatants = new Set();
-    let lastIntelContent='',lastSessionAvailability=null,intelDistances=[],intelDropRevision=0;
+    const overview={sort:'damage',ascending:false,inspected:null};
+    let overviewScope='',overviewMarkup='';
+    let lastPlanRevision, lastIntelContent='',lastSessionAvailability=null,intelDistances=[],intelDropRevision=0;
     const itemTooltipHover=createTooltipHover({show:showItemTooltip,valid:target=>!disposed && state.sessionAvailable===true && state.preferences?.visible!==false && target?.isConnected && !target.closest('[hidden]'),setTimeout,clearTimeout});
     const listeners = [];
     let resizeDrag=null,resizePending=null,resizeBusy=false;
@@ -272,6 +343,13 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
     }
     const currentIntelNpc = key => (session().intel?.npcs || []).find(npc => intelNpcKey(npc,session().intel) === key);
     const defeatedIntelNpc = npc => session().crawl?.enabled === true && npc?.defeated === true;
+    function onSpellToggle(event) {
+        const group = event.currentTarget;
+        if (!group.open || !group.isConnected) return;
+        const key = group.closest('[data-intel-key]').dataset.intelKey;
+        const npc = currentIntelNpc(key);
+        if (npc && !intelDropCache.has(key) && !intelErrors.has(key)) void loadIntelDrops(npc,key);
+    }
     async function loadIntelDrops(npc,key) {
         if (disposed || defeatedIntelNpc(npc) || state.sessionAvailable !== true || intelLoading.has(key) || !bridge?.action) return;
         const token = Symbol(key);
@@ -280,12 +358,12 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
             const result = await bridge.action('session:intel-drops',{npc:npc.name,zone:session().intel?.zone || session().zone,raidInstance:isRaidSource(npc)});
             if (disposed || intelLoading.get(key) !== token || !currentIntelNpc(key) || defeatedIntelNpc(currentIntelNpc(key))) return;
             if (!Array.isArray(result?.items)) throw new Error(result?.error || 'The remaining drops could not be loaded.');
-            intelDropCache.set(key,{items:result.items,total:number(result.total ?? result.items.length)});
+            intelDropCache.set(key,{items:result.items,total:number(result.total ?? result.items.length),spells:result.spells});
             intelDropRevision++;
             // Keep memory bounded across long sessions with many visited zones.
             while (intelDropCache.size > 80) intelDropCache.delete(intelDropCache.keys().next().value);
         } catch (error) {
-            if (!disposed && currentIntelNpc(key) && !defeatedIntelNpc(currentIntelNpc(key))) intelErrors.set(key,String(error?.message || 'The remaining drops could not be loaded.'));
+            if (!disposed && intelLoading.get(key)===token && currentIntelNpc(key) && !defeatedIntelNpc(currentIntelNpc(key))) intelErrors.set(key,String(error?.message || 'The remaining drops could not be loaded.'));
         } finally {
             if (intelLoading.get(key) === token) intelLoading.delete(key);
             if (!disposed && currentIntelNpc(key)) render();
@@ -300,7 +378,7 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
             if (disposed) return;
             if (next?.preferences) { state = next; render(); }
             if (next?.error) { report(String(next.error)); return; }
-            if (owner === request && priorNotice === noticeGeneration) report(command==='session:route'?'Open Live Map to see the route.':'');
+            if (owner === request && priorNotice === noticeGeneration) report(command==='session:route'||command==='session:copy-waypoint'?'Copying waypoint…':'');
         } catch { if (!disposed && owner === request) report('Action unavailable · open main app.'); }
     }
     const resizeHandle=$('#overlay-resize-handle')||document.createElement('button'),dragGrip=$('#parse-drag-grip'),resizeHandles=[];
@@ -331,6 +409,13 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
         listen(handle,'pointermove',resizePointer);listen(handle,'pointerup',event=>{resizePointer(event);finishResize();});listen(handle,'pointercancel',finishResize);
     }
     listen(resizeHandle,'keydown',event=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)||moveController.isActive()||state.preferences?.locked||state.preferences?.passThrough||!state.preferences?.visible)return;event.preventDefault();const step=event.shiftKey?20:5;requestResizeDelta(({ArrowLeft:-step,ArrowRight:step}[event.key]||0),({ArrowUp:-step,ArrowDown:step}[event.key]||0));});
+    let tick=null;
+    function syncTimerClock(){
+        const active=panel==='timers'&&!document.hidden&&state.sessionAvailable===true&&
+            state.preferences?.visible!==false&&featureEnabled(state.features,'triggers')&&featureEnabled(state.features,'overlays');
+        if(active&&tick===null)tick=setInterval(renderTimers,100);
+        else if(!active&&tick!==null){clearInterval(tick);tick=null;}
+    }
     function renderTimers() {
         const timers = session().timers || {};
         const visible = (timers.timers || []).filter(timer => timer.visible !== false);
@@ -341,6 +426,7 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
     }
     function render() {
         if (disposed) return;
+        syncTimerClock();
         featureVisibility.setFeatures(state.features||(state.sessionAvailable===undefined?hiddenUntilState:{}));
         let intelDomChanged=false;
         if(state.sessionAvailable!==true||state.preferences?.visible===false)hideItemTooltip();
@@ -355,7 +441,7 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
             $('#panel-opacity').value = prefs.backgroundOpacity ?? .85; $('#panel-font').value = String(prefs.fontScale ?? 1);
         }
         const s = session(), notice = s.notice;
-        if (notice?.id && notice.id !== lastNoticeId && (!notice.panel || notice.panel === panel)) { lastNoticeId = notice.id; noticeGeneration++; draftIntelTier = null; report(String(notice.message || 'Action unavailable.')); }
+        if (notice?.id && notice.id !== lastNoticeId && (!notice.panel || notice.panel === panel)) { lastNoticeId = notice.id; noticeGeneration++; draftIntelTier = null; report(String(notice.message || 'Action unavailable.')); if(notice.status==='waypoint'){const saved=status;setTimeout(()=>{if(!disposed&&status===saved&&lastNoticeId===notice.id)report('');},5000);} }
         $('#session-restart').hidden = !(Number(state.sessionRestartCount) > 0);
         if (panel === 'parse') {
             const parse = s.parse || {};
@@ -363,6 +449,7 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
             if (parseSessionChanged) { scope = 'live'; expandedCombatants.clear(); }
             lastParseSession = parse.sessionNumber;
             const view = parseView(parse,scope,tab);
+            applyParseOptions?.(view,JSON.stringify([parse.sessionNumber,s.zone]));
             const selector = $('#encounter-scope');
             const live = liveEncounter(parse.encounters || []);
             const options = `<option value="live">${attr(live?.name || 'Waiting for combat…')} · Live${live && !live.active ? ' (ended)' : ''}</option><option value="previous">Previous encounter</option><option value="session">Whole session</option>` + (parse.encounters || []).slice(0,50).map(encounter => `<option value="${attr(encounter.id)}">${escapeHtml(encounter.name || 'Encounter')} · ${new Date(number(encounter.startAt)).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</option>`).join('');
@@ -371,16 +458,58 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
             $('#overlay-title').hidden = tab !== 'session';
             if (tab === 'session') $('#overlay-title').textContent = 'Whole session · all zones';
             $('#encounter-stats').hidden = tab === 'session' || !view.available;
-            replace($('#encounter-stats'), `${view.ended ? '<span class="ended">ended</span>' : ''}<span>${durationLabel(view.duration * 1000)}</span><span class="header-total">${fmt(view.metrics.damage)} <small>dmg</small></span><span><strong>${fmt(view.metrics.dps)}</strong> <small>dps</small></span>`);
+            replace($('#encounter-stats'), `${view.ended ? '<span class="ended">ended</span>' : ''}<span>${durationLabel(view.duration * 1000)}</span><span class="header-total">${fmt(view.metrics.damage)} <small>dmg</small></span><span><strong>${fmt(view.metrics.dps)}</strong> <small>${view.activeDps?'active dps':'dps'}</small></span>`);
             const focusedCombatant = document.activeElement?.tagName === 'SUMMARY' ? document.activeElement.closest('[data-combatant-key]')?.dataset.combatantKey : null;
             for (const details of parseSessionChanged ? [] : $('#parse-body').querySelectorAll('[data-combatant-key]')) {
                 if (details.open) expandedCombatants.add(details.dataset.combatantKey); else expandedCombatants.delete(details.dataset.combatantKey);
             }
             while (expandedCombatants.size > 1024) expandedCombatants.delete(expandedCombatants.values().next().value);
-            replace($('#parse-body'), renderParseContent(view,expandedCombatants));
+            const body=$('#parse-body');
+            const scopeKey=JSON.stringify([parse.sessionNumber,parse.character,view.scope,view.encounterId]);
+            const scopeChanged=overviewScope!==scopeKey;
+            if(scopeChanged){overview.inspected=null;overviewScope=scopeKey;}
+            if(overview.inspected&&!view.combatants.some(row=>row.name===overview.inspected.name))overview.inspected=null;
+            const markup=renderParseContent(view,expandedCombatants,overview);
+            // Keep a live inspection on the same named combatant, even when
+            // changing totals move their row or a new actor joins the fight.
+            if(tab!=='overview'||overviewMarkup!==markup){
+                const focus=document.activeElement?.dataset?.parseFocus;
+                const anchor=tab==='overview'&&!scopeChanged?body.querySelector('.actor-toggle[aria-expanded="true"]'):null;
+                const offset=anchor?.getBoundingClientRect().top;
+                const scroll=body.scrollTop;
+                replace(body,markup);
+                overviewMarkup=tab==='overview'?markup:'';
+                if(focus){
+                    const next=!scopeChanged&&[...body.querySelectorAll('[data-parse-focus]')].find(el=>el.dataset.parseFocus===focus);
+                    (next||body.querySelector('.actor-toggle[aria-expanded="true"]')||selector).focus({preventScroll:true});
+                }
+                if(anchor){
+                    const next=body.querySelector('.actor-toggle[aria-expanded="true"]');
+                    if(next&&next.dataset.parseFocus===anchor.dataset.parseFocus)
+                        body.scrollTop+=next.getBoundingClientRect().top-offset;
+                    else body.scrollTop=scroll;
+                }
+            }
             if (focusedCombatant && !parseSessionChanged) ([...$('#parse-body').querySelectorAll('[data-combatant-key]')].find(details => details.dataset.combatantKey === focusedCombatant)?.querySelector('summary') || selector).focus({preventScroll:true});
         } else if (panel === 'intel') {
             const intel = {...s.intel,crawlEnabled:s.crawl?.enabled === true};
+            if(lastPlanRevision!==intel.revision){
+                lastPlanRevision=intel.revision;
+                // Account changes give NPCs new keys. Refresh open lists for
+                // edits on this account without losing the player's place.
+                intelLoading.clear();intelErrors.clear();
+                for(const key of intelDropCache.keys()){
+                    if(!expandedIntel.has(key)||!currentIntelNpc(key))intelDropCache.delete(key);
+                }
+                for(const key of expandedIntel){
+                    const npc=currentIntelNpc(key);
+                    if(!npc){expandedIntel.delete(key);continue;}
+                    if((npc.drops?.length||0)>=number(npc.dropCount)){intelDropCache.delete(key);continue;}
+                    queueMicrotask(()=>{
+                        if(currentIntelNpc(key)===npc && expandedIntel.has(key))void loadIntelDrops(npc,key);
+                    });
+                }
+            }
             $('#overlay-title').textContent = s.zone || 'Zone & loot'; $('#class-filter').checked = Boolean(intel.myClassOnly);
             $('#intel-crawl-mode').checked = s.crawl?.enabled === true;
             for(const npc of intel.npcs || [])if(crawlDefeated(npc,intel)){
@@ -389,6 +518,8 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
             }
             if (state.sessionAvailable !== true || draftIntelTier === intelTierValue(intel.itemTier)) draftIntelTier = null;
             const tier = draftIntelTier ?? intelTierValue(intel.itemTier);
+            $('#intel-amp-label').hidden=tier!==11;
+            $('#intel-amplified').checked=intel.itemAmplified===true;
             $('#intel-item-tier').value = String(tier); $('#intel-item-tier-value').textContent = tier ? `+${tier}` : 'Base';
             $('#intel-item-tier').setAttribute('aria-valuetext',tier ? `Tier ${tier}` : 'Base item stats');
             const focused = (intel.npcs || []).find(npc => !crawlDefeated(npc,intel) && intel.focusedNpcId && String(npc.id || npc.name) === String(intel.focusedNpcId));
@@ -418,12 +549,19 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
             const list=$('#intel-body'),listTop=list.getBoundingClientRect().top,previousScroll=list.scrollTop;
             const anchor=[...list.querySelectorAll('[data-intel-key]')].find(row=>row.getBoundingClientRect().bottom>listTop+2),anchorKey=anchor?.dataset.intelKey,anchorOffset=anchor?anchor.getBoundingClientRect().top-listTop:0;
             const active=document.hasFocus()?document.activeElement:null,activeRow=active&&list.contains(active)?active.closest('[data-intel-key]'):null;
-            const activeAction=active?.dataset?.npcAction,activeItem=active?.dataset?.itemName,activeTag=active?.tagName,activeWasName=active?.classList?.contains('npc-name'),activeWasExpand=active?.hasAttribute?.('data-intel-expand'),activeWasRetry=active?.hasAttribute?.('data-intel-retry');
-            replace(list, renderIntel(intel,{query:intelQuery,expanded:expandedIntel,loading:intelLoading,dropCache:intelDropCache,errors:intelErrors,actionKey:intelActionKey,collapsedSections:collapsedIntelSections}));
+            const activeStar=active?.classList?.contains('plan-star')&&active.dataset.value,activeAction=active?.dataset?.npcAction,activeItem=active?.dataset?.itemName,activeTag=active?.tagName,activeWasName=active?.classList?.contains('npc-name'),activeWasExpand=active?.hasAttribute?.('data-intel-expand'),activeWasRetry=active?.hasAttribute?.('data-intel-retry');
+            const openSpells = new Set([...list.querySelectorAll('[data-spell-source][open]')]
+                .filter(group=>!newFocusEvent || group.closest('[data-intel-key]').dataset.intelKey===key)
+                .map(group=>group.dataset.spellSource));
+            replace(list, renderIntel(intel,{query:intelQuery,expanded:expandedIntel,loading:intelLoading,dropCache:intelDropCache,errors:intelErrors,actionKey:intelActionKey,collapsedSections:collapsedIntelSections,openSpells}));
+            for (const group of list.querySelectorAll('[data-spell-source]')) group.addEventListener('toggle',onSpellToggle);
             intelDistances=[...list.querySelectorAll('[data-intel-distance-index]')];
             if(!newFocusEvent){
                 const rows=[...list.querySelectorAll('[data-intel-key]')],newAnchor=rows.find(row=>row.dataset.intelKey===anchorKey);
-                if(activeRow&&!active?.isConnected){const row=rows.find(row=>row.dataset.intelKey===activeRow.dataset.intelKey),target=activeAction?[...row?.querySelectorAll('[data-npc-action]')||[]].find(button=>button.dataset.npcAction===activeAction):activeWasName?row?.querySelector('.npc-name'):activeWasExpand?row?.querySelector('[data-intel-expand]'):activeWasRetry?row?.querySelector('[data-intel-retry]'):activeItem?[...row?.querySelectorAll('[data-item-hover]')||[]].find(item=>item.dataset.itemName===activeItem&&item.tagName===activeTag):null;target?.focus({preventScroll:true});}
+                if(activeRow&&!active?.isConnected){const row=rows.find(row=>row.dataset.intelKey===activeRow.dataset.intelKey),target=
+                    active.dataset.spell?[...row?.querySelectorAll('[data-spell]')||[]].find(button=>button.dataset.spell===active.dataset.spell):
+                    active.matches('.spell-loot > summary')?row?.querySelector('.spell-loot > summary'):
+                    activeStar?[...row?.querySelectorAll('.plan-star')||[]].find(button=>button.dataset.value===activeStar):activeAction?[...row?.querySelectorAll('[data-npc-action]')||[]].find(button=>button.dataset.npcAction===activeAction):activeWasName?row?.querySelector('.npc-name'):activeWasExpand?row?.querySelector('[data-intel-expand]'):activeWasRetry?row?.querySelector('[data-intel-retry]'):activeItem?[...row?.querySelectorAll('[data-item-hover]')||[]].find(item=>item.dataset.itemName===activeItem&&item.tagName===activeTag):null;target?.focus({preventScroll:true});}
                 list.scrollTop=newAnchor?list.scrollTop+newAnchor.getBoundingClientRect().top-listTop-anchorOffset:previousScroll;
             }
             refreshItemTooltip();
@@ -456,10 +594,53 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
     listen($('#panel-opacity'),'change',event => { void action('opacity',Number(event.target.value)); });
     listen($('#panel-font'),'change',event => { void action('font-scale',Number(event.target.value)); });
     listen($('#encounter-scope'),'change',event => { scope = event.target.value; render(); });
+    listen($('#parse-body'),'click',event=>{
+        if(tab!=='overview')return;
+        const target=event.target.closest('button');
+        if(!target)return;
+        const sort=target.dataset.parseSort;
+        if(sort){
+            overview.ascending=sort===overview.sort?!overview.ascending:sort==='name';
+            overview.sort=sort;
+            render();
+            return;
+        }
+        const actor=target.closest('[data-parse-actor]');
+        if(!actor)return;
+        const name=actor.dataset.parseActor, metric=target.dataset.parseMetric;
+        const close=!metric&&overview.inspected?.name===name;
+        const switching=Boolean(target.closest('.actor-switch'));
+        overview.inspected=close?null:{name,metric:metric||(overview.sort==='dps'?'damage':overview.sort)};
+        render();
+        if(close){
+            [...document.querySelectorAll('.actor-toggle')].find(el=>el.dataset.parseFocus==='actor:'+name)?.focus({preventScroll:true});
+            return;
+        }
+        const toggle=$('.actor-toggle[aria-expanded="true"]');
+        if(!toggle)return;
+        if(!switching)toggle.focus({preventScroll:true});
+        const content=$('#parse-body'), bounds=content.getBoundingClientRect();
+        const top=toggle.getBoundingClientRect().top;
+        const bottom=$('.actor-inspection')?.getBoundingClientRect().bottom||top;
+        // Show the details immediately when opening the last visible row.
+        if(bottom>bounds.bottom)content.scrollTop+=Math.min(bottom-bounds.bottom,Math.max(0,top-bounds.top));
+    });
+    listen($('#parse-body'),'keydown',event=>{
+        if(event.key!=='Escape'||tab!=='overview'||!overview.inspected)return;
+        event.preventDefault();
+        $('.actor-toggle[aria-expanded="true"]')?.click();
+    });
     listen($('#class-filter'),'change',event => { void action('session:class-filter',{panel,enabled:event.target.checked}); });
     listen($('#intel-crawl-mode'),'change',event => { void action('session:crawl-mode',{enabled:event.target.checked}); });
-    listen($('#intel-item-tier'),'input',event => { draftIntelTier = intelTierValue(event.target.value); $('#intel-item-tier-value').textContent = draftIntelTier ? `+${draftIntelTier}` : 'Base'; event.target.setAttribute('aria-valuetext',draftIntelTier ? `Tier ${draftIntelTier}` : 'Base item stats'); });
+    listen($('#intel-item-tier'),'input',event => { draftIntelTier = intelTierValue(event.target.value); $('#intel-amp-label').hidden=draftIntelTier!==11; $('#intel-item-tier-value').textContent = draftIntelTier ? `+${draftIntelTier}` : 'Base'; event.target.setAttribute('aria-valuetext',draftIntelTier ? `Tier ${draftIntelTier}` : 'Base item stats'); });
+    listen($('#intel-amplified'),'change',event=>{void action('session:item-tier',{tier:11,amplified:event.target.checked});});
     listen($('#intel-item-tier'),'change',event => { draftIntelTier = intelTierValue(event.target.value); void action('session:item-tier',{tier:draftIntelTier}); });
+    listen($('#intel-body'),'click',event=>{
+        const star=event.target.closest?.('.plan-star');
+        if(!star)return;
+        const {npc,item}=overlayItemForTarget(star.closest('.item-card')?.querySelector('[data-item-hover]'));
+        if(npc&&item?.name===star.dataset.value)void action('session:save-item',{npc:npc.name,id:npc.id,zone:session().intel.zone,raidInstance:isRaidSource(npc),item:item.name,revision:session().intel.revision});
+    });
     listen($('#intel-search'),'input',event => { intelQuery = event.target.value; render(); });
     // Only entering the mob name opens pointer actions. Keep the group open
     // while crossing its metadata or buttons; keyboard focus works separately.
@@ -534,6 +715,7 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
         if (button.dataset.npcAction) {
             const npc = s.intel?.npcs?.[Number(button.dataset.npcIndex)]; if (!npc || defeatedIntelNpc(npc)) return;
             const command = intelMobAction(button.dataset.npcAction,npc,s.intel?.zone || s.zone);
+            if (button.dataset.spell) command.payload.spell = button.dataset.spell;
             void action(command.action,command.payload);
         }
         if (button.dataset.intelExpand || button.dataset.intelRetry) {
@@ -558,7 +740,7 @@ export function mountOverlay({ document = globalThis.document, bridge = globalTh
     if (bridge?.onState) unsubscribe = bridge.onState(next => { if (!disposed) { stateGeneration++; state = next || {}; render(); } });
     const initial = stateGeneration;
     Promise.resolve(bridge?.getState?.()).then(next => { if (!disposed && initial === stateGeneration && next) { state = next; render(); } }).catch(() => report('Open main app.'));
-    const tick = setInterval(() => { if (!document.hidden && panel === 'timers' && state.sessionAvailable === true) renderTimers(); },100);
+    if(panel==='timers')listen(document,'visibilitychange',syncTimerClock);
     if (panel === 'map') {
         void import('./map-overlay.js').then(({mountMapOverlay}) => {
             if (disposed) return;

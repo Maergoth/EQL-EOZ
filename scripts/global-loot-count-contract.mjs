@@ -1,6 +1,20 @@
 import {wikiPageTitleKey} from '../app/wiki-identity.js';
 
 const MAX_RECORDS=100000;
+// Keep incomplete lower bounds usable in the app. A complete loss of proof
+// across the entire public index is a separate release-time data problem.
+export function globalLootWarning(pack,counts){
+    if(counts.complete)return '';
+    const unresolved=Object.entries(pack.lootSets||{})
+        .filter(([,group])=>group?.complete===false&&group.possibleItemsComplete!==true);
+    const sample=unresolved.slice(0,5).map(([title,group])=>{
+        const revision=group.source?.revisionId;
+        return JSON.stringify(title.slice(0,230))+(Number.isSafeInteger(revision)?' (revision '+revision+')':'');
+    });
+    return 'None of the '+counts.items+' item titles has a complete loot source count. Unique loot cannot be verified. '+
+        (sample.length?'Review unbounded groups including '+sample.join(', ')+'. ':'')+
+        'Check the global loot scan diagnostics and rebuild the dataset before release.';
+}
 function titleKey(value){
     if(typeof value!=='string'||!value||value.trim()!==value||value.length>230||/[\u0000-\u001f\u007f[\]{}<>|#]/.test(value)||/^(?:talk|user|user talk|project|file|image|mediawiki|template|help|category|module|special|media):/i.test(value))throw Error('Global loot counts contain an invalid public main-namespace title.');
     return wikiPageTitleKey(value);

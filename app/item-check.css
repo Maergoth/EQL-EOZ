@@ -1,0 +1,26 @@
+.item-check-settings{border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
+.item-key-form,.item-check-dialog header{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.item-key-form label{display:grid;gap:6px}
+.item-key-form select{min-width:5em}
+.item-check-dialog{width:min(760px,96vw);max-width:96vw;max-height:90vh;padding:22px;border:1px solid var(--line);color:var(--text);background:var(--bg2);border-radius:12px;box-shadow:var(--shadow);overflow:auto;overflow-wrap:anywhere}
+.item-check-dialog::backdrop{background:#02060dcc}
+.item-check-dialog header{justify-content:space-between;align-items:flex-start;flex-wrap:nowrap;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.item-check-dialog h2{margin:6px 0 0}
+.item-check-dialog p,.item-check-dialog .check-control{margin:12px 0;line-height:1.5}
+.item-check-dialog [role=status],.item-check-dialog small{color:var(--muted)}
+.item-check-dialog small{display:block}
+.item-check-dialog [role=alert],.item-check-dialog .check-warning{color:#ffc384}
+.item-check-dialog [role=alert]:empty{margin:0}
+.item-check-dialog table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:.93em}
+.item-check-dialog td,.item-check-dialog th{text-align:left;border-bottom:1px solid var(--line-soft);padding:10px 7px;vertical-align:middle}
+.item-check-dialog [data-change]{accent-color:var(--gold);width:16px;height:16px;vertical-align:middle}
+.item-check-dialog thead{background:var(--panel2);color:var(--muted)}
+.item-check-dialog .changed{background:rgba(216,183,92,.07)}
+.item-check-dialog .changed td:nth-child(3),.item-check-dialog .same td:last-child{color:#91deb4}
+.item-check-dialog .changed td:last-child,.item-check-dialog summary,.item-check-dialog a{color:var(--gold2)}
+.item-check-dialog .uncertain td:last-child{color:#a3cbf1}
+.item-check-dialog summary{cursor:pointer;padding:7px 0}
+.item-check-dialog pre{background:var(--bg);font-size:.9em;padding:12px;max-height:32vh;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere}
+.item-check-dialog [data-pick-item],.item-check-dialog [data-check-review] button{margin:5px}
+.item-check-dialog [data-check-review]:not(:empty){margin-top:20px;border-top:1px solid var(--line);padding-top:12px}
+@media(max-width:580px){.item-check-dialog{padding:12px}.item-check-dialog td,.item-check-dialog th{padding:7px 3px}}

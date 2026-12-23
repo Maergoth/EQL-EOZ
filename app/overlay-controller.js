@@ -17,7 +17,7 @@ export function overlayGlobalPresentation(state = {}) {
     const mode=state.globalMode,label={locked:'Locked',unlocked:'Unlocked',hidden:'Hidden'}[mode],next={locked:'hide all overlays',unlocked:'lock all overlays',hidden:'show and unlock all overlays'}[mode];
     return{supported:true,mode,label:`Overlays: ${label}`,title:`All overlays: ${label}. Click to ${next}. Unlocking also restores mouse input for layout editing.`};
 }
-export function mountOverlayController({ document = globalThis.document, root = document?.getElementById('overlay-controller'), button = document?.getElementById('open-native-overlays'), api = globalThis.eyeOfZommOverlays, setInterval = globalThis.setInterval, clearInterval = globalThis.clearInterval } = {}) {
+export function mountOverlayController({ document = globalThis.document, root = document?.getElementById('overlay-controller'), button = document?.getElementById('open-native-overlays'), api = globalThis.eyeOfZommOverlays, enabled=true, setInterval = globalThis.setInterval, clearInterval = globalThis.clearInterval } = {}) {
     if (!root) return { render() {}, dispose() {} };
     root.innerHTML = `<style>#overlay-controller .overlay-controller-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.06)}#overlay-controller .overlay-controller-row strong{min-width:80px;color:#e8d48f;font-size:calc(12px * var(--ui-font-scale,1))}#overlay-controller .overlay-controller-row label{margin:0;font-size:calc(10px * var(--ui-font-scale,1));display:flex;align-items:center;gap:5px}#overlay-controller .overlay-controller-actions{display:flex;gap:6px;flex-wrap:wrap;margin:11px 0}#overlay-controller .overlay-controller-note{font-size:calc(10px * var(--ui-font-scale,1));color:#9ba8b8;line-height:1.5;margin:8px 0}#overlay-controller .overlay-controller-row input{accent-color:#d8b75c}@media(max-width:500px){#overlay-controller .overlay-controller-row{flex-wrap:wrap}}</style><h2>Native overlays</h2><div class="overlay-controller-note" data-overlay-support></div><div data-overlay-panels>${Object.entries(PANELS).map(([id,label]) => `<div class="overlay-controller-row" data-feature-ui="overlays ${featureForPanel(id)}" data-panel="${id}"><strong>${escapeHtml(label)}</strong><label><input type="checkbox" data-overlay-setting="visible" data-panel="${id}"> Show</label><label><input type="checkbox" data-overlay-setting="locked" data-panel="${id}"> Lock layout</label><label><input type="checkbox" data-overlay-setting="passThrough" data-panel="${id}"> Ignore mouse</label></div>`).join('')}</div><div class="overlay-controller-actions"><button class="secondary-button" type="button" data-overlay-action="show-all">Show all</button><button class="secondary-button" type="button" data-overlay-action="hide-all">Hide all</button><button class="secondary-button" type="button" data-overlay-action="lock-all">Lock all layouts</button><button class="secondary-button" type="button" data-overlay-action="unlock-all">Edit layouts</button><button class="secondary-button" type="button" data-overlay-action="restore-mouse">Restore mouse input</button><button class="secondary-button" type="button" data-overlay-action="reset-layout">Reset positions</button></div><p class="overlay-controller-note" data-overlay-session></p><p class="overlay-controller-note" data-overlay-restart hidden></p><p class="overlay-controller-note" data-overlay-recovery></p><p class="overlay-controller-note" role="status" aria-live="polite" data-overlay-status></p>`;
     let disposed = false, state = { supported:false }, generation = 0, refreshing = false, cycling = false, unsubscribe;
@@ -39,7 +39,7 @@ export function mountOverlayController({ document = globalThis.document, root = 
         renderGlobal();
     }
     async function refresh() {
-        if (disposed || refreshing || !api?.getState) return;
+        if (disposed || !enabled || refreshing || !api?.getState) return;
         const owner = generation; refreshing = true;
         try { const next = await api.getState(); if (!disposed && owner === generation) render(next); }
         catch { if (!disposed) $('[data-overlay-status]').textContent = 'Overlay controls are unavailable. Restart Eye of Zomm to reconnect.'; }
@@ -72,8 +72,17 @@ export function mountOverlayController({ document = globalThis.document, root = 
     }
     root.addEventListener('click', click); root.addEventListener('change', change);
     button?.addEventListener('click',cycle);
-    if (api?.onState) unsubscribe = api.onState(next => { if (!disposed) { generation++; render(next); } });
-    const interval = setInterval(() => { if (!document.hidden) void refresh(); }, 1500);
-    render(); void refresh();
-    return { render(next) { generation++; render(next); }, refresh, dispose() { disposed = true; clearInterval(interval); unsubscribe?.(); button?.removeEventListener('click',cycle); root.removeEventListener('click', click); root.removeEventListener('change', change); } };
+    if (api?.onState) unsubscribe = api.onState(next => { if (!disposed&&enabled) { generation++; render(next); } });
+    let interval=null;
+    function setEnabled(value){
+        enabled=value;
+        if(!enabled){generation++;clearInterval(interval);interval=null;}
+        else if(!disposed&&interval===null){
+            void refresh();
+            // Native state changes already arrive via IPC. Poll legacy bridges only.
+            if(!api?.onState)interval=setInterval(()=>{if(!document.hidden)void refresh();},1500);
+        }
+    }
+    render();setEnabled(enabled);
+    return { setEnabled,render(next) { generation++; render(next); }, refresh, dispose() { disposed = true; clearInterval(interval); unsubscribe?.(); button?.removeEventListener('click',cycle); root.removeEventListener('click', click); root.removeEventListener('change', change); } };
 }

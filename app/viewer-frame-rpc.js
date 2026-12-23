@@ -1,7 +1,7 @@
 import {inheritViewerAppearance} from './appearance.js';
 
 const CHANNEL='eoz-map-frame-v1',connections=new WeakMap();
-const METHODS=['useConfiguredFolder','loadZone','syncLocation','clearPlayerLocation','setAutoZ','setRareMobs','setActiveRareMob','setView','pathTo','clearPath','resize','dispose'];
+const METHODS=['useConfiguredFolder','loadZone','syncLocation','clearPlayerLocation','setAutoZ','setRareMobs','setActiveRareMob','setView','resolveMapDestination','pathTo','clearPath','resize','dispose'];
 const MAX_MESSAGE=2*1024*1024;
 const bounded=value=>{try{return JSON.stringify(value).length<=MAX_MESSAGE;}catch{return false;}};
 
@@ -15,6 +15,15 @@ export function viewerParentOrigin(location=globalThis.location){
 }
 export function postViewerEvent(value,window=globalThis.window){
     window.parent?.postMessage(value,viewerParentOrigin(window.location));
+}
+const frameState=api=>({status:api.status(),navigation:api.overlayNavigation()});
+export function postViewerRouteReady(value,api,window=globalThis.window){
+    // Recast can finish after pathTo has already returned a marker. Send
+    // the new validated ribbon with the event so the bridge's capture
+    // listener updates the cached points before the owner publishes them.
+    if(viewerParentOrigin(window.location)===window.location.origin)return postViewerEvent(value,window);
+    const message={...value,channel:CHANNEL,state:frameState(api)};
+    if(bounded(message))postViewerEvent(message,window);
 }
 function frameOrigin(frame){try{return new URL(frame.getAttribute('src'),globalThis.location.href).origin;}catch{return '';}}
 
@@ -44,7 +53,7 @@ export function prepareViewerBridge(frame,url=frame?.getAttribute('src')){
         const id=`${prefix}:${++sequence}`,message={channel:CHANNEL,type:'request',id,method,args};
         if(!bounded(message))return rejected('This Live Map request is too large.');
         const promise=new Promise((resolve,reject)=>{
-            const timer=setTimeout(()=>{pending.delete(id);reject(Error('The Live Map stopped responding.'));fail(method==='__ping'?'unresponsive':'request-timeout');},timeout);
+            const timer=setTimeout(()=>{pending.delete(id);reject(Error('The Live Map stopped responding.'));if(method!=='pathTo')fail(method==='__ping'?'unresponsive':'request-timeout');},timeout);
             pending.set(id,{resolve,reject,timer});
             try{frame.contentWindow.postMessage(message,origin);}catch(error){pending.delete(id);clearTimeout(timer);reject(error);}
         });
@@ -69,7 +78,7 @@ export function prepareViewerBridge(frame,url=frame?.getAttribute('src')){
         }
     }
     const api={status:()=>status,overlayNavigation:()=>navigation};
-    for(const method of METHODS)api[method]=(...args)=>call(method,args,['loadZone','pathTo'].includes(method)?45000:8000);
+    for(const method of METHODS)api[method]=(...args)=>call(method,args,method==='loadZone'?45000:method==='pathTo'?6000:8000);
     const connection={api,origin,receive,close,get ready(){return ready;},appearance:snapshot=>call('__appearance',[snapshot])};
     connections.set(frame,connection);globalThis.addEventListener('message',receive,true);
     return connection;
@@ -103,7 +112,7 @@ export async function syncViewerFrameAppearance(frame,document){
 export function installViewerFrameServer(api,{window=globalThis.window,document=globalThis.document}={}){
     if(window.location.hostname!=='localhost'||new URLSearchParams(window.location.search).get('isolated')!=='1')return()=>{};
     const origin=viewerParentOrigin(window.location);
-    const state=()=>({status:api.status(),navigation:api.overlayNavigation()});
+    const state=()=>frameState(api);
     const post=value=>window.parent.postMessage({channel:CHANNEL,...value},origin);
     let active=0,disposed=false;
     const receive=async event=>{

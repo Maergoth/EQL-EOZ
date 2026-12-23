@@ -79,6 +79,7 @@ function harness({ realModeTransitions = false } = {}) {
     }
     const context = vm.createContext({
         overlayMode:false,
+        establishedRouteState:{},candidateRouteState:{},removeRenderedPath(){},
         app, A:Point, worldToClientMap, document:{ createElement:node, createTextNode:value => value },
         rareLayer:node(), renderRareMobs() {}, renderRouteGuidance() {},
         navigationResult(label, source) { return { ok:true, label, source }; },
@@ -92,7 +93,7 @@ function harness({ realModeTransitions = false } = {}) {
         between(wrapper, 'function normalizedNpcName(', 'let collisionExportSerial') +
         between(wrapper, 'function syncedNavigationGround()', '// The camera is grounded');
     const methods = between(wrapper, '    setRareMobs(records = []) {', '    setActiveRareMob(') +
-        between(wrapper, '    async pathTo(label, wikiLocation = null) {', '    clearPath()');
+        between(wrapper, '    resolveMapDestination(label) {', '    clearPath()');
     const goto = between(viewer, 'async gotoNpcLabel(', 'updateNamedMobLabels(){');
     const modes = realModeTransitions ? between(viewer, 'setMode(e){', 'resetTopView(){') : '';
     const navigationStart = realModeTransitions ? between(viewer, 'navigationStartPoint(){', 'addNavigationBeam(') : '';
@@ -250,3 +251,47 @@ for (const mode of ['top', 'map']) {
     assert.deepEqual(coordinates(h.app.lastFirstPersonPose.position), coordinates(newest), 'A completing old request cannot restore an earlier logged pose');
 }
 console.log('Actual vendor camera transitions retain current-zone logged route starts, player poses, and manual fallback.');
+
+{
+    const h = harness();
+    const location = [41,-73,-20];
+    h.app.gotoNpcEntries.push({ label:'Sentinel', rawLabel:'Sentinel', search:'sentinel',
+        point:worldToClientMap({ x:-4,y:30,z:14 }) });
+    h.api.setRareMobs([{name:'Other spawn', loc:location}]);
+    const resolved = h.api.resolveMapDestination('Sentinel');
+    assert.deepEqual([...resolved.destination],[-4,30,14]);
+    assert.equal(h.api.resolveMapDestination('Other spawn').ok,false,'Injected NPCs are not local map labels');
+    assert.equal(h.calls.length,0,'Resolving a command never starts a path');
+    const label = await h.api.pathTo('Sentinel');
+    assert.deepEqual([...label.destination],[-4,30,14]);
+    const exact = await h.api.pathTo('Sentinel',location,{exact:true});
+    assert.deepEqual([...exact.destination],location);
+    assert.deepEqual(coordinates(h.calls.at(-1).goal),worldToViewer({x:41,y:-73,z:-20}));
+    assert.equal((await h.api.pathTo('Sentinel',null,{exact:true})).ok,false,'A missing raid position never falls through to a normal map label');
+    assert.equal(h.calls.length,2);
+}
+{
+    const h = harness();
+    let finish;
+    h.app.pendingRoute = new Promise(resolve=>{finish=resolve;});
+    const route = () => h.api.pathTo('Keeper',[40,20,-20],{exact:true});
+    const first = route(), second = route();
+    assert.equal(h.calls.length,1,'Identical pending requests have a single owner');
+    const [{start,goal}] = h.calls;
+    finish([start,goal]);
+    assert((await first).ok && (await second).ok);
+    await route();
+    assert.equal(h.candidates.length,1,'Unchanged positions keep the existing candidate');
+    h.app.currentStart = new Point(30,-20,19);
+    h.app.pendingRoute = new Promise(resolve=>{finish=resolve;});
+    const refresh = route();
+    assert.equal(h.app.navigationPath.length,2,'The previous verified ribbon remains while a refresh is pending');
+    finish([h.app.currentStart,goal]);
+    assert((await refresh).ok);
+    assert.deepEqual(coordinates(h.app.navigationPath[0]),coordinates(h.app.currentStart));
+    h.app.navigationPath = [];
+    h.app.pendingRoute = null;
+    await route();
+    assert.equal(h.calls.length,3,'A failed same-position request can be retried');
+}
+console.log('Exact instance routing, command targets, duplicate suppression, ribbon continuity and retry passed.');

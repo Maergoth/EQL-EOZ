@@ -1,7 +1,16 @@
+import { createCampJournal,raidStatus } from './camp-journal.js';
+import spellLootLevels from './spell-loot-levels.json' with {type:'json'};
+import {groupSpellLoot, intelLootResponse, isSpellScroll, spellLevel, spellRows} from './spell-loot.js';
+import {esc as escapeAttr} from './plan-markup.js';
+import { mountTravel } from './travel-planner.js';
+import { drawRecaps } from './combat-review.js';
+import { mountPlanningWorkspace } from './planning-workspace.js';
+import { mountAmplificationPreview } from './amplification-preview.js';
+import { itemKey } from './gear-comparison.js';
 import { EQLogParser } from './parser.js';
 import { defaultBrowseEra } from './contribution-era.js';
 import {frameLogLines} from './log-line-buffer.js';
-import {FEATURE_IDS,normalizeFeatures,validateFeaturePatch,featureEnabled as registryEnabled,featureForView,featureForPanel} from './feature-registry.js';
+import {FEATURE_IDS,normalizeFeatures,validateFeaturePatch,featureEnabled as registryEnabled,featureForView,featureForPanel,needsCatalog,needsLog} from './feature-registry.js';
 import {mountFeatureControls} from './feature-controls.js';
 import {mountFeatureVisibility} from './feature-visibility.js';
 import {mountSettingsNavigation} from './settings-navigation.js';
@@ -21,7 +30,7 @@ catch{featureState={schemaVersion:1,revision:0,features:window.eyeOfZommFeatures
 let features=normalizeFeatures(featureState.features);
 const featureVisibility=mountFeatureVisibility({root:document,features});
 const featureEnabled=id=>registryEnabled(features,id);
-const featureApi=window.eyeOfZommFeatures||{async set(patch){validateFeaturePatch(patch);const next={...features,...patch};localStorage.setItem(fallbackFeatureKey,JSON.stringify(next));return {schemaVersion:1,revision:++featureState.revision,features:next};}};
+const featureApi=window.eyeOfZommFeatures||{async set(patch){validateFeaturePatch(patch);const next={...features,...patch};localStorage.setItem(fallbackFeatureKey,JSON.stringify(next));return {schemaVersion:1,revision:featureState.revision+1,features:next};}};
 import { conForLevel } from './con-colors.js';
 import { catalogBaseStats, scaledItemStats } from './item-scaling.js';
 import { itemHasClassStats, itemHasZoneSource, itemMatchesClasses, scoreItemForBrowse } from './item-browse.js';
@@ -39,6 +48,7 @@ import { createTimerAlerts } from './timer-alerts.js';
 import { createWikiDiscovery } from './wiki-discovery.js';
 import { createDiscoveryContributionFlow } from './discovery-contribution-flow.js';
 import { mountWhatsNew } from './whats-new.js';
+import { mountPlayerTour } from './player-tour.js';
 import { FONT_PRESETS, DEFAULT_APPEARANCE, normalizeAppearance, applyAppearance, inheritViewerAppearance } from './appearance.js';
 import { mountCaptureWorkspace } from './capture-workspace.js';
 import { createCharacterStorage } from './character-storage.js';
@@ -61,6 +71,7 @@ const parser = new EQLogParser({getPack:()=>pack});
 let pack = { meta:{}, zones:[], npcs:[], items:[] };
 let basePack=pack,liveEntrySnapshot={schemaVersion:1,entries:[]},liveEntriesTimer=null;
 let packLoadPromise=null,packLoadRequestedRevision='',handledPackFileRevision='';
+let catalogEpoch=0;
 const crawlMode=createCrawlMode({getPack:()=>pack});
 let observationPack=null,observationResolver=null;
 const observationSession=globalThis.crypto.randomUUID();
@@ -96,6 +107,7 @@ let lootByNpcName = new Map();
 let itemByName = new Map();
 let normalizedZoneKeys = new Map();
 let bridgeInfo = null;
+let setupDeferred = false;
 let logOffset = 0;
 let partialLine = '';
 let discardingOversizedLogLine = false;
@@ -119,6 +131,7 @@ let intelFocusSequence = 0;
 let overlayMapFocus = null;
 let overlayMapFocusSequence = 0;
 let nativeMapVisible = false;
+let nativeMap3D = false;
 const discoveryCaptureStates = new Map();
 let discoveryContributionFlow = null;
 let mapDataRevision = 0;
@@ -137,7 +150,8 @@ let renderedDestinationCount = 0;
 let renderedRareViewerKey = '';
 let rareCatalogCache = new Map();
 const renderedItemLists = new WeakMap();
-const ROUTE_REFRESH_DISTANCE = 8;
+const ROUTE_REFRESH_DISTANCE = 6;
+let selectedNpcKey = '';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => Array.from(document.querySelectorAll(selector));
@@ -156,6 +170,7 @@ let settings = Object.assign({
     era: '',
     currentZoneOnly: true,
     itemTier: 0,
+    itemAmplified: false,
     itemAnyClass: false,
     encounterGapSeconds: 15,
     intelMyClassOnly: true,
@@ -296,8 +311,17 @@ async function writeClipboardText(text) {
 
 function waypointNameControl(name, worldLocation) {
     const command = waypointCommandForWorldLocation(worldLocation);
-    if (!command||!featureEnabled('map')) return `<span class="waypoint-npc-label">${esc(name)}</span>`;
+    if (!command) return `<span class="waypoint-npc-label">${esc(name)}</span>`;
     return `<button type="button" class="waypoint-npc" data-waypoint="${esc(command)}" title="Copy ${esc(command)}" aria-label="Copy waypoint for ${esc(name)}"><span>${esc(name)}</span><span class="waypoint-copy-cue" aria-hidden="true">⧉</span></button>`;
+}
+
+async function copyWaypoint(command) {
+    if (!command) return '';
+    let copied = false;
+    try { copied = await writeClipboardText(command); } catch { /* Offer a manual command below. */ }
+    const message = copied ? `Copied ${command} to clipboard` : `Couldn’t copy. Enter ${command}`;
+    showNotice(message, {tone:copied?'success':'error',duration:copied?3800:9000});
+    return message;
 }
 
 function bindWaypointButtons(host = document) {
@@ -306,12 +330,7 @@ function bindWaypointButtons(host = document) {
         button.dataset.eqlCopyBound = '1';
         button.addEventListener('click', async () => {
             const command = button.dataset.waypoint || '';
-            try {
-                if (!await writeClipboardText(command)) throw new Error('Clipboard unavailable');
-                showNotice(`Copied ${command}`, { tone:'success', duration:3000 });
-            } catch {
-                showNotice(`Could not copy automatically. Use ${command}`, { tone:'error', duration:8000 });
-            }
+            await copyWaypoint(command);
         });
     });
 }
@@ -398,7 +417,24 @@ function replaceItemList(host,markup) {
     itemTooltipHover.cancel();
     const focused = document.activeElement?.closest?.('[data-item-title]');
     const focusKey = focused && host.contains(focused) ? itemHoverIdentity(focused) : '';
+    const target=document.activeElement;
+    const current=host.contains(target)?target.closest('[data-item-tooltip-source]'):null;
+    const source=current?.dataset.itemTooltipSource;
+    const disclosure=el=>[el.closest('[data-item-tooltip-source]')?.dataset.itemTooltipSource,el.closest('details')?.className].join('|');
+    const identity=el=>[el.tagName,el.dataset.plan,el.dataset.value,el.name,el.dataset.spell,disclosure(el)].join('|');
+    const focusAction=current?identity(target):'';
+    const expanded=new Set([...host.querySelectorAll('details[open]')].map(disclosure));
+    const savedScroll=host.scrollTop;
+    const draft=current && target.matches('input')?target.value:null;
     host.innerHTML = markup; renderedItemLists.set(host,markup);
+    for(const detail of host.querySelectorAll('details'))if(expanded.has(disclosure(detail)))detail.open=true;
+    host.scrollTop=savedScroll;
+    if(current && !focusKey) {
+        const card=[...host.querySelectorAll('[data-item-tooltip-source]')].find(node=>node.dataset.itemTooltipSource===source);
+        const next=[...card?.querySelectorAll('button,input,summary,a[data-spell]')||[]].find(el=>identity(el)===focusAction);
+        if(next&&draft!==null)next.value=draft;
+        next?.focus({preventScroll:true});
+    }
     if (focusKey) {
         const next = [...host.querySelectorAll('[data-item-title]')].find(target => itemHoverIdentity(target) === focusKey);
         if (next) next.focus({preventScroll:true}); else hideItemTooltip();
@@ -442,6 +478,7 @@ function mutate(path) {
 }
 
 async function loadPack(info=null,{force=false}={}) {
+    if(!needsCatalog(features))return;
     const revision=packFileRevision(info);
     if(packLoadPromise){
         // The startup load, timer and explicit refresh share one large parse.
@@ -467,6 +504,7 @@ function acceptPackStatus(info){
 }
 
 async function loadPackSnapshot() {
+    const epoch=catalogEpoch;
     // Prefer a real locally-cached/exported production pack. The bundled
     // sample remains a safe offline fallback and never causes wiki API work.
     const candidates = [
@@ -480,9 +518,11 @@ async function loadPackSnapshot() {
         let revision='';
         try {
             const res = await fetch(url, { cache:'no-store' });
+            if(epoch!==catalogEpoch)return;
             if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
             if(url===candidates[0])revision=packFileRevision({packFileRevision:res.headers?.get?.('X-Eye-Of-Zomm-Pack-Revision')});
             const nextPack = await res.json();
+            if(epoch!==catalogEpoch)return;
             if (!nextPack || !(Number(nextPack.meta?.schemaVersion) >= 3) || !Array.isArray(nextPack.zones) || !Array.isArray(nextPack.npcs) || !Array.isArray(nextPack.items)) {
                 throw Object.assign(new Error('invalid Eye of Zomm data pack'),{code:'invalid-pack-schema'});
             }
@@ -491,6 +531,7 @@ async function loadPackSnapshot() {
             if(revision)handledPackFileRevision=revision;
             break;
         } catch (error) {
+            if(epoch!==catalogEpoch)return;
             lastError = error;
             // Only permanent failures for these exact bytes suppress retries.
             // Failed requests and body reads remain eligible on the next poll.
@@ -537,13 +578,13 @@ async function connectBridge() {
         $('#app-version').textContent = bridgeInfo.version || 'unknown';
         $('#titlebar-version').textContent = `v${bridgeInfo.version || 'unknown'}`;
         document.title = `EQLWiki - Eye of Zomm v${bridgeInfo.version || 'unknown'}`;
-        $('#bridge-status').textContent = bridgeInfo.logExists ? 'Live log' : 'Waiting for log';
+        $('#bridge-status').textContent = !needsLog(features)?'Log paused':bridgeInfo.logExists ? 'Live log' : 'Waiting for log';
         $('#bridge-status').className = bridgeInfo.logExists ? 'status-pill status-ok' : 'status-pill status-warn';
         $('#settings-eq-root').textContent = bridgeInfo.eqRootPath || 'No folder selected';
         $('#settings-log-path').textContent = bridgeInfo.logPath || 'No log selected';
         $('#settings-log-mode').textContent = bridgeInfo.logSelection === 'manual' ? 'Specific file' : 'Newest log automatically';
         $('#automatic-log').hidden = bridgeInfo.logSelection !== 'manual';
-        $('#setup-overlay').hidden = Boolean(bridgeInfo.eqRootExists);
+        syncGameSetup();
         renderPackSyncStatus(bridgeInfo.dataPack);
         applyWindowSettings(bridgeInfo.windowState || {});
         if (!logOffset) logOffset = 0;
@@ -561,6 +602,7 @@ async function connectBridge() {
 
 function schedulePackRefreshCheck(delay = 15000) {
     clearTimeout(packRefreshTimer);
+    if(!needsCatalog(features))return;
     packRefreshTimer = setTimeout(checkForDesktopPackRefresh, delay);
 }
 
@@ -597,6 +639,7 @@ async function checkForDesktopPackRefresh() {
 
 function schedulePoll(delay = 700) {
     clearTimeout(pollTimer);
+    if(!needsLog(features))return;
     pollTimer = setTimeout(pollLog, delay);
 }
 
@@ -629,6 +672,7 @@ function clearSourceLocation() {
 }
 
 async function pollLog() {
+    if(!needsLog(features))return;
     if (pollInFlight) { pollPending = true; return; }
     pollInFlight = true;
     const requestSource = mapSourceContext();
@@ -637,7 +681,7 @@ async function pollLog() {
         // when private durable storage is temporarily unavailable.
         if(featureEnabled('dropObservations')&&observationPreference&&observationPending.length>=1000&&!await flushObservations()){schedulePoll(1000);return;}
         const data = await api(`/api/log?offset=${encodeURIComponent(logOffset)}`);
-        if(sessionDraining)return;
+        if(sessionDraining||!needsLog(features))return;
         if(data.stale||(!data.reset&&Number.isSafeInteger(data.startOffset)&&data.startOffset<logOffset)){
             schedulePoll(0);return;
         }
@@ -702,8 +746,11 @@ async function pollLog() {
             changed = Boolean(incoming);
         }
         logOffset = Number(data.newOffset ?? logOffset);
-        $('#bridge-status').textContent = data.logExists ? 'Live log' : 'Waiting for log';
-        $('#bridge-status').className = data.logExists ? 'status-pill status-ok' : 'status-pill status-warn';
+        const status=$('#bridge-status'),label=data.logExists?'Live log':'Waiting for log';
+        if(status.textContent!==label){
+            status.textContent=label;
+            status.className=data.logExists?'status-pill status-ok':'status-pill status-warn';
+        }
         if (changed) {
             if (requiresFullRender) renderAll();
             else renderLiveLocation();
@@ -711,7 +758,7 @@ async function pollLog() {
         const backlog = Number.isFinite(data.length) && Number.isFinite(data.newOffset) && data.newOffset < data.length && data.newOffset > Number(data.startOffset);
         schedulePoll(locationPollDelay({
             mapVisible:nativeMapVisible || document.body.classList.contains('map-active'),
-            routeActive:Boolean(activeRoute), backlog, catchupBurst:logCatchupBurst
+            routeActive:Boolean(activeRoute && embeddedViewerNeeded()), backlog, catchupBurst:logCatchupBurst
         }));
         logCatchupBurst = backlog ? (logCatchupBurst + 1) % 4 : 0;
     } catch (error) {
@@ -819,6 +866,7 @@ function startNewSession() {
     // the next poll completes unread lines without replaying the previous tail.
     parser.startNewSession();
     crawlMode.reset();
+    camp.reset();
     selectedEncounterId = '';
     clearTimeout(fightExpiryTimer);
     renderAll();
@@ -842,7 +890,7 @@ function focusIntelForConsider(target) {
     return true;
 }
 
-function overlayItemSummary(item, budget) {
+function overlayItemSummary(item, budget,advice) {
     let icon = itemIconSource(item);
     if (icon.length > 12000 || icon.length > budget.remaining) icon = '';
     budget.remaining -= icon.length;
@@ -852,39 +900,54 @@ function overlayItemSummary(item, budget) {
         .sort(([a],[b])=>Number(weaponKeys.includes(b))-Number(weaponKeys.includes(a))).slice(0,24)
         .map(([key,value]) => [key.slice(0,40), typeof value === 'string' ? value.slice(0,80) : value]));
     return { name:String(item.name || '').slice(0,240), icon,
+        ...(advice?{advice}:{}),
         slots:(item.slots || []).slice(0,8).map(slot => String(slot).slice(0,60)),
         classes:(Array.isArray(item.classes) ? item.classes : []).slice(0,20).map(value => String(value).slice(0,40)),
         displayLines:(Array.isArray(item.displayLines) ? item.displayLines : []).slice(0,32).map(value => String(value).slice(0,400)),
         details:characterCatalogDetails(item),
         notes:String(item.notes || '').slice(0,1200), baseStats:boundedStats(catalogBaseStats(item)),
-        stats:boundedStats(scaledItemStats(item,settings.itemTier)), tier:Number(settings.itemTier) || 0 };
+        stats:boundedStats(scaledItemStats(item,settings.itemTier,{amplified:settings.itemAmplified===true})), tier:Number(settings.itemTier) || 0 };
 }
 const mapDataLoader = createMapDataLoader({ getManifest:() => api('/api/eq-files'),
     readText:async path => { const response = await fetch(`/api/eq-file?path=${encodeURIComponent(path)}`); if (!response.ok) throw new Error('The local map could not be read.'); return response.text(); },
     resolveZone:zoneRecord, getRootKey:() => bridgeInfo?.eqRootPath || '' });
 
 function overlaySessionSnapshot() {
+    planning.sync();
     const s = state();
     crawlMode.context(crawlContext(s));
     const crawl=crawlMode.snapshot();
     const profile = effectiveProfile(s);
     const budget = { remaining:240 * 1024 };
-    const canRoute = featureEnabled('map')&&Boolean(settings.routingEnabled && s.zone && s.location);
+    const canRoute = featureEnabled('map')&&Boolean(settings.routingEnabled && s.zone);
     const sources = featureEnabled('map')||featureEnabled('npcIntel')?rareMobsForZone(s, profile, { includeGeneric:!settings.intelNamedOnly }):[];
-    const npcs = (featureEnabled('npcIntel')?sources:[]).map(source => ({
+    const stars=new Set(planning.plans.get().stars);
+    const wanted=item=>stars.has(itemKey(item.name));
+    const important=item=>wanted(item)||planning.needed(item);
+    const preview=source=>{
+        const shown=settings.intelMyClassOnly?source.items:source.allItems;
+        return [...source.allItems.filter(important),...shown.filter(item=>!important(item))];
+    };
+    const npcs = (featureEnabled('npcIntel')?sources:[]).map(source => {
+        const relevant=preview(source);
+        const list=source.spellLabel?relevant.filter(item=>!isSpellScroll(item.name)):relevant;
+        return {
         id:intelIdentity(source), name:source.name, raidInstance:raidVariant(source), defeated:crawlMode.isDefeated(crawlCandidate(source)), level:source.npc?.avgLevel || 0,
         levelMin:source.npc?.levelMin || 0, levelMax:source.npc?.levelMax || 0,
         con:conForLevel(source.npc?.avgLevel, profile.level), named:isNamedSource(source.name), rare:true,
         distance:Number.isFinite(source.distance) ? source.distance : null,
         waypoint:Boolean(waypointCommandForWorldLocation(source.loc)),
-        dropCount:(settings.intelMyClassOnly ? source.items : source.allItems).length,
-        drops:(settings.intelMyClassOnly ? source.items : source.allItems).slice(0, 3).map(item => overlayItemSummary(item,budget))
-    }));
+        dropCount:list.length,
+        ...(source.spellLabel ? {spellLabel:source.spellLabel} : {}),
+        lockout:raidVariant(source)&&planning.plans.id?raidStatus(planning.plans.get().raids.find(row=>row.key===intelIdentity(source))):'',
+        saved:relevant.some(wanted),needed:relevant.some(planning.needed),
+        drops:list.slice(0, 3).map(item => overlayItemSummary(item,budget,planning.view.summary(item,Number(settings.itemTier)||0)))
+    };});
     const selected = focusedIntelTarget && zoneKey(focusedIntelTarget.zone) === zoneKey(s.zone) ? focusedIntelTarget : null;
     const navigation = activeRoute?.status === 'ready' && zoneKey(activeRoute.zone) === zoneKey(s.zone) ? viewerApi()?.overlayNavigation?.() : null;
     return { character:s.character, zone:s.zone, crawl, logStatus:bridgeInfo?.logExists ? 'Following selected log' : 'Waiting for log',
-        parse:featureEnabled('combat')?compactParseSnapshot(s):null, intel:{ npcs, zone:s.zone, crawlEnabled:crawl.enabled, myClassOnly:Boolean(settings.intelMyClassOnly), itemTier:Number(settings.itemTier) || 0, canRoute,
-            packVersion:pack.meta?.manifestVersion || pack.meta?.version || '', profileKey:JSON.stringify([profile.classes.slice().sort(),settings.itemTier,settings.era]),
+        parse:featureEnabled('combat')?compactParseSnapshot(s):null, intel:{ npcs, revision:planning.plans.revision,zone:s.zone, crawlEnabled:crawl.enabled, myClassOnly:Boolean(settings.intelMyClassOnly), itemTier:Number(settings.itemTier) || 0, itemAmplified:settings.itemAmplified===true, canRoute,
+            packVersion:pack.meta?.manifestVersion || pack.meta?.version || '', profileKey:JSON.stringify([profile.classes.slice().sort(),settings.itemTier,settings.itemAmplified,settings.era,planning.plans.scopeRevision]),
             focusedNpcId:selected?.id || '', focusSequence:intelFocusSequence },
         map:{ zone:s.zone, viewerZone:viewerZoneTarget(pack.zones,s.zone,parser.zoneShortName), dataVersion:mapDataRevision, location:s.location, selectedNpcId:selected?.id || '', selectedNpcName:selected?.name || '',
             focus:overlayMapFocus && overlayMapFocus.dataVersion === mapDataRevision && zoneKey(overlayMapFocus.zone) === zoneKey(s.zone) ? overlayMapFocus : null,
@@ -893,7 +956,7 @@ function overlaySessionSnapshot() {
 }
 
 async function handleOverlayCommand({ action, panel, payload = {} }) {
-    if(!featureEnabled('overlays')||!featureEnabled(featureForPanel(panel))||['session:route','session:map-data','session:map-focus','session:cancel-route','session:copy-waypoint'].includes(action)&&!featureEnabled('map'))throw Error('This feature is disabled in Settings.');
+    if(!featureEnabled('overlays')||!featureEnabled(featureForPanel(panel))||['session:route','session:map-data','session:map-focus','session:cancel-route'].includes(action)&&!featureEnabled('map'))throw Error('This feature is disabled in Settings.');
     if (action === 'session:new-session') { startNewSession(); return; }
     if(action==='session:crawl-mode'){
         crawlMode.context(crawlContext());crawlMode.setEnabled(payload.enabled);renderAll();return crawlMode.snapshot();
@@ -909,8 +972,9 @@ async function handleOverlayCommand({ action, panel, payload = {} }) {
         return npc;
     };
     if (action === 'session:item-tier') {
-        if (!Number.isInteger(payload.tier) || payload.tier < 0 || payload.tier > 10) throw new Error('Choose an item level from Base to 10.');
+        if (!Number.isInteger(payload.tier) || payload.tier < 0 || payload.tier > 11) throw new Error('Choose an item level from Base to 11.');
         settings.itemTier = payload.tier;
+        if (typeof payload.amplified==='boolean') settings.itemAmplified=payload.amplified;
         prefs.save(settings); renderAll(); refreshItemTooltip(); return;
     }
     if (action === 'session:class-filter') {
@@ -925,12 +989,21 @@ async function handleOverlayCommand({ action, panel, payload = {} }) {
         if (zoneKey(state().zone) !== zoneKey(requestedZone) || rootKey !== bridgeInfo?.eqRootPath || revision !== mapDataRevision) throw new Error('The map context changed while it was loading.');
         return data;
     }
+    if(action==='session:save-item'){
+        planning.sync();
+        const npc=resolveNpc(),item=knownDropsForNpc(npc).find(x=>x.name===payload.item);
+        if(panel!=='intel'||!item||!planning.plans.id||planning.plans.revision!==payload.revision)throw Error('Refresh the current loot before saving.');
+        const key=itemKey(item.name);
+        planning.plans.edit(plan=>{plan.stars=plan.stars.includes(key)?plan.stars.filter(k=>k!==key):[...plan.stars,key];});
+        return;
+    }
     if (action === 'session:intel-drops') {
         const npc = resolveNpc(), profile = effectiveProfile(state());
         if(crawlMode.isDefeated({...npc,zone:requestedZone}))throw new Error('This mob is defeated in Crawl mode until you enter the zone again.');
-        const items = knownDropsForNpc(npc).filter(item => eraAllowed(item.era) && (!settings.intelMyClassOnly || (itemMatchesProfile(item,profile) && itemHasClassStats(item))));
+        const loot = npcLoot(npc,knownDropsForNpc(npc).filter(item=>eraAllowed(item.era)));
+        const items = loot.items.filter(item => planning.plans.get().stars.includes(itemKey(item.name)) || planning.needed(item) || !settings.intelMyClassOnly || (itemMatchesProfile(item,profile) && itemHasClassStats(item)));
         const budget = {remaining:1024*1024};
-        return {items:items.map(item => overlayItemSummary(item,budget)),total:items.length};
+        return intelLootResponse(items, loot.spells, item => overlayItemSummary(item,budget,planning.view.summary(item,Number(settings.itemTier)||0)));
     }
     if (action === 'session:select-npc') {
         const npc = resolveNpc(); focusedIntelTarget = {id:intelIdentity(npc),name:npc.name,zone:requestedZone,raidInstance:raidVariant(npc)}; intelFocusSequence++; return;
@@ -946,17 +1019,24 @@ async function handleOverlayCommand({ action, panel, payload = {} }) {
     }
     if (action === 'session:cancel-route') { clearActiveRoute(); return; }
     if (action === 'session:copy-waypoint') {
+        if(panel!=='intel')throw Error('Copy a waypoint from Zone & loot.');
         const command = waypointCommandForWorldLocation(wikiLocationToWorld(resolveNpc().loc));
-        if (!command || !await writeClipboardText(command)) throw new Error('No waypoint could be copied for this NPC.');
-        showNotice(`Copied ${command}`, { tone:'success' }); return;
+        if(!command)throw Error('No waypoint is known for this NPC.');
+        return {waypointNotice:await copyWaypoint(command)};
     }
-    if (action === 'session:wiki') { const npc = resolveNpc(); openExternal(wikiUrl(npc.wikiTitle || npc.name)); return; }
+    if (action === 'session:wiki') {
+        const npc = resolveNpc();
+        if (payload.spell !== undefined) {
+            const scroll = npcLoot(npc,[]).spells.find(row=>row.name===payload.spell);
+            if (panel !== 'intel' || !scroll) throw new Error('That spell is no longer listed for this NPC.');
+            openExternal(spellUrl(scroll));
+        } else openExternal(wikiUrl(npc.wikiTitle || npc.name));
+        return;
+    }
     if (action === 'session:route') {
-        resolveNpc();
         if (!settings.routingEnabled) throw new Error('Enable path controls in Settings before requesting a route.');
         const npc = resolveNpc();
-        if (!settings.routingEnabled) throw new Error('Path controls were disabled.');
-        await pathToNpc(npc.name,{openMain:false,raidInstance:raidVariant(npc)}); return;
+        return pathToNpc(npc.name,{openMain:false,raidInstance:raidVariant(npc)});
     }
     if (action === 'session:open') {
         if (!['map', 'items', 'npcs', 'combat', 'timers', 'settings'].includes(payload.view)) return;
@@ -965,7 +1045,7 @@ async function handleOverlayCommand({ action, panel, payload = {} }) {
         const item = payload.item ? itemRecord(payload.item) : null;
         if (payload.item && !item) throw new Error('That item is no longer available in the current dataset.');
         await window.eyeOfZommOverlays?.control('show-main');
-        if (npc) $('#npc-search').value = resolveNpc().name;
+        if (npc) { const current=resolveNpc(); $('#npc-search').value=current.name; selectedNpcKey=intelIdentity(current); }
         if (item) $('#item-search').value = item.name;
         setView(payload.view); renderAll();
     }
@@ -1027,6 +1107,21 @@ function knownDropsForNpc(npc) {
     });
 }
 
+function npcLoot(npc, drops) {
+    return groupSpellLoot(npc, drops, pack.observedDrops, spellLootLevels);
+}
+
+function spellUrl(scroll) {
+    return scroll.wikiTitle ? wikiUrl(scroll.wikiTitle) : wikiSearchUrl(scroll.name.slice(7));
+}
+
+function npcSpellDetails(npc, loot, renderItem) {
+    if (!loot.label) return '';
+    const rows = spellRows(loot.spells, row=>renderItem(row.item,spellLevel(row) || 'Spell scroll'), (row,label)=>
+        `<a data-spell="${escapeAttr(row.name)}" href="${escapeAttr(spellUrl(row))}" target="_blank" rel="noopener">${label}</a>`);
+    return `<details class="spell-loot" data-item-tooltip-source="spells:${escapeAttr(intelIdentity(npc))}"><summary>${loot.label}</summary><div class="spell-list">${rows}</div></details>`;
+}
+
 function selectMapLoot(name, raidInstance) {
     const npc = npcRecordForName(name, state().zone, raidInstance);
     if (!npc) return;
@@ -1036,36 +1131,51 @@ function selectMapLoot(name, raidInstance) {
 }
 
 function renderMapLootPane(s,profile) {
+    const advice=planning.sync();
+    travel??=mountTravel({root:$('#travel-tools'),plans:planning.plans,zoneKey,profile:()=>{
+        const current=state();
+        return current.classes?.length?current:planning.plans.matched?planning.plans.data.snapshot.metadata:{};
+    }});
+    travel(s.zone);
     const host = $('#map-loot-pane');
     mapLootTier=Number(settings.itemTier)||0;
     if (!host) return;
     if (!mapLootSelection || zoneKey(mapLootSelection.zone) !== zoneKey(s.zone)) {
-        mapLootSelection = null; host.hidden = true; host.replaceChildren(); return;
+        mapLootSelection = null; host.hidden = true; renderedItemLists.delete(host); host.replaceChildren(); return;
     }
     const npc = npcRecordForName(mapLootSelection.name,s.zone,mapLootSelection.raidInstance);
-    if (!npc) { mapLootSelection = null; host.hidden = true; host.replaceChildren(); return; }
-    const drops = knownDropsForNpc(npc).slice().sort((a,b) =>
+    if (!npc) { mapLootSelection = null; host.hidden = true; renderedItemLists.delete(host); host.replaceChildren(); return; }
+    const loot = npcLoot(npc,knownDropsForNpc(npc));
+    const drops = loot.items.sort((a,b) =>
         Number(itemMatchesProfile(b,profile))-Number(itemMatchesProfile(a,profile)) || String(a.name).localeCompare(String(b.name)));
     const location = wikiLocationToWorld(npc.loc);
-    const markup = `<div class="map-loot-heading"><div><span class="eyebrow">${raidVariant(npc)?'RAID ZONE':'NORMAL ZONE'}</span><h2>${esc(npc.name)}</h2><p class="sub">${npc.avgLevel?`Level ${esc(npc.avgLevel)} · `:''}${drops.length} known drops</p></div><button type="button" class="text-button" data-close-map-loot aria-label="Close loot pane">✕</button></div>
-        <div class="map-loot-controls"><label>Item tier <input type="range" min="0" max="10" step="1" value="${mapLootTier}" data-map-loot-tier><output>${mapLootTier?`Tier ${mapLootTier}`:'Base'}</output></label>
-        <div class="card-actions"><button type="button" class="mini-button" data-map-loot-route>Route</button>${location?`<button type="button" class="mini-button" data-map-loot-waypoint>Copy /waypoint</button>`:''}<a class="mini-button" href="${wikiUrl(npc.wikiTitle||npc.name)}" target="_blank" rel="noopener">Monster wiki</a></div></div>
-        <div class="map-loot-items">${drops.map(item => {
-            const stats = scaledItemStats(item,mapLootTier),baseStats=catalogBaseStats(item);
-            return `<article class="data-card map-loot-item" data-item-tooltip-source="map-loot:${esc(item.wikiTitle||item.name)}"><div class="item-card-heading">${itemIconHtml(item)}<div><h3 ${itemHoverAttrs(item)}>${esc(item.name)}</h3><div class="sub">${esc((item.slots||[]).join(' · ')||'Unknown slot')}</div></div></div>
-                <div class="pill-row">${(item.classes||[]).map(c=>`<span class="pill">${esc(c)}</span>`).join('')}${item.era?`<span class="pill">${esc(item.era)}</span>`:''}</div>
-                <div class="stats">${Object.entries(stats).map(([key,value])=>`<div class="stat ${isItemStatModified(baseStats[key],value,mapLootTier)?'is-scaled':''}"><span>${esc(key.replace(/_/g,' '))}</span><strong>${formatNum(value)}</strong></div>`).join('')||'<span class="sub">Stats have not been recorded on the wiki.</span>'}</div>
-                ${item.notes?`<p class="sub">${esc(item.notes)}</p>`:''}<a class="mini-button" href="${wikiUrl(item.wikiTitle||item.name)}" target="_blank" rel="noopener">Item wiki</a></article>`;
-        }).join('')||'<div class="empty-state">No drops recorded in the current wiki dataset.</div>'}</div>`;
+    const renderDrop = (item,level) => {
+        const stats = scaledItemStats(item,mapLootTier,{amplified:settings.itemAmplified===true}),baseStats=catalogBaseStats(item);
+        return `<article class="data-card map-loot-item" data-item-tooltip-source="map-loot:${esc(item.wikiTitle||item.name)}">${advice.markers(item,mapLootTier)}<div class="item-card-heading">${itemIconHtml(item)}<div><h3 ${itemHoverAttrs(item)}>${esc(item.name)}</h3><div class="sub">${esc(level||(item.slots||[]).join(' · ')||'Unknown slot')}</div></div></div>
+            <div class="pill-row">${(item.classes||[]).map(c=>`<span class="pill">${esc(c)}</span>`).join('')}${item.era?`<span class="pill">${esc(item.era)}</span>`:''}</div>
+            <div class="stats">${Object.entries(stats).map(([key,value])=>`<div class="stat ${isItemStatModified(baseStats[key],value,mapLootTier)?'is-scaled':''}"><span>${esc(key.replace(/_/g,' '))}</span><strong>${formatNum(value)}</strong></div>`).join('')||'<span class="sub">Stats have not been recorded on the wiki.</span>'}</div>
+            ${item.notes?`<p class="sub">${esc(item.notes)}</p>`:''}<a class="mini-button" href="${wikiUrl(item.wikiTitle||item.name)}" target="_blank" rel="noopener">Item wiki</a></article>`;
+    };
+    const cards = drops.map(item=>renderDrop(item)).join('') + npcSpellDetails(npc,loot,renderDrop);
+    const knownCount = drops.length + loot.spells.filter(row=>!row.observed).length;
+    const markup = `<div class="map-loot-heading"><div><span class="eyebrow">${raidVariant(npc)?'RAID ZONE':'NORMAL ZONE'}</span><h2>${esc(npc.name)}</h2><p class="sub">${npc.avgLevel?`Level ${esc(npc.avgLevel)} · `:''}${knownCount} known drops</p></div><button type="button" class="text-button" data-close-map-loot aria-label="Close loot pane">✕</button></div>
+        <div class="map-loot-controls"><label>Item tier <input type="range" min="0" max="11" step="1" value="${mapLootTier}" data-map-loot-tier><output>${mapLootTier?`Tier ${mapLootTier}`:'Base'}</output></label>
+        <label ${mapLootTier===11?'':'hidden'}><input type="checkbox" data-map-amplified ${settings.itemAmplified===true?'checked':''}> Amplified</label>
+        <div class="card-actions">${location?`<button type="button" class="mini-button" data-map-loot-route>${s.location?'Route':'Route · /loc'}</button>`:''}${location?`<button type="button" class="mini-button" data-map-loot-waypoint>Copy /waypoint</button>`:''}<a class="mini-button" href="${wikiUrl(npc.wikiTitle||npc.name)}" target="_blank" rel="noopener">Monster wiki</a></div></div>
+        <div class="map-loot-items">${cards||'<div class="empty-state">No drops recorded in the current wiki dataset.</div>'}</div>`;
     host.hidden = false;
     if (replaceItemList(host,markup)) {
         host.querySelector('[data-close-map-loot]').onclick = () => {mapLootSelection=null;renderMapLootPane(state(),effectiveProfile(state()));};
-        host.querySelector('[data-map-loot-route]').onclick = () => {void pathToNpc(npc.name,{raidInstance:raidVariant(npc)});};
+        host.querySelector('[data-map-loot-route]')?.addEventListener('click',()=>{void pathToNpc(npc.name,{raidInstance:raidVariant(npc)});});
         host.querySelector('[data-map-loot-waypoint]')?.addEventListener('click',async()=>{
             const command=waypointCommandForWorldLocation(location);
-            if (command && await writeClipboardText(command)) showNotice(`Copied ${command}`,{tone:'success'});
+            await copyWaypoint(command);
         });
+        host.querySelector('[data-map-amplified]').onchange = event => {
+            settings.itemAmplified=event.target.checked; prefs.save(settings);renderMapLootPane(state(),effectiveProfile(state()));
+        };
         host.querySelector('[data-map-loot-tier]').oninput = event => {
+            host.querySelector('[data-map-amplified]').parentElement.hidden=Number(event.target.value)!==11;
             event.target.nextElementSibling.textContent=Number(event.target.value)?`Tier ${event.target.value}`:'Base';
         };
         host.querySelector('[data-map-loot-tier]').onchange = event => {
@@ -1149,6 +1259,7 @@ function rareMobsForZone(s, profile, options = {}) {
                 return true;
             });
             source.items = source.allItems.filter(item => itemMatchesProfile(item, profile) && itemHasClassStats(item));
+            source.spellLabel = npcLoot(source.npc || source, source.allItems).label;
             source.loc = wikiLocationToWorld(source.npc?.loc);
         }
         catalog = Array.from(sources.values());
@@ -1213,11 +1324,12 @@ function renderHeader(s, profile) {
     $('#top-character').textContent = s.character || '—';
     $('#top-classes').textContent = profile.classes.length ? profile.classes.join('/') : '—';
     $('#top-level').textContent = profile.level || '—';
-    $('#top-zone').textContent = s.zone || 'Waiting for log';
-    $('#hero-zone').textContent = s.zone || 'Waiting for EverQuest log…';
+    const tracking = needsLog(features);
+    $('#top-zone').textContent = tracking ? s.zone || 'Waiting for log' : 'Log paused';
+    $('#hero-zone').textContent = tracking ? s.zone || 'Waiting for EverQuest log…' : 'Log paused';
     const zr = zoneRecord(s.zone);
     const link = $('#zone-wiki-link');
-    if (zr || s.zone) {
+    if (tracking && (zr || s.zone)) {
         link.href = wikiUrl(zr?.wikiTitle || s.zone);
         link.style.display = '';
     } else {
@@ -1239,7 +1351,12 @@ function renderMetrics(s, profile) {
 
 function renderOverviewNpcs(s, profile) {
     const host = $('#overview-npcs');
-    let npcs = allNpcsForState(s).filter(n => !s.zone || zoneKey(n.zone) === zoneKey(s.zone));
+    if (!s.zone) {
+        host.className = 'list-stack empty-state';
+        host.textContent = 'Type /who in EverQuest to show nearby NPCs, or choose View all to browse every zone.';
+        return;
+    }
+    let npcs = allNpcsForState(s).filter(n => zoneKey(n.zone) === zoneKey(s.zone));
     npcs = npcs.filter(n => eraAllowed(n.era) || n.observed);
     npcs.sort((a,b) => {
         const da = a.avgLevel ? Math.abs(a.avgLevel - profile.level) : 999;
@@ -1253,32 +1370,50 @@ function renderOverviewNpcs(s, profile) {
         return;
     }
     host.className = 'list-stack';
-    host.innerHTML = npcs.map(n => {
+    const markup = npcs.map(n => {
         const con = conForLevel(n.avgLevel, profile.level);
-        return `<div class="list-row npc-con-${con.key}">
+        return `<button type="button" class="list-row overview-npc npc-con-${con.key}" data-npc-key="${esc(intelIdentity(n))}" data-name="${esc(n.name)}">
             <span class="con-dot ${conClass(con.key)}"></span>
-            <div><strong>${esc(n.name)}</strong><small>${n.avgLevel ? `Level ${n.avgLevel}` : 'Level unknown'}${n.observed ? ' · observed' : ''}</small></div>
-            <span class="${conClass(con.key)}">${esc(con.label)}</span>
-        </div>`;
+            <span class="overview-npc-name"><strong>${esc(n.name)}</strong><small>${n.avgLevel ? `Level ${n.avgLevel}` : 'Level unknown'}${raidVariant(n)?' · Raid':''}${n.observed ? ' · observed' : ''}</small></span>
+            <span class="${conClass(con.key)}">${esc(con.label)}</span><span aria-hidden="true">›</span>
+        </button>`;
     }).join('');
+    if(host._npcMarkup===markup && host.firstElementChild)return;
+    const focused=host.contains(document.activeElement)?document.activeElement.dataset.npcKey:null;
+    host.innerHTML=markup;host._npcMarkup=markup;
+    if(focused)[...host.children].find(row=>row.dataset.npcKey===focused)?.focus({preventScroll:true});
 }
 
-function eventText(e) {
+function eventText(e, separateTarget=false) {
     if (e.type === 'zone') return `Entered ${e.zone}`;
+    if (e.type === 'death') return e.killer ? 'Slain by '+e.killer : 'You died';
     if (e.type === 'profile') return `${e.character || 'Character'} detected at level ${e.level} · ${(e.classes||[]).join('/')}`;
     if (e.type === 'location') return formatWorldLocationForPlayer(e.location, 1);
     if (e.type === 'consider') return `${e.target.name} considered at level ${e.target.level}`;
-    if (e.type === 'damage') return `${e.source}: ${e.amount} → ${e.victim}`;
-    if (e.type === 'heal') return `${e.source}: healed ${e.target}`;
-    if (e.type === 'kill') return `Slain ${e.victim}`;
-    if (e.type === 'rune') return `Rune capacity granted: ${e.amount}`;
+    if (e.type === 'damage') return separateTarget ? e.source : `${e.source} → ${e.victim}`;
+    if (e.type === 'taken' || e.type === 'combatant-damage' || e.type === 'combatant-heal') {
+        const actor = e.type === 'taken' ? (e.attackerKnown === false ? 'Unknown attacker' : e.attacker)
+            : (e.actorKnown === false ? 'Unknown' : e.actor);
+        return separateTarget ? `${actor} · ${e.source}` : `${actor} → ${e.target} · ${e.source}`;
+    }
+    if (e.type === 'cast-begin' || e.type === 'combatant-cast-begin') return `${e.actor || 'You'} → ${e.spell}`;
+    if (e.type === 'cast-interrupt') return 'Casting interrupted';
+    if (e.type === 'combatant-cast-failed') return `${e.actor} failed to cast`;
+    if (e.type === 'dot-wearoff') return `${e.spell} wore off ${e.target}`;
+    if (e.type === 'aa-gain') return 'Ability point gained';
+    if (e.type === 'heal') return separateTarget ? e.source : `${e.source}: healed ${e.target}`;
+    if (e.type === 'kill') return separateTarget ? 'Slain' : `Slain ${e.victim}`;
+    if (e.type === 'rune') return 'Rune capacity granted';
     if (e.type === 'loot') return `${Number(e.quantity) > 1 ? `${e.quantity}× ` : ''}${e.item} · from ${e.source || 'Unknown'}`;
     return e.type;
 }
 
 function renderEvents(s) {
     // Repeated /loc lines drive the map but should not flood the Overview.
-    const events = s.recentEvents.filter(event => event.type !== 'location'&&(featureEnabled('combat')||!['damage','heal','taken','rune','combatant-damage','combatant-heal','aa-gain'].includes(event.type))&&(featureEnabled('drops')||event.type!=='loot')).slice(0,12);
+    const events = s.recentEvents.filter(event => event.type !== 'location' &&
+        (featureEnabled('combat') || !['damage','heal','taken','rune','combatant-damage','combatant-heal','aa-gain',
+            'kill','death','cast-begin','combatant-cast-begin','combatant-cast-failed','cast-interrupt','dot-wearoff'].includes(event.type)) &&
+        (featureEnabled('drops') || event.type !== 'loot')).slice(0,12);
     const html = events.map(e => `<div class="event-row"><span class="event-type">${esc(e.type)}</span><span>${esc(eventText(e))}</span><span class="event-value">${e.amount ? formatNum(e.amount) : ''}</span></div>`).join('');
     $('#recent-events').className = events.length ? 'event-feed' : 'event-feed empty-state';
     $('#recent-events').innerHTML = events.length ? html : 'Waiting for log activity.';
@@ -1304,6 +1439,7 @@ function renderEncounters(s) {
         $('#combat-encounters').className = 'encounter-list empty-state';
         $('#combat-encounters').textContent = 'No encounters yet.';
         $('#encounter-detail-title').textContent = 'Select an encounter';
+        drawRecaps($('#death-recap'),null);
         delete eventHost.dataset.encounterId;delete eventHost.dataset.eventPage;
         eventHost.innerHTML = '<div class="empty-state">No parsed combat events yet.</div>';
         return;
@@ -1327,6 +1463,7 @@ function renderEncounters(s) {
 
     const selected = encounters.find(encounter => encounter.id === selectedEncounterId) || encounters[0];
     $('#encounter-detail-title').textContent = encounterLabel(selected);
+    drawRecaps($('#death-recap'),selected);
     const events=selected.events||[],pageCount=Math.max(1,Math.ceil(events.length/pageSize));
     const previousPage=eventHost.dataset.encounterId===selected.id?Number(eventHost.dataset.eventPage)||0:0;
     const page=Math.max(0,Math.min(pageCount-1,previousPage)),end=events.length-page*pageSize,start=Math.max(0,end-pageSize);
@@ -1334,7 +1471,7 @@ function renderEncounters(s) {
     const count=page===0?`Showing the latest ${formatNum(end-start)} of ${formatNum(events.length)} events.`:`Showing events ${formatNum(page*pageSize+1)}–${formatNum(page*pageSize+end-start)} of ${formatNum(events.length)}, newest first.`;
     const navigation=pageCount>1?`<div class="capture-actions"><button class="secondary-button" type="button" data-combat-events-newer ${page===0?'disabled':''}>← Newer</button><span class="settings-helper">Page ${page+1} of ${pageCount}</span><button class="secondary-button" type="button" data-combat-events-older ${page===pageCount-1?'disabled':''}>Older →</button></div>`:'';
     eventHost.innerHTML = (events.length?`<p class="settings-helper" role="status">${count} Encounter totals include all events.</p>${navigation}`:'')+events.slice(start,end).reverse().map(e => `
-        <div class="combat-line"><span>${esc(e.type)}</span><span>${esc(eventText(e))}</span><span>${esc(e.victim || e.target || '')}</span><span>${e.amount ? formatNum(e.amount) : ''}</span></div>`
+        <div class="combat-line"><span>${esc(e.type)}</span><span>${esc(eventText(e,true))}</span><span>${esc(e.victim || e.target || '')}</span><span>${e.amount ? formatNum(e.amount) : ''}</span></div>`
     ).join('') || '<div class="empty-state">No events recorded for this encounter.</div>';
     eventHost.querySelector('[data-combat-events-newer]')?.addEventListener('click',()=>{eventHost.dataset.eventPage=String(page-1);renderEncounters(state());});
     eventHost.querySelector('[data-combat-events-older]')?.addEventListener('click',()=>{eventHost.dataset.eventPage=String(page+1);renderEncounters(state());});
@@ -1371,7 +1508,7 @@ function renderDropLog(s) {
 
 function tooltipHtml(item,target) {
     const tier = target?.closest('#map-loot-pane') ? mapLootTier : Number(settings.itemTier) || 0;
-    return catalogItemboxMarkup(item,{stats:scaledItemStats(item,tier),baseStats:catalogBaseStats(item),tier,icon:itemIconSource(item),showSources:true});
+    return catalogItemboxMarkup(item,{stats:scaledItemStats(item,tier,{amplified:settings.itemAmplified===true}),baseStats:catalogBaseStats(item),tier,icon:itemIconSource(item),showSources:true});
 }
 
 function positionTooltip(event) {
@@ -1430,31 +1567,43 @@ function hideItemTooltip() {
 }
 
 function renderNpcList(s, profile) {
+    planning.sync();
+    camp.draw(s,rareMobsForZone(s,profile));
+    const saved=new Set(planning.plans.get().stars);
+    const important=item=>saved.has(itemKey(item.name))||planning.needed(item);
     const query = $('#npc-search')?.value.trim().toLowerCase() || '';
     const currentOnly = $('#npc-current-zone')?.checked ?? true;
     let npcs = allNpcsForState(s).filter(n => (eraAllowed(n.era) || n.observed));
     if (currentOnly && s.zone) npcs = npcs.filter(n => zoneKey(n.zone) === zoneKey(s.zone));
     if (query) npcs = npcs.filter(n => `${n.name} ${n.zone}`.toLowerCase().includes(query));
     const relevance = new Map(npcs.map(npc => {
-        const classDrops = knownDropsForNpc(npc).filter(item => eraAllowed(item.era) && itemMatchesProfile(item, profile)).length;
+        const allowed=knownDropsForNpc(npc).filter(item=>eraAllowed(item.era));
+        const classDrops=allowed.filter(item=>itemMatchesProfile(item,profile)).length;
+        const wanted=allowed.some(important);
         const levelDistance = npc.avgLevel && profile.level ? Math.abs(Number(npc.avgLevel) - Number(profile.level)) : 50;
-        return [npc, (isNamedSource(npc.name) ? 200 : 0) + Math.min(classDrops, 8) * 25 - levelDistance];
+        return [npc, (wanted ? 1000 : 0) + (isNamedSource(npc.name) ? 200 : 0) + Math.min(classDrops, 8) * 25 - levelDistance];
     }));
-    npcs.sort((a,b) => relevance.get(b) - relevance.get(a) || a.name.localeCompare(b.name));
+    npcs.sort((a,b) => (selectedNpcKey?Number(intelIdentity(b)===selectedNpcKey)-Number(intelIdentity(a)===selectedNpcKey):0) || relevance.get(b) - relevance.get(a) || a.name.localeCompare(b.name));
     const total = npcs.length;
     const visible = npcs.slice(0, 300);
 
     let markup = visible.map(n => {
         const con = conForLevel(n.avgLevel, profile.level);
-        const knownDrops = knownDropsForNpc(n).filter(item => eraAllowed(item.era));
-        const drops = knownDrops.slice().sort((left, right) =>
+        const selected=intelIdentity(n)===selectedNpcKey;
+        const loot = npcLoot(n,knownDropsForNpc(n).filter(item => eraAllowed(item.era)));
+        const drops = loot.items.sort((left, right) =>
+            Number(important(right))-Number(important(left)) ||
             Number(itemMatchesProfile(right, profile)) - Number(itemMatchesProfile(left, profile)) ||
             itemBrowsePriority(right, s.zone) - itemBrowsePriority(left, s.zone)
-        ).slice(0, 4);
+        ).slice(0, selected ? loot.items.length : 4);
+        const renderDrop = (item,level) => {
+            const icon = itemIconSource(item);
+            return `<a href="${wikiUrl(item.wikiTitle || item.name)}" target="_blank" rel="noopener" ${itemHoverAttrs(item)}>${icon ? `<img class="known-drop-icon" src="${esc(icon)}" alt="">` : '<span class="known-drop-icon item-icon-placeholder" aria-hidden="true">◇</span>'}<span class="known-drop-name">${saved.has(itemKey(item.name))?'★ ':''}${esc(item.name)}${planning.needed(item)?' · Needed':''}</span>${level ? `<small class="spell-level">${esc(level)}</small>` : ''}</a>`;
+        };
         const worldLocation = wikiLocationToWorld(n.loc);
-        return `<article class="data-card npc-card npc-con-${con.key}" data-item-tooltip-source="${esc(intelIdentity(n))}">
+        return `<article class="data-card npc-card npc-con-${con.key}" ${selected?'data-npc-selected tabindex="-1"':''} data-item-tooltip-source="${esc(intelIdentity(n))}">
             <div class="card-top">
-                <div><h3>${waypointNameControl(n.name, worldLocation)}</h3><div class="sub">${esc(n.zone || 'Unknown zone')}</div></div>
+                <div><h3>${waypointNameControl(n.name, worldLocation)}</h3><div class="sub">${esc(n.zone || 'Unknown zone')}${raidVariant(n)?' · Raid':''}</div></div>
                 <span class="pill ${conClass(con.key)}">${esc(con.label)}</span>
             </div>
             <div class="pill-row" style="margin-top:9px">
@@ -1462,11 +1611,12 @@ function renderNpcList(s, profile) {
                 ${n.era && n.era !== 'Observed' ? `<span class="pill">${esc(n.era)}</span>` : ''}
                 ${n.observed ? '<span class="pill">Observed locally</span>' : ''}
             </div>
-            ${drops.length ? `<div class="known-drops"><span class="filter-label">Known drops</span>${drops.map(item => { const icon = itemIconSource(item); return `<a href="${wikiUrl(item.wikiTitle || item.name)}" target="_blank" rel="noopener" ${itemHoverAttrs(item)}>${icon ? `<img class="known-drop-icon" src="${esc(icon)}" alt="">` : '<span class="known-drop-icon item-icon-placeholder" aria-hidden="true">◇</span>'}<span class="known-drop-name">${esc(item.name)}</span></a>`; }).join('')}</div>` : ''}
+            ${drops.length ? `<div class="known-drops"><span class="filter-label">Known drops</span>${drops.map(item=>renderDrop(item)).join('')}</div>` : ''}
+            ${npcSpellDetails(n,loot,renderDrop)}
             ${n.damageDone ? `<div class="sub" style="margin-top:9px">${formatNum(n.damageDone)} damage observed this session</div>` : ''}
             <div class="card-actions">
                 <a class="mini-button" href="${wikiUrl(n.wikiTitle || n.name)}" target="_blank" rel="noopener">Open on Wiki</a>
-                <button data-feature-ui="map" class="mini-button path-npc" data-npc="${esc(n.name)}">Path in map</button>
+                ${worldLocation && s.zone && zoneKey(s.zone)===zoneKey(n.zone)?`<button class="mini-button path-npc" data-npc="${esc(n.name)}" data-raid="${raidVariant(n)}">${!featureEnabled('map')?'Copy /waypoint':s.location?'Path in map':'Route · /loc'}</button>`:''}
             </div>
         </article>`;
     }).join('') || '<div class="empty-state">No NPCs match the current filters.</div>';
@@ -1481,63 +1631,53 @@ function renderNpcList(s, profile) {
 }
 
 function renderItems(s, profile) {
+    const view=planning.sync(), {plans,filters}=planning;
     const query = $('#item-search')?.value.trim().toLowerCase() || '';
     const tier = Number(settings.itemTier) || 0;
     const selectedSlot = String($('#item-slot')?.value || settings.itemSlot || '').toUpperCase();
     const sortMode = $('#item-sort')?.value || settings.itemSort || 'recommended';
     const currentZoneOnly = Boolean($('#item-current-zone')?.checked && s.zone);
-    let items = pack.items.filter(item => eraAllowed(item.era));
-    if (query) items = items.filter(i => `${i.name} ${(i.classes||[]).join(' ')} ${(i.slots||[]).join(' ')} ${(i.dropSources||[]).map(d => `${d.name} ${d.zone||''}`).join(' ')}`.toLowerCase().includes(query));
-    if (!settings.itemAnyClass && profile.classes.length) {
-        items = items.filter(item => itemMatchesProfile(item, profile));
-    }
-    if (currentZoneOnly) items = items.filter(item => itemDropsInZone(item, s.zone));
-    if (selectedSlot) items = items.filter(item => (item.slots || []).some(slot => String(slot).toUpperCase() === selectedSlot));
-    const priorities = new Map(items.map(item => [item, itemBrowsePriority(item, s.zone)]));
-    items.sort((a,b) => sortMode === 'name'
-        ? String(a.name || '').localeCompare(String(b.name || ''))
-        : priorities.get(b) - priorities.get(a) || String(a.name || '').localeCompare(String(b.name || ''))
-    );
+    const classes=profile.classes.length?profile.classes:plans.classes;
+    const classLabel = settings.itemAnyClass ? 'any class' : classes.length ? classes.join('/') : 'all classes';
+    const scope= currentZoneOnly ? s.zone : 'All zones';
+    const matches=(pack.items||[]).filter(item=>!query||`${item.name} ${(item.classes||[]).join(' ')} ${(item.slots||[]).join(' ')} ${(item.dropSources||[]).map(d=>d.name+' '+(d.zone||'')).join(' ')}`.toLowerCase().includes(query));
+    const checks=[
+        ['saved','Show unsaved items',item=>!filters.saved || plans.get().stars.includes(itemKey(item.name))],
+        ['owned','Show unowned items',item=>!filters.onlyOwned || plans.owned(itemKey(item.name))],
+        ['slot','Show all slots',item=>!selectedSlot || item.slots?.some(slot=>String(slot).toUpperCase()===selectedSlot)],
+        ['zone','Show all zones',item=>!currentZoneOnly || itemDropsInZone(item,s.zone)],
+        ['any','Show all classes',item=>settings.itemAnyClass || !classes.length || itemMatchesProfile(item,{classes})],
+        ['era','Show later eras',item=>eraAllowed(item.era)]
+    ];
+    const items=matches.filter(item=>checks.every(([, ,test])=>test(item)));
+    if(sortMode!=='name'){
+        const ranks=new Map(items.map(item=>{
+            const best=plans.compare(item,tier,settings.itemAmplified===true,selectedSlot)[0];
+            const priority=itemBrowsePriority(item,s.zone);
+            return [item,{rank:best?.rank||0,ratio:best?.ratio||0,priority}];
+        }));
+        items.sort((a,b)=>{
+            const x=ranks.get(a), y=ranks.get(b);
+            return y.rank-x.rank || y.ratio-x.ratio || y.priority-x.priority || a.name.localeCompare(b.name);
+        });
+    }else items.sort((a,b)=>a.name.localeCompare(b.name));
     const total = items.length;
     const visible = items.slice(0, 250);
-    const classLabel = settings.itemAnyClass ? 'any class' : profile.classes.length ? profile.classes.join('/') : 'all classes';
-    const scopeLabel = currentZoneOnly ? `in <strong>${esc(s.zone)}</strong>` : 'across all zones';
-    const slotLabel = selectedSlot ? ` · <strong>${esc(selectedSlot)}</strong>` : '';
-    const rankingLabel = sortMode === 'recommended' ? ' · useful gear and named drops first' : ' · sorted by name';
-    $('#item-context').innerHTML = `${total.toLocaleString()} item${total === 1 ? '' : 's'} for <strong>${esc(classLabel)}</strong> ${scopeLabel} through <strong>${esc(settings.era)}</strong>${slotLabel}${query ? ` matching “${esc($('#item-search').value.trim())}”` : ''}${rankingLabel}.`;
-    let markup = visible.map(item => {
-        const stats = scaledItemStats(item, tier),baseStats=catalogBaseStats(item);
-        const statHtml = Object.entries(stats).map(([key,val]) => `<div class="stat ${isItemStatModified(baseStats[key],val,tier)?'is-scaled':''}"><span>${esc(key.replace(/_/g,' '))}</span><strong>${formatNum(val)}</strong></div>`).join('');
-        return `<article class="data-card" data-item-tooltip-source="${esc(`item:${item.wikiTitle || item.name}`)}">
-            <div class="card-top">
-                <div class="item-card-heading">${itemIconHtml(item)}<div><h3 ${itemHoverAttrs(item)}>${esc(item.name)}</h3><div class="sub">${esc((item.slots||[]).join(' · ') || 'Unknown slot')}${tier ? ` · Tier ${tier}` : ''}</div></div></div>
-                <span class="pill">${esc(item.era || '')}</span>
-            </div>
-            <div class="pill-row" style="margin-top:9px">${(item.classes||[]).map(c => `<span class="pill">${esc(c)}</span>`).join('')}</div>
-            <div class="stats">${statHtml}</div>
-            ${(item.dropSources||[]).length ? `<div class="item-sources"><span class="filter-label">Sources</span>${item.dropSources.slice(0,6).map(source => {
-                const canPath = Boolean(s.zone && source.zone && zoneKey(source.zone) === zoneKey(s.zone));
-                return `<div class="source-row"><span>${source.zone ? `${esc(source.zone)} · ` : ''}${esc(source.name)}</span><span class="source-actions"><a class="text-button" href="${wikiUrl(source.name)}" target="_blank" rel="noopener">Wiki</a>${canPath ? `<button data-feature-ui="map" class="text-button path-npc" data-npc="${esc(source.name)}">Path</button>` : ''}</span></div>`;
-            }).join('')}</div>` : ''}
-            ${item.notes ? `<div class="sub" style="margin-top:9px">${esc(item.notes)}</div>` : ''}
-            <div class="card-actions"><a class="mini-button" href="${wikiUrl(item.wikiTitle || item.name)}" target="_blank" rel="noopener">Item wiki</a></div>
-        </article>`;
-    }).join('') || `<div class="empty-state item-empty-state">No matching items are known${currentZoneOnly ? ` in ${esc(s.zone)}` : ''}.${currentZoneOnly ? ' <button type="button" class="secondary-button" data-broaden-items>Show all zones</button>' : ''}</div>`;
-    if (total > visible.length) {
-        markup += `<div class="result-limit">Showing the first ${visible.length.toLocaleString()} of ${total.toLocaleString()} matches. Narrow the search to see more.</div>`;
+    planning.toolbar({zone:s.zone,classes,slot:selectedSlot,sort:sortMode,any:settings.itemAnyClass,era:settings.era,tier,currentZone:currentZoneOnly,
+        hasBaseline:plans.matched && plans.data.baseline.size>0});
+    $('#item-context').innerHTML=esc(total.toLocaleString()+' '+(total===1?'item':'items'))+'<span class="plan-reader"> · '+esc([classLabel,scope,'Through '+settings.era].join(' · '))+'</span>';
+    let markup=visible.map((item,index)=>{
+        const scaled=scaledItemStats(item,tier,{amplified:settings.itemAmplified===true}),base=catalogBaseStats(item);
+        const stats='<div class="stats">'+Object.entries(scaled).map(([key,val])=>`<div class="stat ${isItemStatModified(base[key],val,tier)?'is-scaled':''}"><span>${esc(key.replace(/_/g,' '))}</span><strong>${val===null?'?':key==='WT'?esc(val):formatNum(val)}</strong></div>`).join('')+'</div>';
+        return view.row(item,s,tier,selectedSlot,filters.expanded.has(itemKey(item.name)),index,{stats,onlyOwned:filters.onlyOwned,classes});
+    }).join('');
+    if(!total){
+        const fix=checks.find(([field])=>matches.some(item=>checks.every(([other,,test])=>
+            field===other ? field!=='era'||item.era!== 'Unknown'&& ERAS.indexOf(item.era)<=ERAS.indexOf($('#era-select').options[$('#era-select').options.length-1]?.value) : test(item))));
+        markup=`<div class="empty-state item-empty-state">No matching items. ${fix?`<button type="button" class="secondary-button" data-plan="clear" data-value="${fix[0]}" ${fix[0]==='zone'?'data-broaden-items':''}>${fix[1]}</button>`:''}</div>`;
     }
-    const host = $('#item-list');
-    if (replaceItemList(host,markup)) {
-        bindPathButtons(host);
-        host.querySelector('[data-broaden-items]')?.addEventListener('click', () => {
-            itemZoneFilterExplicit = true;
-            settings.itemCurrentZoneOnly = false;
-            settings.itemZoneFilterExplicit = true;
-            prefs.save(settings);
-            $('#item-current-zone').checked = false;
-            renderItems(state(), effectiveProfile(state()));
-        });
-    }
+    if(total>visible.length)markup+=`<div class="result-limit">Showing ${visible.length} of ${total.toLocaleString()} matches. Narrow the search to see more.</div>`;
+    replaceItemList($('#item-list'),markup);
     refreshItemTooltip();
 }
 
@@ -1754,6 +1894,7 @@ function renderLiveLocation() {
     const s = state();
     const profile = effectiveProfile(s);
     renderHeader(s, profile);
+    if(!features.map)return;
     $('#map-subtitle').textContent = mapReadinessMessage(s);
     renderMapReadiness(s);
     renderMapRoutePlanner(s);
@@ -1776,6 +1917,8 @@ function renderAll() {
     $('#map-subtitle').textContent = mapReadinessMessage(s);
     $('#manual-level').value = settings.manualLevel || '';
     $('#item-tier').value = settings.itemTier || 0;
+    $('#item-amplified-label').hidden=Number(settings.itemTier)!==11;
+    $('#item-amplified').checked=settings.itemAmplified===true;
     $('#item-tier-value').textContent = settings.itemTier ? `Tier ${settings.itemTier}` : 'Base';
     $('#item-slot').value = settings.itemSlot || '';
     $('#item-sort').value = settings.itemSort || 'recommended';
@@ -1791,22 +1934,50 @@ function renderAll() {
 
 function applyFeatureAvailability(next){
     const previous=features;featureState=next;features=normalizeFeatures(next.features);
+    if(needsLog(previous)!==needsLog(features)){
+        clearTimeout(pollTimer);mapDataRevision++;logOffset=0;partialLine='';discardingOversizedLogLine=false;
+        if(needsLog(features))schedulePoll(0);
+        else $('#bridge-status').textContent='Log paused';
+    }
+    if(needsCatalog(previous)!==needsCatalog(features)){
+        catalogEpoch++;packLoadPromise=null;handledPackFileRevision='';
+        if(needsCatalog(features)){startCatalog();schedulePackRefreshCheck();}
+        else{
+            clearTimeout(packRefreshTimer);clearTimeout(liveEntriesTimer);
+            basePack=pack={meta:{},zones:[],npcs:[],items:[]};liveEntrySnapshot={schemaVersion:1,entries:[]};
+            observationPack=observationResolver=null;rebuildPackIndexes();
+            wikiDiscovery.releaseCatalog();crawlMode.releaseCatalog();
+            $('#pack-version').textContent='On demand';$('#pack-mode').textContent='Inactive';
+        }
+    }
+    if(features.overlays!==previous.overlays)overlayController.setEnabled?.(features.overlays);
     for(const button of $$('[data-view]'))button.hidden=!featureEnabled(featureForView(button.dataset.view));
     for(const panel of $$('[data-view-panel]'))panel.hidden=!featureEnabled(featureForView(panel.dataset.viewPanel));
     if(!featureEnabled('combat')&&previous.combat)parser.suspendCombat();
     if(!featureEnabled('triggers')&&previous.triggers)timerAlerts.stop();
-    if(!featureEnabled('contributions')){cancelDiscoveryChecks();void discoveryContributionFlow?.cancelWhere(()=>true,{close:true});}
+    if(previous.contributions&&!features.contributions){cancelDiscoveryChecks();void discoveryContributionFlow?.cancelWhere(()=>true,{close:true});}
     if(previous.map!==features.map)mapFeatureEpoch++;
-    if (!featureEnabled('map')) {
+    if (previous.map && !features.map) {
         clearActiveRoute();
         mapDataLoader.invalidate();
         retireViewerLocation();
         unmountEmbeddedViewer();
     }
-    featureVisibility.setFeatures(features);overlaySession.setFeatures(features);captureWorkspace.setFeatures?.(features);
+    featureVisibility.setFeatures(features);
+    overlaySession.setFeatures(features);
+    captureWorkspace.setFeatures?.(features);
+    const planId = planning.plans.id;
+    planning.sync();
+    planning.updateCharacter();
+    // A gap in NPC or timer tracking invalidates respawn samples. Other
+    // switches can change during a camp without interrupting that visit.
+    if (planId !== planning.plans.id || (previous.npcIntel && !features.npcIntel) ||
+        (previous.triggers && !features.triggers)) camp.reset();
     if(!previous.dropObservations&&features.dropObservations)void flushObservations();
     const view=$('.nav-button.is-active')?.dataset.view||'overview';if(!featureEnabled(featureForView(view)))setView('overview',{remember:false});
     void renderObservationStatus();renderAll();
+    playerTour.refresh();
+    syncGameSetup();
 }
 
 function setView(view, options = {}) {
@@ -1820,7 +1991,7 @@ function setView(view, options = {}) {
         settings.lastView = view === 'map' ? 'overview' : view;
         prefs.save(settings);
     }
-    if (view !== 'map') unmountEmbeddedViewer();
+    if (view !== 'map' && !embeddedViewerNeeded()) unmountEmbeddedViewer();
     const s = state();
     renderViewPanel(view, s, effectiveProfile(s));
     captureWorkspace.refresh();
@@ -1871,7 +2042,9 @@ function clearEmbeddedViewerFailure() {
 }
 
 function embeddedViewerNeeded() {
-    return featureEnabled('map') && document.body.classList.contains('map-active');
+    // Only the owner validates paths. A visible native 3D map may also need
+    // that scene while following a player-requested destination.
+    return featureEnabled('map') && (document.body.classList.contains('map-active') || Boolean(nativeMap3D && activeRoute));
 }
 
 function mountEmbeddedViewer() {
@@ -1918,6 +2091,8 @@ function unmountEmbeddedViewer() {
         routeRefreshTimer = null;
         routeRequestSerial++;
         activeRoute.lastRoutedLocation = null;
+        activeRoute.busy = false;
+        activeRoute.moved = false;
         activeRoute.guidance = null;
         activeRoute.status = 'waiting';
         activeRoute.message = 'Destination saved. Open Live Map to calculate the route.';
@@ -2013,7 +2188,7 @@ async function waitForViewerApi(timeout = 8000) {
     while (epoch === mapFeatureEpoch && embeddedViewerNeeded() && Date.now() - started < timeout) {
         const apiObj = viewerApi();
         if (apiObj) return apiObj;
-        await new Promise(resolve => setTimeout(resolve, 100));
+        await new Promise(resolve => setTimeout(resolve, 30));
     }
     return null;
 }
@@ -2074,15 +2249,27 @@ async function ensureViewerFolderConnected(showFeedback = false, force = false) 
     }
 }
 
-async function syncZoneToViewer(showFeedback = true) {
+async function syncZoneToViewer(showFeedback = true, reload = false) {
     if (!embeddedViewerNeeded()) return false;
     const s = state();
     if (!s.zone) {
         if (showFeedback) showNotice('The folder and log are ready. Eye of Zomm is waiting for the next zone line.', { tone:'warning' });
         return false;
     }
-    const request = { zone:zoneKey(s.zone), status:'loading', message:`Loading ${s.zone} from your local EverQuest files…` };
+    // Viewer startup, a click and the first /loc can all ask for the same scene.
+    // Keep one owner until an explicit reload or a real zone change.
+    const zone = zoneKey(s.zone);
+    if (!reload && viewerZoneState.zone===zone) {
+        if(viewerZoneState.status==='loading' && viewerZoneState.inFlight)return viewerZoneState.inFlight;
+        if(viewerZoneState.status==='ready' && viewerApi()?.status()?.zone)return true;
+    }
+    const request = { zone, status:'loading', message:`Loading ${s.zone} from your local EverQuest files…` };
     viewerZoneState = request;
+    request.inFlight=loadViewerZone(request,s,showFeedback);
+    return request.inFlight;
+}
+
+async function loadViewerZone(request,s,showFeedback) {
     const isCurrent = () => embeddedViewerNeeded() && viewerZoneState === request && zoneKey(state().zone) === request.zone;
     const fail = message => {
         if (!isCurrent()) return false;
@@ -2218,7 +2405,7 @@ function bindPathButtons(host = document) {
     host?.querySelectorAll?.('.path-npc').forEach(btn => {
         if (btn.dataset.eqlBound) return;
         btn.dataset.eqlBound = '1';
-        btn.addEventListener('click', () => pathToNpc(btn.dataset.npc));
+        btn.addEventListener('click', () => pathToNpc(btn.dataset.npc,btn.dataset.raid===undefined?{}:{raidInstance:btn.dataset.raid==='true'}));
     });
 }
 
@@ -2240,149 +2427,175 @@ function clearActiveRoute(options = {}) {
 }
 
 function scheduleRouteRefresh(location) {
-    if (!embeddedViewerNeeded()) return;
-    if (!activeRoute || zoneKey(activeRoute.zone) !== zoneKey(state().zone)) return;
-    if (activeRoute.status === 'working' || routeRefreshTimer) return;
-    if (locationDistance(location, activeRoute.lastRoutedLocation) < ROUTE_REFRESH_DISTANCE) return;
-    routeRefreshTimer = setTimeout(() => calculateActiveRoute({ automatic:true }), 280);
+    const route = activeRoute;
+    if (!location || !route || !embeddedViewerNeeded() || zoneKey(route.zone)!==zoneKey(state().zone))return;
+    // Guidance follows each logged position. Only rebuild when the path no
+    // longer fits, or a marker/failed attempt has a materially new start.
+    if(route.busy){route.moved=true;return;}
+    if(routeRefreshTimer)return;
+    if(route.status==='ready' && route.guidance?.active && route.guidance.offRouteDistance<12)return;
+    if(locationDistance(location,route.lastRoutedLocation)<ROUTE_REFRESH_DISTANCE)return;
+    const remaining=Math.max(0,(route.retryAfter||0)-Date.now());
+    routeRefreshTimer=setTimeout(()=>{
+        routeRefreshTimer=null;
+        if(route!==activeRoute||route.busy)return;
+        if(route.status==='ready' && route.guidance?.active && route.guidance.offRouteDistance<12)return;
+        void calculateActiveRoute({automatic:true});
+    }, Math.max(45,remaining));
 }
 
 async function calculateActiveRoute(options = {}) {
     if (!activeRoute || !embeddedViewerNeeded()) return false;
-    const route = activeRoute;
-    const automatic = Boolean(options.automatic);
-    const routeIdentity = `${zoneKey(activeRoute.zone)}|${npcNameKey(activeRoute.name)}`;
+    const route = activeRoute, automatic = Boolean(options.automatic);
     const requestSerial = ++routeRequestSerial;
-    const isCurrent = () => requestSerial === routeRequestSerial && activeRoute === route &&
-        `${zoneKey(route.zone)}|${npcNameKey(route.name)}` === routeIdentity && zoneKey(state().zone) === zoneKey(route.zone);
+    const isCurrent = () => requestSerial===routeRequestSerial && activeRoute===route &&
+        zoneKey(state().zone)===zoneKey(route.zone) && embeddedViewerNeeded();
     clearTimeout(routeRefreshTimer);
-    routeRefreshTimer = null;
-    const s = state();
-    if (zoneKey(activeRoute.zone) !== zoneKey(s.zone)) {
-        clearActiveRoute();
-        return false;
-    }
-    if (!s.location) {
-        activeRoute.status = 'waiting';
-        activeRoute.message = `Destination saved · type /loc in EverQuest to start the path from your position.`;
-        renderMapRoutePlanner(s);
-        if (!automatic) showNotice('Destination saved. Type /loc in EverQuest once and the route will start automatically.', { tone:'warning' });
-        return false;
-    }
-
-    activeRoute.status = 'working';
-    activeRoute.message = automatic ? `Updating path to ${activeRoute.name} from your latest /loc…` : `Calculating path to ${activeRoute.name}…`;
-    renderMapRoutePlanner(s);
-    const apiObj = await waitForViewerApi();
-    if (!isCurrent()) return false;
-    const folderReady = apiObj && await ensureViewerFolderConnected(!automatic);
-    if (!isCurrent()) return false;
-    if (!apiObj || !folderReady) {
-        if (isCurrent()) {
-            activeRoute.status = 'error';
-            activeRoute.message = 'Map files are not ready. Your destination is still saved.';
-            renderMapRoutePlanner(state());
-        }
-        return false;
-    }
-    if (!automatic || !apiObj.status?.().zone) {
-        const zoneReady = await syncZoneToViewer(!automatic);
-        if (!isCurrent()) return false;
-        if (!zoneReady) {
-            activeRoute.status = 'error';
-            activeRoute.message = 'The zone map is not ready. Your destination is still saved; another /loc will retry.';
-            renderMapRoutePlanner(state());
-            return false;
-        }
-    }
-    const locationReady = await syncLocationToViewer(false, s.location);
-    if (!isCurrent()) return false;
-    if (!locationReady) {
-        if (isCurrent()) {
-            activeRoute.status = 'error';
-            activeRoute.message = 'Your destination is saved, but the latest /loc could not be placed on this zone.';
-            renderMapRoutePlanner(state());
-        }
-        return false;
-    }
-
-    const npc = npcRecordForName(activeRoute.name, activeRoute.zone, activeRoute.raidInstance);
-    const worldLocation = wikiLocationToWorld(npc?.loc);
-    const wikiLocation = worldLocation?.slice(0, Number(pack.meta?.schemaVersion) >= 3 ? 3 : 2) || null;
-    apiObj.clearPath?.();
-    let result;
-    try {
-        result = await apiObj.pathTo(activeRoute.name, wikiLocation);
-    } catch {
-        if (!isCurrent()) return false;
-        activeRoute.status = 'error';
-        activeRoute.message = 'The map could not calculate this route. Your destination is saved.';
+    routeRefreshTimer=null;
+    if(zoneKey(route.zone)!==zoneKey(state().zone)){ clearActiveRoute();return false; }
+    const retain=automatic && route.status==='ready';
+    route.busy=true;route.moved=false;
+    function update(status,message){
+        route.status=status;route.message=message;
         renderMapRoutePlanner(state());
-        if (!automatic) showNotice(activeRoute.message, { tone:'warning' });
+        overlaySession.requestPublish();
         return false;
     }
-    if (!isCurrent()) return false;
-
-    activeRoute.lastRoutedLocation = { ...s.location };
-    if (!result?.ok) {
-        activeRoute.status = 'error';
-        activeRoute.message = `No local map label or EQLWiki location was found for ${activeRoute.name}.`;
-        if (!automatic) showNotice(activeRoute.message, {
-            tone:'warning',
-            actionLabel:'Open Wiki',
-            onAction:() => openExternal(wikiUrl(npc?.wikiTitle || activeRoute?.name))
-        });
-    } else if (result.routed) {
-        activeRoute.status = 'ready';
-        activeRoute.source = result.source;
-        activeRoute.message = `${result.label || activeRoute.name} · ${routeDistanceLabel(result.distance)} units remaining · following /loc.`;
-        applyRouteGuidance(result.guidance);
-    } else {
-        const source = result.source === 'map-label' ? 'local map label' : 'EQLWiki location';
-        activeRoute.status = 'marked';
-        activeRoute.message = `${result.label || activeRoute.name} marked from ${source}; no collision-valid route was found.`;
-        if (!automatic) showNotice(activeRoute.message, { tone:'warning' });
+    function failed(message){
+        if(!isCurrent())return false;
+        route.retryAfter=Date.now()+900;
+        return update(retain?'ready':'error',message);
     }
-
-    const desiredMode = settings.mapMode || 'first';
-    if (desiredMode !== 'first') {
-        try { await apiObj.setView(desiredMode); }
-        catch { /* The route stays available if its view could not change. */ }
+    try{
+        if(!retain)update('working',`Preparing path to ${route.name}…`);
+        const apiObj=await waitForViewerApi();
+        if(!isCurrent())return false;
+        if(!apiObj)return failed('Map unavailable. Your destination is still saved.');
+        const warm=viewerZoneState.status==='ready' && viewerZoneState.zone===zoneKey(route.zone) && apiObj.status?.().zone;
+        if(!warm){
+            if(!await ensureViewerFolderConnected(!automatic))return failed('Map files are not ready. Your destination is still saved.');
+            if(!isCurrent())return false;
+            const ready=await syncZoneToViewer(!automatic);
+            if(!isCurrent())return false;
+            if(!ready)return failed('The zone map is not ready. Your destination is still saved. Retry with /loc.');
+        }
+        if(!isCurrent())return false;
+        if(route.copyLabel){
+            // Resolve a typed local label once per deliberate click, never on a
+            // movement tick. Unknown or ambiguous labels cannot write a guess.
+            route.copyLabel=false;
+            const resolved=await apiObj.resolveMapDestination?.(route.name);
+            if(!isCurrent())return false;
+            if(resolved?.ok){
+                route.resolvedName=resolved.label;
+                void copyWaypoint(waypointCommandForWorldLocation(resolved.destination));
+            }
+        }
+        const location=state().location;
+        if(!location)return update('waiting','Destination saved · type /loc in EverQuest to start the path.');
+        if(!automatic || !warm){
+            const synced=await syncLocationToViewer(false,location);
+            if(!isCurrent())return false;
+            if(!synced)return failed('Waiting for a valid /loc in this zone. Your destination is still saved.');
+        }
+        const start=state().location;
+        if(!start||!isCurrent())return false;
+        const requestedStart = {...start};
+        route.moved=false;
+        const npc=route.npc || npcRecordForName(route.name,route.zone,route.raidInstance);
+        const world=wikiLocationToWorld(npc?.loc);
+        const dest=world?.slice(0, Number(pack.meta?.schemaVersion)>=3?3:2) || null;
+        if(route.raidInstance===true && !dest)return failed('No raid location is known for this target.');
+        if(!retain)update('working',`Finding path to ${route.name}…`);
+        const result=await apiObj.pathTo(route.name,dest,{exact:Boolean(dest)});
+        if(!isCurrent())return false;
+        // A shared, still-running search began at an earlier /loc. Keep its
+        // origin so the ready event can detect a player who has since stopped.
+        if(result?.searchPending){
+            route.moved=false;
+            return retain ? false : update('marked',`Finding path to ${route.name}…`);
+        }
+        route.lastRoutedLocation=requestedStart;
+        if(!result?.ok)return failed(`No usable destination found for ${route.name}.`);
+        if(result.label)route.resolvedName=result.label;
+        if(result.routed){
+            route.source=result.source;
+            route.retryAfter=Date.now()+250;
+            update('ready',`${result.label || route.name} · ${routeDistanceLabel(result.distance)} units remaining · following /loc.`);
+            route.guidance=null;
+            applyRouteGuidance(result.guidance);
+        }else{
+            const source = result.source === 'map-label' ? 'local map label' : 'EQLWiki location';
+            route.retryAfter=Date.now()+1100;
+            update('marked',`${result.label || route.name} marked from ${source}. No confirmed path yet.`);
+        }
+        const desiredMode=settings.mapMode||'first';
+        if(!automatic && desiredMode!=='first'){
+            try{await apiObj.setView(desiredMode);}catch{ /* A view change is optional. */ }
+        }
+        if(!isCurrent())return false;
+        setActiveMapMode(desiredMode);
+        return Boolean(result.routed);
+    }catch{
+        return failed('Path unavailable. Try Find path again or move and use /loc.');
+    }finally{
+        if(isCurrent()){
+            route.busy=false;
+            if(route.moved){
+                route.moved=false;
+                const latest=state().location;
+                if(latest && locationDistance(latest,route.lastRoutedLocation)>=ROUTE_REFRESH_DISTANCE){
+                    // Reproject against the completed path before deciding to search again.
+                    if(route.status==='ready')void queueLatestLocationSync(latest);
+                    else scheduleRouteRefresh(latest);
+                }
+            }
+        }
     }
-    if (!isCurrent()) return false;
-    setActiveMapMode(desiredMode);
-    renderMapRoutePlanner(state());
-    scheduleRouteRefresh(state().location);
-    return Boolean(result?.ok);
 }
 
 async function pathToNpc(name, options = {}) {
-    name = String(name || '').trim();
-    if (!name) {
-        showNotice('Choose a named mob or enter a map label first.', { tone:'warning' });
+    name=String(name||'').trim();
+    if(!name){
+        showNotice('Choose a named mob or enter a map label first.',{tone:'warning'});
         preferredRouteDestinationInput()?.focus();
         return false;
     }
-    const s = state();
-    if (!s.zone) {
-        showNotice('A current zone must be detected before choosing a destination.', { tone:'warning' });
-        return false;
+    const s=state();
+    if(!s.zone){showNotice('Waiting for a current zone.',{tone:'warning'});return false;}
+    const npc=npcRecordForName(name,s.zone,options.raidInstance);
+    const world=wikiLocationToWorld(npc?.loc);
+    const command=waypointCommandForWorldLocation(world?.slice(0,Number(pack.meta?.schemaVersion)>=3?3:2));
+    const overlay=options.openMain===false;
+    if(!command && (typeof options.raidInstance==='boolean' || !featureEnabled('map'))){
+        const message='No known location for this source.';
+        showNotice(message,{tone:'warning'});
+        return {waypointNotice:message};
     }
-    if (options.openMain !== false) setView('map', { sync:false });
-    const mapOpen = embeddedViewerNeeded();
-    activeRoute = {
-        name,
-        raidInstance:options.raidInstance,
-        zone:s.zone,
-        status:mapOpen && s.location ? 'working' : 'waiting',
-        message:!mapOpen ? 'Destination saved. Open Live Map to calculate the route.' : s.location ? `Preparing path to ${name}…` : 'Destination saved · waiting for /loc.'
-    };
-    viewerApi()?.setActiveRareMob?.(name);
-    setRouteDestinationValue(name);
-    renderMapRoutePlanner(s);
-    if (mapOpen) return calculateActiveRoute({ automatic:false });
-    overlaySession.requestPublish();
-    return true;
+    // Never let clipboard permission, focus or latency hold up the route.
+    const copied=command?copyWaypoint(command):null;
+    if(!featureEnabled('map'))return {waypointNotice:await copied};
+    if(!overlay && !document.body.classList.contains('map-active'))setView('map',{sync:false});
+    const mapOpen=embeddedViewerNeeded()||nativeMap3D;
+    const same=activeRoute&&activeRoute.zone===s.zone && activeRoute.name===name && activeRoute.raidInstance===options.raidInstance;
+    if(!same || !activeRoute.busy){
+        clearTimeout(routeRefreshTimer);routeRefreshTimer=null;
+        if(!same && activeRoute)viewerApi()?.clearPath?.();
+        activeRoute={name,npc,raidInstance:options.raidInstance,zone:s.zone,copyLabel:!command && mapOpen,
+            status:'waiting',message:'Destination saved. Open Live Map to calculate the route.'};
+        viewerApi()?.setActiveRareMob?.(name);
+        setRouteDestinationValue(name);
+        renderMapRoutePlanner(s);
+        if(mapOpen && (s.location || !command))void calculateActiveRoute();
+        else if(mapOpen){
+            activeRoute.message='Destination saved · type /loc in EverQuest to start the path.';
+            renderMapRoutePlanner(s);
+            queueCurrentViewerSync();
+        }
+        overlaySession.requestPublish();
+    }
+    const message=await copied;
+    return {waypointNotice:message && !mapOpen?message+' · Open Live Map for the route.':message};
 }
 
 function runWikiSearch() {
@@ -2423,6 +2636,16 @@ async function openAppLogs(){
     finally{button.disabled=false;}
 }
 
+function syncGameSetup() {
+    const setup = $('#setup-overlay');
+    const visible = bridgeInfo?.eqRootExists === false && needsLog(features) && $('#player-tour').hidden && !setupDeferred;
+    if (visible === !setup.hidden) return;
+    setup.hidden = !visible;
+    $('.app-shell').inert = visible;
+    if (visible) $('#setup-choose-folder').focus();
+    else if ($('#player-tour').hidden) $('.nav-button.is-active')?.focus({preventScroll:true});
+}
+
 async function applyLogSelection(info) {
     const previousRoot = String(bridgeInfo?.eqRootPath || '');
     const previousLog = String(bridgeInfo?.logPath || '');
@@ -2440,7 +2663,7 @@ async function applyLogSelection(info) {
     $('#app-version').textContent = info.version || bridgeInfo?.version || 'unknown';
     $('#titlebar-version').textContent = `v${info.version || bridgeInfo?.version || 'unknown'}`;
     $('#automatic-log').hidden = info.logSelection !== 'manual';
-    $('#setup-overlay').hidden = Boolean(info.eqRootExists);
+    syncGameSetup();
     if (previousRoot !== String(info.eqRootPath || '')) { viewerFolderPath = ''; mapDataLoader.invalidate(); }
     if (!info.eqRootExists) updateViewerFolderStatus('missing');
     else if (embeddedViewerNeeded()) void ensureViewerFolderConnected(false, previousRoot !== String(info.eqRootPath || ''));
@@ -2512,7 +2735,17 @@ function wireUi() {
     $('#reset-appearance').addEventListener('click',() => { void saveAppearance(DEFAULT_APPEARANCE); });
     $$('.nav-button').forEach(btn => btn.addEventListener('click', () => setView(btn.dataset.view)));
     $$('[data-go-view]').forEach(btn => btn.addEventListener('click', () => setView(btn.dataset.goView)));
-    $('#npc-search').addEventListener('input', () => { const s = state(); renderNpcList(s, effectiveProfile(s)); });
+    $('#overview-npcs').addEventListener('click',event=>{
+        const row=event.target.closest('[data-npc-key]');
+        if(!row||!featureEnabled('npcIntel'))return;
+        $('#npc-search').value=row.dataset.name;
+        selectedNpcKey=row.dataset.npcKey;
+        setView('npcs');
+        const card=$('#npc-list [data-npc-selected]');
+        card?.focus({preventScroll:true});
+        card?.scrollIntoView({block:'nearest'});
+    });
+    $('#npc-search').addEventListener('input', () => { selectedNpcKey='';const s = state(); renderNpcList(s, effectiveProfile(s)); });
     $('#npc-current-zone').addEventListener('change', () => { const s = state(); renderNpcList(s, effectiveProfile(s)); });
     $('#item-search').addEventListener('input', () => {
         if (!itemZoneFilterExplicit) $('#item-current-zone').checked = !$('#item-search').value.trim();
@@ -2527,7 +2760,15 @@ function wireUi() {
         const s = state();
         renderItems(s, effectiveProfile(s));
     });
+    $('#item-amplified').addEventListener('change', e => {
+        settings.itemAmplified=e.target.checked;
+        prefs.save(settings);
+        const s=state();
+        renderItems(s,effectiveProfile(s));
+        refreshItemTooltip();
+    });
     $('#item-tier').addEventListener('input', e => {
+        $('#item-amplified-label').hidden=Number(e.target.value)!==11;
         settings.itemTier = Number(e.target.value) || 0;
         prefs.save(settings);
         $('#item-tier-value').textContent = settings.itemTier ? `Tier ${settings.itemTier}` : 'Base';
@@ -2596,6 +2837,16 @@ function wireUi() {
     });
     $('#change-eq-folder').addEventListener('click', () => chooseEqFolder().catch(error => showNotice(`Unable to change folder: ${error.message}`, { tone:'error' })));
     $('#setup-choose-folder').addEventListener('click', () => chooseEqFolder().catch(error => showNotice(`Unable to choose folder: ${error.message}`, { tone:'error' })));
+    $('#setup-later').addEventListener('click', () => {
+        setupDeferred = true;
+        setView('overview', {remember:false});
+        syncGameSetup();
+    });
+    $('#setup-overlay').addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        event.preventDefault();
+        $('#setup-later').click();
+    });
     $('#update-pack').addEventListener('click', async () => {
         const button = $('#update-pack');
         button.disabled = true;
@@ -2687,7 +2938,13 @@ function wireUi() {
         }
     });
     $$('[data-map-mode]').forEach(button => button.addEventListener('click', () => setMapMode(button.dataset.mapMode, true)));
-    $('#sync-zone').addEventListener('click', () => { mapDataLoader.invalidate(); mapDataRevision++; void overlaySession.publish(); void syncZoneToViewer(true); });
+    $('#sync-zone').addEventListener('click', async () => {
+        mapDataLoader.invalidate();mapDataRevision++;void overlaySession.publish();
+        if(await syncZoneToViewer(true,true) && state().location){
+            if(activeRoute)void calculateActiveRoute();
+            else void syncLocationToViewer(false);
+        }
+    });
     $('#sync-location').addEventListener('click', () => handleMapPrimaryAction().catch(error => showNotice(error.message, { tone:'error' })));
     $('#start-route').addEventListener('click', () => pathToNpc($('#map-destination').value));
     for (const input of routeDestinationInputs()) {
@@ -2715,7 +2972,7 @@ function wireUi() {
         } else if (event.data?.type === 'eoz-rare-mob-selected' && event.data.name) {
             selectMapLoot(event.data.name,event.data.raidInstance);
         } else if (event.data?.type === 'eoz-route-candidate-ready' && event.data.name) {
-            if (!activeRoute || npcNameKey(event.data.name) !== npcNameKey(activeRoute.name) ||
+            if (!activeRoute || npcNameKey(event.data.name) !== npcNameKey(activeRoute.resolvedName || activeRoute.name) ||
                 zoneKey(activeRoute.zone) !== zoneKey(state().zone)) return;
             const distance = Number(event.data.distance);
             activeRoute.status = 'ready';
@@ -2723,6 +2980,7 @@ function wireUi() {
             activeRoute.message = `${event.data.name} · ${routeDistanceLabel(distance)} units remaining · following /loc.`;
             applyRouteGuidance(event.data.guidance);
             renderMapRoutePlanner(state());
+            overlaySession.requestPublish();
             scheduleRouteRefresh(state().location);
         } else if (event.data?.type === 'eoz-route-cancelled') {
             clearActiveRoute({ clearViewer:false });
@@ -2733,6 +2991,12 @@ function wireUi() {
 buildClassChips();
 wireUi();
 const overlaySession = createOverlaySession({ api:window.eyeOfZommOverlays, storage:preferences.storage, getSession:overlaySessionSnapshot,features,
+    onLiveEvent:(event,context)=>{
+        if(!featureEnabled('character')||(!featureEnabled('items')&&!featureEnabled('npcIntel')))return;
+        const log=parser.logContext;
+        camp.consume(event,context.text,{...context,source:parser.sourceContextId,visit:log.visit,instance:log.instance,instanceId:log.instanceId,
+            session:parser.sessionNumber,playerNames:parser.knownPlayerNames});
+    },
     onCommand:handleOverlayCommand, onCues:cues => timerAlerts.play(cues), notify:message => showNotice(message, { tone:'warning' }) });
 const timerAlerts = createTimerAlerts();
 const wikiDiscovery = createWikiDiscovery({storage:preferences.storage,getPack:()=>pack,
@@ -2764,17 +3028,26 @@ window.eyeOfZommDiscovery?.onAction?.(event=>{
     void overlaySession.publish();
 });
 let initialOverlayStateCurrent = true;
+function syncNativeMapVisibility(next){
+    nativeMapVisible=Boolean(next.panels?.map?.visible);
+    const needed=nativeMapVisible&&next.nativeMap3D===true;
+    if(needed===nativeMap3D)return;
+    nativeMap3D=needed;
+    if(!activeRoute||document.body.classList.contains('map-active'))return;
+    if(embeddedViewerNeeded())queueCurrentViewerSync();
+    else unmountEmbeddedViewer();
+}
 window.eyeOfZommOverlays?.onState?.(next => {
     initialOverlayStateCurrent = false;
     if (next.appearance && !appearancePending && !appearanceDraft) acceptAppearance(next.appearance);
-    nativeMapVisible = Boolean(next.panels?.map?.visible);
+    syncNativeMapVisibility(next);
 });
 const initialAppearanceGeneration = appearanceGeneration;
 Promise.resolve(window.eyeOfZommOverlays?.getState?.()).then(next => {
-    if (next && initialOverlayStateCurrent) nativeMapVisible = Boolean(next.panels?.map?.visible);
+    if (next && initialOverlayStateCurrent) syncNativeMapVisibility(next);
     if (next?.appearance && appearanceGeneration === initialAppearanceGeneration) acceptAppearance(next.appearance);
 }).catch(() => {});
-const overlayController = mountOverlayController({ root:document.getElementById('overlay-controller'), api:window.eyeOfZommOverlays });
+const overlayController = mountOverlayController({ root:document.getElementById('overlay-controller'), api:window.eyeOfZommOverlays, enabled:features.overlays });
 const timerSettings = mountTimerSettings({ root:document.getElementById('timer-settings'), session:overlaySession });
 const appUpdatesUi = mountAppUpdates({
     openSettings:async () => {
@@ -2807,8 +3080,32 @@ captureWorkspace = mountCaptureWorkspace({features,preferenceStorage:preferences
     onDiscoveryItem:(observation,match)=>discoveryContributionFlow.recordItem(observation,match),
     onDiscoveryLocation:location=>discoveryContributionFlow.recordLocation(location),
     onDiscoveryCapture:(request,result)=>discoveryContributionFlow.ready(request,result)});
-const stopLiveWikiEntries=window.eyeOfZommWiki?.onLiveEntriesChanged?.(acceptLiveWikiEntries);
-void window.eyeOfZommWiki?.liveEntries?.().then(acceptLiveWikiEntries).catch(()=>{});
+const planning = mountPlanningWorkspace({
+    amplificationPreview:mountAmplificationPreview($('#item-list'),{getItems:()=>pack.items,classes:CLASSES,itemIconSource,
+        eraAllowed:era=>ERAS.includes(era)&&eraAllowed(era)}),
+    settings,storage:preferences.storage,getPack:()=>pack,lookup:itemRecord,sourceId:intelIdentity,zoneKey,raidVariant,
+    wikiUrl,itemIconHtml,itemHoverAttrs,featureEnabled,getCharacter:()=>captureWorkspace.planningContext?.(),
+    warn:message=>showNotice(message,{tone:'warning'}),hideTooltip:hideItemTooltip,openCharacter:()=>setView('character'),
+    route:(name,raidInstance)=>void pathToNpc(name,{raidInstance}),
+    identity:()=>({name:parser.character,path:bridgeInfo?.logPath,enabled:featureEnabled('character')}),
+    refresh:()=>{
+        const s=state(),view=$('.nav-button.is-active')?.dataset.view;
+        if(['items','map','npcs'].includes(view))renderViewPanel(view,s,effectiveProfile(s));
+        overlaySession.requestPublish();
+    }
+});
+planning.sync();
+planning.updateCharacter();
+const camp=createCampJournal({planning,zoneKey,featureEnabled,named:isNamedSource,lookup:itemRecord,sourceId:intelIdentity,raidVariant,
+    startTimer:args=>overlaySession.commandTimer('start',args),notify:message=>showNotice(message,{tone:'warning'})});
+let travel;
+const stopLiveWikiEntries=window.eyeOfZommWiki?.onLiveEntriesChanged?.(snapshot=>{if(needsCatalog(features))acceptLiveWikiEntries(snapshot);});
+function startCatalog(){
+    if(!needsCatalog(features))return;
+    const epoch=catalogEpoch;
+    void window.eyeOfZommWiki?.liveEntries?.().then(snapshot=>{if(epoch===catalogEpoch)acceptLiveWikiEntries(snapshot);}).catch(()=>{});
+    void loadPack().catch(error=>recordAppLog('dataset.refresh-failed',error,{stage:'pack-refresh'}));
+}
 const observationSettings=document.createElement('section');observationSettings.className='observation-settings';document.getElementById('observation-settings').append(observationSettings);
 observationSettingsUi=mountDropObservationSettings({root:observationSettings,api:window.eyeOfZommObservations,login:()=>window.eyeOfZommWiki?.login(),isFeatureEnabled:()=>featureEnabled('dropObservations'),getConfiguredCharacter:()=>captureWorkspace.dropObservationIdentity?.(),getDetectedCharacter:()=>parser.character,notify:showNotice,
     onDecision:answer=>captureWorkspace.classifyVisit?.(answer),
@@ -2816,11 +3113,16 @@ observationSettingsUi=mountDropObservationSettings({root:observationSettings,api
 const renderObservationStatus=()=>observationSettingsUi.refresh();
 const settingsNavigation=mountSettingsNavigation();
 const featureSettings=mountFeatureControls({root:$('#feature-settings'),api:featureApi,initial:featureState,beforeChange:patch=>captureWorkspace.prepareFeatureChange?.(patch),onChange:applyFeatureAvailability});
+const playerTour = mountPlayerTour({
+    featureEnabled,
+    onActiveChange:syncGameSetup,
+    navigate:view => setView(view, {remember:false, sync:false}),
+    disableFeature:id => featureSettings.change({[id]:false})
+});
 applyFeatureAvailability(featureState);
-void renderObservationStatus();
-window.addEventListener('pagehide', () => { clearTimeout(liveEntriesTimer);stopLiveWikiEntries?.();clearTimeout(observationRetry);observationSettingsUi.dispose();wikiDiscovery.dispose();void discoveryContributionFlow.dispose();featureSettings.dispose();featureVisibility.dispose();settingsNavigation.dispose();captureWorkspace.dispose();void characterStorage.flush();whatsNew.dispose(); appUpdatesUi.dispose(); timerSettings.dispose(); overlaySession.dispose(); overlayController.dispose(); timerAlerts.dispose(); }, { once:true });
+window.addEventListener('pagehide', () => { planning.plans.dispose();clearTimeout(liveEntriesTimer);stopLiveWikiEntries?.();clearTimeout(observationRetry);observationSettingsUi.dispose();wikiDiscovery.dispose();void discoveryContributionFlow.dispose();featureSettings.dispose();featureVisibility.dispose();settingsNavigation.dispose();captureWorkspace.dispose();if(!sessionDraining)void characterStorage.flush();playerTour.dispose(); whatsNew.dispose(); appUpdatesUi.dispose(); timerSettings.dispose(); overlaySession.dispose(); overlayController.dispose(); timerAlerts.dispose(); }, { once:true });
 setView(settings.lastView || 'overview', { remember:false });
-loadPack();
+startCatalog();
 connectBridge();
 renderAll();
 recordAppLog('renderer.ready',null,{stage:'renderer'});

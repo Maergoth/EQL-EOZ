@@ -49,10 +49,20 @@ function validatePNG(input) {
 }
 
 class WikiClient {
-    constructor({ session, version='development', stateDir=null, origin=PRODUCTION_ORIGIN, allowLoopbackDevelopment=false, fetchImpl, now=Date.now, id=crypto.randomUUID, getItemCatalog=null, isContributionIgnored=null, onWikiPageChanged=null, featureLease=()=>()=>true } = {}) {
+    constructor({ session, version='development', stateDir=null, origin=PRODUCTION_ORIGIN, allowLoopbackDevelopment=false, fetchImpl, publicFetch, device=null, now=Date.now, id=crypto.randomUUID, getItemCatalog=null, isContributionIgnored=null, onWikiPageChanged=null, featureLease=()=>()=>true } = {}) {
         this.origin=wikiOrigin(origin,allowLoopbackDevelopment); this.api=`${this.origin}/api.php`;
-        this.fetch=fetchImpl || (session && session.fetch.bind(session));
-        if(typeof this.fetch!=='function') throw new WikiError('transport','The dedicated wiki session is unavailable.');
+        this.sessionFetch=fetchImpl || (session && session.fetch.bind(session));
+        if(typeof this.sessionFetch!=='function') throw new WikiError('transport','The dedicated wiki session is unavailable.');
+        this.device=this.origin===PRODUCTION_ORIGIN?device:null;
+        const wrap=transport=>this.device?this.device.wrap((url,init)=>{
+            // A userinfo refresh may have delayed this request past a feature
+            // change. Check the original operation again before sending.
+            const intent=this.featureContext.getStore();
+            if(intent&&!intent.current())throw new WikiError('feature-disabled','This feature was disabled. Start a new action after enabling it.');
+            return transport(url,init);
+        },()=>this.status()):transport;
+        this.fetch=wrap(this.sessionFetch);
+        this.publicFetch=wrap(publicFetch||fetchImpl||globalThis.fetch);
         this.session=session;this.version=version;this.stateDir=stateDir;this.now=now;this.id=id;this.getItemCatalog=getItemCatalog;this.isContributionIgnored=isContributionIgnored;this.onWikiPageChanged=onWikiPageChanged;
         this.plans=new Map();this.uploads=new Map();this.sheets=new Map();this.screenshotReviews=new Map();this.blueprintCache=null;this.busy=false;
         this.loaded=false;this.persistChain=Promise.resolve();
@@ -95,7 +105,7 @@ class WikiClient {
         const result=await this.history.list({user:status.authenticated?status.user:null,wikiOrigin:this.origin,...value});
         if(!result.warning&&status.warning)result.warning=status.warning;return result;
     }
-    async request(params, { post=false, form=null, maxResponseBytes=MAX_JSON, categoryContext=null } = {}) {
+    async request(params, { post=false, form=null, maxResponseBytes=MAX_JSON, categoryContext=null,anonymous=false,signal=null,accountSync=null } = {}) {
         const intent=this.featureContext.getStore();
         if(intent&&!intent.current())throw new WikiError('feature-disabled','This feature was disabled. Start a new action after enabling it.');
         if(![MAX_JSON,MAX_CHARACTER_JSON].includes(maxResponseBytes))throw new WikiError('size','Invalid wiki response size limit.');
@@ -109,11 +119,14 @@ class WikiClient {
         try{
             const data=new URLSearchParams({format:'json',formatversion:'2',errorformat:'plaintext',...params});
             if(intent&&!intent.current())throw new WikiError('feature-disabled','This feature was disabled. Start a new action after enabling it.');
-            const response=await this.fetch(post?this.api:`${this.api}?${data}`,{method:post?'POST':'GET',credentials:'include',redirect:'error',cache:'no-store',signal:controller.signal,
-                headers:{'User-Agent':`EQLWiki-EyeOfZomm/${this.version}`,Accept:'application/json',...(post&&!form?{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'}:{})},body:post?(form||data.toString()):undefined});
+            const transport=accountSync?this.sessionFetch:anonymous?this.publicFetch:this.fetch;
+            const response=await transport(post?this.api:`${this.api}?${data}`,{method:post?'POST':'GET',credentials:anonymous?'omit':'include',redirect:'error',cache:'no-store',signal:signal?AbortSignal.any([signal,controller.signal]):controller.signal,
+                ...(anonymous?{useSessionCookies:false}:{}),
+                headers:{'User-Agent':`EQLWiki-EyeOfZomm/${this.version}`,Accept:'application/json',...(accountSync?{'X-EQL-Device':accountSync.header}:{}),...(post&&!form?{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'}:{})},body:post?(form||data.toString()):undefined});
             if(response.url && new URL(response.url).origin!==this.origin)throw new WikiError('redirect','The wiki redirected outside its configured origin.');
             const retryAfterMs=retryAfterMilliseconds(response.headers.get('retry-after'),this.now());
             const failure=(code,message)=>{const error=new WikiError(code,message);if(retryAfterMs)error.retryAfterMs=retryAfterMs;return error;};
+            if(response.status===403&&response.headers.get('MediaWiki-API-Error')==='eql-key-required')throw failure('eql-key-required','The wiki could not verify this lookup. Check the system clock and update Eye of Zomm. Offline data is still available.');
             if(!response.ok)throw failure(`http-${response.status}`,`The wiki returned HTTP ${response.status}. Please try again later.`);
             if(Number(response.headers.get('content-length'))>maxResponseBytes)throw new WikiError('size','The wiki response exceeded the size limit.');
             let bytes;
@@ -122,12 +135,16 @@ class WikiClient {
             const result=JSON.parse(bytes.toString('utf8'));
             if(result.error)throw failure(String(result.error.code||'api'),result.error.info||result.error.text);
             if(Array.isArray(result.errors)&&result.errors.length)throw failure(String(result.errors[0].code||'api'),result.errors[0].text);
+            accountSync?.capture(response.headers);
             return result;
         }catch(error){if(error instanceof WikiError)throw error;if(error.name==='AbortError')throw new WikiError(post?'unknown-write':'timeout',post?'The wiki write result is unknown. Refresh its state before retrying.':'The wiki request timed out.');throw new WikiError(post?'unknown-write':'network',post?'The connection ended before the wiki write result was confirmed. Refresh before retrying.':'The wiki could not be reached. Check the connection and try again.');}
         finally{clearTimeout(timer);this.featureRequests.delete(controller);}
     }
     async status() {
-        const data=await this.request({action:'query',meta:'userinfo',uiprop:'rights|blockinfo'}),user=data.query?.userinfo;
+        return this.device?this.device.sync(sync=>this.#readStatus(sync)):this.#readStatus();
+    }
+    async #readStatus(accountSync) {
+        const data=await this.request({action:'query',meta:'userinfo',uiprop:'rights|blockinfo'},{accountSync}),user=data.query?.userinfo;
         const rights=new Set(user?.rights||[]);
         return {origin:this.origin,authenticated:namedUser(user),user:namedUser(user)?{id:user.id,name:user.name}:null,canEdit:namedUser(user)&&rights.has('edit')&&!user.blockid,canCreate:namedUser(user)&&rights.has('createpage')&&!user.blockid,canUpload:namedUser(user)&&rights.has('upload')&&!user.blockid,blocked:Boolean(user?.blockid),warning:this.loadWarning||null};
     }
@@ -165,9 +182,10 @@ class WikiClient {
         if(acknowledged.length!==ids.length||new Set(acknowledged).size!==ids.length||acknowledged.some(id=>!ids.includes(id))||result.rejected.some(entry=>typeof entry?.code!=='string'))throw new WikiError('observation-ack','The wiki receipt omitted, repeated or added event IDs. Pending events were retained.');
         return copy(result);
     }
-    async page(title,{resolveRedirects=false,maxBytes=MAX_PAGE}={}) {
+    async page(title,{resolveRedirects=false,maxBytes=MAX_PAGE,anonymous=false,signal=null}={}) {
         if(![MAX_PAGE,MAX_CHARACTER_PAGE].includes(maxBytes))throw new WikiError('size','Invalid wiki page size limit.');
-        const data=await this.request({action:'query',prop:'info|revisions',rvprop:'ids|timestamp|content',rvslots:'main',titles:title,curtimestamp:'1',...(resolveRedirects?{redirects:'1',converttitles:'1'}:{})},{maxResponseBytes:maxBytes===MAX_CHARACTER_PAGE?MAX_CHARACTER_JSON:MAX_JSON});
+        const data=await this.request({action:'query',prop:'info|revisions',rvprop:'ids|timestamp|content',rvslots:'main',titles:title,curtimestamp:'1',...(resolveRedirects?{redirects:'1',converttitles:'1'}:{})},{anonymous,signal,maxResponseBytes:maxBytes===MAX_CHARACTER_PAGE?MAX_CHARACTER_JSON:MAX_JSON});
+        if(anonymous&&data.query?.pages?.length!==1)throw new WikiError('identity','Expected a single wiki page.');
         const page=data.query?.pages?.[0];
         if(!page||page.invalid)throw new WikiError('title','The wiki rejected this page title.');
         const revision=page.revisions?.[0],content=revision?.slots?.main?.content||'';
@@ -367,7 +385,7 @@ class WikiClient {
         if(summary){const text=normalizeWikiSubmissionText(ensureEoZPageCategory(summary));plan.pages.push({id:'page-1',title:fact.zone,role:'zone-loot',operation:'replace-reviewed',beforeText:zonePage.content,afterText:text,beforeHash:hash(zonePage.content),afterHash:hash(text),baseRevision:zonePage.revision,startTimestamp:zonePage.startTimestamp,status:'pending'});}
         plan.reviewDigest=this.digest(plan);this.plans.set(plan.id,plan);if(this.plans.size>30)this.plans.delete(this.plans.keys().next().value);await this.persist();return safePlan(plan);
     }
-    async preparePlan({ candidate, relatedPages=[], matchesReviewed=false, editedText=null,sourceItemHints=[] }={}) {
+    async preparePlan({ candidate, relatedPages=[], matchesReviewed=false, editedText=null,sourceItemHints=[] }={},examinedPage=null) {
         await this.load();
         const {publicationEraAtTime}=await import('../app/contribution-era.js');
         candidate={...candidate,era:publicationEraAtTime(this.now())};
@@ -422,7 +440,13 @@ class WikiClient {
             candidate={...candidate,relations};
         }
         let draft=buildContributionDraft(candidate,blueprint,{now:this.now()});
-        const matches=await this.findMatches({name:draft.title,kind:draft.kind});let primary=await this.page(draft.title);
+        // Only the native one-shot reader can supply this second argument.
+        // An existing, pinned item needs no prefix or full-text searches.
+        const matches=examinedPage?{matches:[],redirects:[]}:await this.findMatches({name:draft.title,kind:draft.kind});let primary=await this.page(draft.title);
+        if(examinedPage&&(draft.kind!=='item'||normalizedCandidate.intent!=='update'||primary.missing||primary.redirect||
+            primary.namespace!==0||primary.title!==examinedPage.title||primary.revision!==examinedPage.revision||
+            primary.pageId!==examinedPage.pageId||primary.content!==examinedPage.content))
+            throw new WikiError('editconflict','The item page changed. Check the open item again before preparing corrections.');
         const exactMatches=matches.matches.filter(match=>match.exact&&match.pageId);
         // The search response provides the actual case-sensitive title. A
         // normalized equivalent can never be used to create a duplicate article.
@@ -704,19 +728,29 @@ class WikiClient {
         await this.persist();return{...safePlan(plan),skipped:true};
     }
     async revalidatePendingContribution(plan,{automaticAttempt=false,initialStates=null}={}){
-        const {contributionNpcLootEntries,contributionZoneLootEntries,contributionNpcReferences,contributionTemplates,contributionNpcLootSetCoverage,contributionZoneLootSetCoverage,contributionZoneHasLootRow,contributionItemHasStats,assertZoneCreationLayout}=await models(),{createWikiResolver,wikiPageTitleKey}=await import('../app/wiki-identity.js'),{classifyCachedLoot}=await import('../app/loot-classification.js'),{isOwnedPetName}=await import('../app/generated-pets.js');
+        const {contributionNpcLootEntries,contributionZoneLootEntries,contributionNpcReferences,contributionTemplates,contributionNpcLootSetCoverage,contributionZoneLootSetCoverage,contributionZoneHasLootRow,contributionItemHasStats,assertZoneCreationLayout}=await models(),{createWikiResolver,wikiPageTitleKey}=await import('../app/wiki-identity.js'),{classifyCachedLoot,lootItemTitle}=await import('../app/loot-classification.js'),{isOwnedPetName}=await import('../app/generated-pets.js');
         const {validateItemBaseReview}=await import('../app/item-base-review.js'),{tierZeroRecoveryNoteMatches}=await import('../app/contribution-tier-zero.js');
         const itemStats=source=>contributionTemplates(source,'Itempage').flatMap(template=>template.fields.filter(field=>field.name.toLowerCase()==='statsblock').map(field=>field.value.replace(/\r\n?/g,'\n').trim()));
         const catalog=await this.getItemCatalog?.()||{},resolver=createWikiResolver(catalog),states=new Map(),pending=new Map();
         const manualReview=plan.npcNameReview?.schemaVersion===1&&plan.npcNameReview.manual===true&&plan.matchesReviewed===true&&!plan.automaticSource&&!plan.automaticItem;
-        const identity=(kind,title)=>wikiPageTitleKey(resolver.resolve(kind,title).canonicalTitle||title),entryKey=entry=>entry.card+'|'+(entry.instance||'normal')+'|'+entry.kind+'|'+identity('item',entry.itemTitle),referenceKey=entry=>entry.kind+'|'+(entry.card||'')+'|'+(entry.instance||'normal')+'|'+identity('item',entry.itemTitle||'')+'|'+identity('npc',entry.npcTitle);
+        const identity=(kind,title)=>{
+            const resolved=resolver.resolve(kind,title);
+            return wikiPageTitleKey(kind==='item'?lootItemTitle(catalog,title,resolved):resolved.canonicalTitle||title);
+        };
+        const entryKey=entry=>entry.card+'|'+(entry.instance||'normal')+'|'+entry.kind+'|'+identity('item',entry.itemTitle),referenceKey=entry=>entry.kind+'|'+(entry.card||'')+'|'+(entry.instance||'normal')+'|'+identity('item',entry.itemTitle||'')+'|'+identity('npc',entry.npcTitle);
         const allLootEntries=source=>[...contributionNpcLootEntries(source),...contributionZoneLootEntries(source)];
         const itemStatsChecks=new Map(),verifyZoneItemStats=async title=>{
             if(contributionItemHasStats(catalog,title))return true;const key=identity('item',title);if(itemStatsChecks.has(key))return itemStatsChecks.get(key);
             const planned=plan.pages.find(page=>identity('item',page.title)===key&&contributionTemplates(page.afterText,'Itempage').length),source=planned?planned.afterText:(await this.page(title))?.content;
             const result=contributionItemHasStats(catalog,title,source||'');itemStatsChecks.set(key,result);return result;
         };
-        const addSource=(itemTitle,npcTitle)=>{if(!itemTitle||!npcTitle)return;const npc=resolver.resolve('npc',npcTitle).canonicalTitle||npcTitle;if(isOwnedPetName(npc))return;const key=identity('item',itemTitle);if(!pending.has(key))pending.set(key,[]);pending.get(key).push(npc);};
+        const addSource=(itemTitle,npcTitle)=>{
+            if(!itemTitle||!npcTitle||isOwnedPetName(resolver.resolve('npc',npcTitle).canonicalTitle||npcTitle))return;
+            const key=identity('item',itemTitle);
+            if(!pending.has(key))pending.set(key,[]);
+            // Preserve the submitted spelling for the classifier's ambiguity check.
+            pending.get(key).push(npcTitle);
+        };
         // Own confirmed edits remain positive evidence while the next GitHub
         // dataset is pending, including already-applied pages of this retry.
         for(const page of plan.pages){
@@ -760,7 +794,7 @@ class WikiClient {
                 const covered=(entry.sourceKind==='zone'?contributionZoneLootSetCoverage:contributionNpcLootSetCoverage)(page.beforeText,entry.itemTitle,entry.instance||'normal',{pack:catalog,resolver,card:entry.card});
                 if(covered)throw new WikiError('loot-review',entry.itemTitle+' is already covered by the listed '+covered.setTitle+' set. Prepare a fresh Preview without the redundant individual loot entry.');
                 if(beforeEntries.some(prior=>prior.card===entry.card&&(prior.instance||'normal')===(entry.instance||'normal')&&identity('item',prior.itemTitle)===identity('item',entry.itemTitle)&&prior.kind!==entry.kind))throw new WikiError('loot-review','This saved plan changes an existing authored loot classification. Prepare a fresh Preview preserving its current section.');
-                const proof=classifyCachedLoot(catalog,entry.itemTitle,pending.get(identity('item',entry.itemTitle))||[]);
+                const proof=classifyCachedLoot(catalog,entry.itemTitle,pending.get(identity('item',entry.itemTitle))||[],{resolver});
                 if(proof.kind!==entry.kind)throw new WikiError('loot-review',entry.itemTitle+': '+(proof.kind?'the cached global count now requires '+(proof.kind==='common'?'Common Loot':'Unique Loot')+'.':proof.reason)+' Prepare a fresh Preview before publishing this saved plan.');
                 if(entry.sourceKind==='zone'&&entry.kind==='unique'){
                     if(!contributionZoneHasLootRow(page.beforeText,'unique',{card:entry.card}))throw new WikiError('loot-review','Automatic zone Unique Items population needs a pre-existing summary row. Prepare a fresh Preview without adding this section.');

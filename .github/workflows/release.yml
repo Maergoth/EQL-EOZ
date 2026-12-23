@@ -46,6 +46,9 @@ jobs:
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
       - name: Fetch one verified production bootstrap for both platforms
         run: node scripts/fetch-bootstrap-pack.mjs --required
+      - name: Check global loot coverage before publishing a desktop release
+        if: steps.release.outputs.publish == 'true'
+        run: node scripts/check-catalog-relevance.mjs --release
       - name: Snapshot shared wiki formulas once for this app release
         run: node scripts/sync-item-scaling.mjs --from-wiki-main
       - name: Share the fixed formula snapshot for both platforms

@@ -7,6 +7,7 @@ const { createAtomicWriteJson } = require('./atomic-write-json.cjs');
 const PREFERENCE_KEYS = Object.freeze([
     'eql-eye-of-zomm-prefs-v1',
     'eql-eye-of-zomm-timers-v1',
+    'eql-eye-of-zomm-plans-v1',
     'eql-eye-of-zomm-wiki-discovery-ignored-v1',
     'eql-eye-of-zomm-ocr-areas-v1',
     'eql-eye-of-zomm-contribution-filters-v1',

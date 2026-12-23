@@ -1,10 +1,10 @@
 {
   "repository": "Maergoth/EQLWiki",
-  "commit": "f09aaf9d47d1feaa33999ef6dcbdd648a0d12c07",
+  "commit": "a89e66b7fd9f6153aa5e3ad9bbfb6788a9706452",
   "directory": "extensions/ItemLevelSlider",
   "sha256": {
-    "item-scaling-core.js": "ae5f3a0e21fbf6bc0e42a89023712602c22aa9205ca4507fd5a987e4946efa10",
-    "item-scaling-rules.json": "f0fd75b83e5be88abb8d48da93c0d31c38d11963a0b754afa7fb352be11ad1f3",
+    "item-scaling-core.js": "5f1aebc0d19bc6c5903728b41eb1cb70092a5d18ff6c7c9c30ec8b2a63b09d4d",
+    "item-scaling-rules.json": "ca39a7910993a871501bf65dd7d11c194d0f481f8ade6d8a7b57016e23a03ffc",
     "item-scaling-core.LICENSE": "2807f12aa9a5193569e3c4c6e26bb2d230c5511c99de07b40767a8bdf5e99ac0"
   }
 }

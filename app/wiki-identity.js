@@ -14,7 +14,7 @@ export function wikiPageTitleKey(value) {
     return characters.length ? characters[0].toUpperCase()+characters.slice(1).join('') : '';
 }
 export function itemBaseIdentity(value) {
-    const name = clean(value), match = name.match(/^(.+?)\s*\+(10|[0-9])(?:\s*(\(Exaltation\)))?$/i);
+    const name = clean(value), match = name.match(/^(.+?)\s*\+(1[01]|[0-9])(?:\s*(\(Exaltation\)))?$/i);
     return match && match[1].trim() ? {name:match[1].trim() + (match[3] ? ` ${match[3]}` : ''), tier:Number(match[2])} : {name, tier:null};
 }
 // Drop totals use the wiki's broader rank suffix, including ranked Exaltations.

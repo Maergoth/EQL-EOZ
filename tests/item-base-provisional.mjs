@@ -22,14 +22,23 @@ assert.equal(validation.note,'These stats are reverse calculated from a tier 4 i
 for(const [field,value]of [['modified',true],['augmented',true],['augmentNames',['Synthetic Exaltation']]]){const blocked={...source,fields:{...source.fields,[field]:wrap(value)}};assert.equal(itemBaseReviewPreview(blocked,options).fields.HP.status,'unknown');assert.throws(()=>createItemBaseReview(blocked,{...options,reviewed:true,choices:{HP:30}}));}
 assert.equal(validateItemBaseReview({...candidate,fields:{...candidate.fields,hp:wrap(43)}}).ok,false);
 assert.equal(validateItemBaseReview({...candidate,fields:{...candidate.fields,statLines:wrap([...candidate.fields.statLines.value,'Weight: 0.7'])}}).ok,false);
+const negative={kind:'item',name:'Synthetic Penalty',fields:{tier:wrap(5),hp:wrap(-37),amplifyNegatives:wrap(true)}};
+const negativePreview=itemBaseReviewPreview(negative,{tier:5,fraction:0,reviewMode:'provisional'});
+assert.equal(itemBaseReviewChoices(negativePreview).HP,-25);
+const proof=createItemBaseReview(negative,{tier:5,fraction:0,reviewMode:'provisional',choices:{HP:-25},reviewed:true});
+const reviewed={...negative,...applyItemBaseReview(negative,proof)};
+assert(validateItemBaseReview(reviewed).ok);
+assert(!validateItemBaseReview({...reviewed,fields:{...reviewed.fields,amplifyNegatives:wrap(false)}}).ok);
+const atEleven=itemBaseReviewPreview(negative,{tier:11,fraction:null,reviewMode:'provisional'});
+assert.equal(atEleven.provenance.fractionStates,1);
 const cap=itemBaseReviewPreview({...source,fields:{...source.fields,tier:wrap(10)}},{tier:10,fraction:null,reviewMode:'provisional'});assert.equal(cap.provenance.fractionStates,1,'Tier ten cannot invent additional progress');
 const gauntlets={kind:'item',name:'Synthetic Bloodsoaked Gauntlets',fields:{tier:wrap(1),ac:wrap(18),hp:wrap(143),mana:wrap(104),endurance:wrap(104),resistCorruption:wrap(1),weight:wrap(32),statLines:wrap(['AC: 18','HP: 143','Mana: 104','Endurance: 104','SV Void: 1','Weight: 32'])}};
 const gauntletPreview=itemBaseReviewPreview(gauntlets,{tier:1,fraction:null,reviewMode:'provisional'}),defaults=itemBaseReviewChoices(gauntletPreview);
-assert.deepEqual(defaults,{AC:16,HP:125,MP:91,END:91},'lower editable defaults share one possible progress state without inventing contextual Void zero');
+assert.deepEqual(defaults,{AC:16,HP:124,MP:90,END:90},'lower editable defaults share one possible progress state without inventing contextual Void zero');
 const auto=proposeItemBaseReview(gauntlets);assert(auto);assert.deepEqual(auto.baseRecovery.choices,defaults);assert.equal(gauntlets.fields.hp.value,143,'observed evidence stays unchanged');
 assert(validateItemBaseReview({...gauntlets,...auto}).ok,'fresh provisional proposals are immediately usable in the reviewed wiki preview');
 const blueprints={entries:{item:{text:'{{Itempage|statsblock=}}'}}},draft=buildContributionDraft(gauntlets,blueprints);
-assert.deepEqual(draft.blockers,[]);for(const line of ['AC: 16','HP: 125','MANA: 91','END: 91'])assert(draft.text.includes(line),line+' survives preparing without Apply using the wiki label');
+assert.deepEqual(draft.blockers,[]);for(const line of ['AC: 16','HP: 124','MANA: 90','END: 90'])assert(draft.text.includes(line),line+' survives preparing without Apply using the wiki label');
 assert.doesNotMatch(draft.text,/SV Void: 0/,'Missing inverse evidence does not manufacture a zero');
 assert.doesNotMatch(draft.text,/statsblock =\s*\?/);assert.doesNotMatch(draft.text,/HP: 143|(?:Mana|MANA): 104|(?:Endurance|END): 104|(?:Weight|WT): 32|SV Void: 1/);
 assert.match(draft.text,/These stats are reverse calculated from a tier 1 item\. Please confirm with a tier 0 item and remove this message/);
