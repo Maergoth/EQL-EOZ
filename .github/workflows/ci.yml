@@ -20,6 +20,8 @@ jobs:
       - run: npm run audit:deps
       - run: npm test
       - name: Fetch production bootstrap data
+        env:
+          EQL_EOZ_MANIFEST_URL: ${{ vars.EQL_PUBLIC_BOOTSTRAP_MANIFEST }}
         run: node scripts/fetch-bootstrap-pack.mjs --required
       - name: Test production catalog relevance
         run: npm run test:catalog

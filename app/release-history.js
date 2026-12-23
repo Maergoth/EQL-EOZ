@@ -2,6 +2,27 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.11",
+  "title": "Wiki downloads and offline access",
+  "changes": [
+    "Your existing wiki login now covers direct dataset downloads.",
+    "Keep using public downloads while signed out.",
+    "Check where your data comes from and how it is saved."
+  ],
+  "steps": [
+    {
+      "title": "Check your wiki data",
+      "image": "1.1.11/wiki-data",
+      "view": "settings",
+      "action": "Open Settings",
+      "copy": "Open Updates and wiki. Under Wiki data, check the update source or choose Sync with Wiki to check for new data now.",
+      "alt": "The Wiki data card shows a public download, a current dataset and an encrypted local cache.",
+      "caption": "Encrypted on this device means you can reopen your saved catalog offline. This session only means the computer’s keyring is unavailable.",
+      "imageSha256": "d3314aa69ebf896a17facd58d12063402b0cf1f2c59dde56852ddc677dcdbfc4"
+    }
+  ]
+},
+{
   "version": "1.1.10",
   "title": "Compatible amplification donors",
   "changes": [

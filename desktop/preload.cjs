@@ -1,6 +1,10 @@
 'use strict';
 
 const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('eyeOfZommCatalog', {
+    describe:()=>ipcRenderer.invoke('eye-of-zomm:catalog'),
+    readPart:(revision,name,part)=>ipcRenderer.invoke('eye-of-zomm:catalog',revision,name,part)
+});
 contextBridge.exposeInMainWorld('eyeOfZommViewerProcess',{
     stop:()=>ipcRenderer.invoke('eye-of-zomm:viewer-process','stop')
 });

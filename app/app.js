@@ -507,7 +507,8 @@ async function loadPackSnapshot() {
     const epoch=catalogEpoch;
     // Prefer a real locally-cached/exported production pack. The bundled
     // sample remains a safe offline fallback and never causes wiki API work.
-    const candidates = [
+    const native=globalThis.eyeOfZommCatalog;
+    const candidates = native ? ['native','./data/eye-of-zomm-pack.sample.json'] : [
         './data/eye-of-zomm-pack.json',
         './data/eye-of-zomm-pack.bootstrap.json',
         './data/eye-of-zomm-pack.sample.json'
@@ -517,11 +518,30 @@ async function loadPackSnapshot() {
     for (const url of candidates) {
         let revision='';
         try {
-            const res = await fetch(url, { cache:'no-store' });
-            if(epoch!==catalogEpoch)return;
-            if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-            if(url===candidates[0])revision=packFileRevision({packFileRevision:res.headers?.get?.('X-Eye-Of-Zomm-Pack-Revision')});
-            const nextPack = await res.json();
+            let nextPack;
+            if(url==='native'){
+                // Only the trusted main window can read versioned catalog sections.
+                // A refresh between two parts cannot mix two snapshots.
+                const index=await native.describe();
+                if(!index)continue;
+                revision=index.revision;
+                nextPack=Object.create(null);
+                for(const {name,count,array} of index.fields){
+                    if(array)nextPack[name]=[];
+                    for(let i=0;i<count;i++){
+                        if(epoch!==catalogEpoch)return;
+                        const value=await native.readPart(revision,name,i);
+                        if(array)nextPack[name].push(...value);
+                        else nextPack[name]=value;
+                    }
+                }
+            }else{
+                const res = await fetch(url, { cache:'no-store' });
+                if(epoch!==catalogEpoch)return;
+                if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+                if(url===candidates[0])revision=packFileRevision({packFileRevision:res.headers?.get?.('X-Eye-Of-Zomm-Pack-Revision')});
+                nextPack = await res.json();
+            }
             if(epoch!==catalogEpoch)return;
             if (!nextPack || !(Number(nextPack.meta?.schemaVersion) >= 3) || !Array.isArray(nextPack.zones) || !Array.isArray(nextPack.npcs) || !Array.isArray(nextPack.items)) {
                 throw Object.assign(new Error('invalid Eye of Zomm data pack'),{code:'invalid-pack-schema'});
@@ -533,6 +553,8 @@ async function loadPackSnapshot() {
         } catch (error) {
             if(epoch!==catalogEpoch)return;
             lastError = error;
+            // Preserve the active snapshot if an update races a section read.
+            if(url==='native' && pack.items.length)throw error;
             // Only permanent failures for these exact bytes suppress retries.
             // Failed requests and body reads remain eligible on the next poll.
             if(revision&&(error?.name==='SyntaxError'||error?.code==='invalid-pack-schema'))handledPackFileRevision=revision;
@@ -611,6 +633,9 @@ function renderPackSyncStatus(sync = bridgeInfo?.dataPack || {}) {
         const at = Date.parse(String(value || ''));
         return Number.isFinite(at) ? new Date(at).toLocaleString() : '—';
     };
+    const source=$('#pack-source'),storage=$('#pack-storage');
+    if(source)source.textContent=sync.source || 'Public download';
+    if(storage)storage.textContent=sync.storage || '—';
     $('#pack-update-status').textContent = sync.checking ? 'checking…' : sync.lastStatus || (bridgeInfo?.productionPack ? 'cached' : 'sample fallback');
     $('#pack-last-check').textContent = dateLabel(sync.lastCheckUtc);
     $('#pack-last-success').textContent = dateLabel(sync.lastSuccessUtc);

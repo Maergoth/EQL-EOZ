@@ -7,6 +7,7 @@ const {WikiError}=require('./wiki-client.cjs');
 
 const API='https://eqlwiki.com/api.php';
 const APP='eye-of-zomm';
+const {datasetURL}=require('./dataset-channel.cjs');
 const REFRESH_AFTER_MS=14*60*1000;
 const digest=value=>crypto.createHash('sha256').update(value).digest('hex');
 const encode=value=>Buffer.from(value,'utf8').toString('base64url');
@@ -51,6 +52,8 @@ class WikiDevice {
         }
         this.#publicKey=crypto.createPublicKey(this.#privateKey).export({type:'spki',format:'der'}).toString('base64');
     }
+    hasVerifiedLink(){ return Boolean(!this.#paused && this.#identity?.link); }
+    get sessionRevision(){ return this.#generation; }
     status(){
         return this.#publicKey?{id:digest(this.#publicKey).slice(0,16),status:this.#status}:null;
     }
@@ -107,7 +110,7 @@ class WikiDevice {
     wrap(transport,refresh){
         return async (url,options={})=>{
             const method=options.method||'GET';
-            if(!this.#publicKey||typeof url!=='string'||(url!==API&&!url.startsWith(API+'?'))||
+            if(!this.#publicKey||typeof url!=='string'||(url!==API&&!url.startsWith(API+'?')&&!(method==='GET'&&datasetURL(url)))||
                 !(method==='GET'&&!options.body||method==='POST'&&typeof options.body==='string')){
                 return transport(url,options);
             }

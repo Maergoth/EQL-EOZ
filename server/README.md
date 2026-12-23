@@ -1,5 +1,8 @@
 # EQLWiki server-side dataset sync
 
+See [Download channels](DOWNLOADS.md) for direct downloads, signing and
+release operations. The public dataset is still available unchanged.
+
 The optional `npc.spellLoot` field carries up to 512 distinct scroll titles, including the `Spell: ` prefix. The exporter reuses anonymous public loot fields, scoped to the applicable zone and instance. These names provide display evidence only. Global source counts and the item catalog are unchanged. Older datasets work without the field. The client ships a reviewed copy of `extensions/EQLClientData/resources/spell-loot-levels.json` from EQLWiki. Refresh it alongside the wiki using the instructions in `docs/EQL_DEVELOPMENT.md` there.
 
 These files build the **EQLWiki - Eye of Zomm** dataset directly from the production MediaWiki installation and mirror it to the public GitHub repository.
@@ -90,6 +93,7 @@ empty drop table stops publication. Limited builds omit observed loot.
 Copy to `$HOME/bin/` and make executable:
 
 - `eoz-pack-refresh.sh`
+- `eoz-channel.php` (requires the matching EQLClientData DatasetStore on the wiki)
 - `eoz-publish-dataset.sh`
 - `eoz-sync-github.sh`
 
@@ -335,7 +339,8 @@ Never substitute a database dump or game-file archive for the filtered pack.
 
 ## What the clients hit
 
-Desktop clients check GitHub, not EQLWiki:
+Signed-in clients with a verified profile use [direct downloads](DOWNLOADS.md).
+Signed-out and older clients keep the existing endpoints.
 
 ```text
 https://raw.githubusercontent.com/Maergoth/EQL-EOZ/dataset/manifest.json
@@ -345,8 +350,8 @@ https://raw.githubusercontent.com/Maergoth/EQL-EOZ/dataset/eqlwiki-eye-of-zomm-d
 The manifest is checked on startup, hourly while the application remains open,
 and when the user presses **Sync with Wiki**. These requests share one in-flight
 operation; the next automatic attempt is one hour after completion, including
-failure. The gzip is downloaded only when the manifest version changes or a
-matching local copy is invalid. A verified pack replaces the cache atomically.
+failure. A changed version or the first verified direct download triggers a
+refresh. A verified pack replaces the cache atomically.
 Settings distinguishes check/success/download times from the dataset's own
 generation time. Offline or invalid downloads retain the last valid pack.
 

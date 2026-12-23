@@ -45,6 +45,8 @@ jobs:
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
       - name: Fetch one verified production bootstrap for both platforms
+        env:
+          EQL_EOZ_MANIFEST_URL: ${{ vars.EQL_PUBLIC_BOOTSTRAP_MANIFEST }}
         run: node scripts/fetch-bootstrap-pack.mjs --required
       - name: Check global loot coverage before publishing a desktop release
         if: steps.release.outputs.publish == 'true'

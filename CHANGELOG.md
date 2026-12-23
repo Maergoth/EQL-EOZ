@@ -5,6 +5,12 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.1.11 - Wiki downloads and offline access
+
+- Signed-in players get verified daily downloads directly from EQLWiki with their existing login. Signed-out players keep the public feed.
+- Settings → Updates and wiki shows the download source and local cache status. EOZ encrypts the catalog using your system keyring, or keeps updates in memory when secure storage is unavailable.
+- Application updates use a separate signed release list and still work without a wiki account.
+
 ## 1.1.10 - Compatible amplification donors
 
 - Donor recommendations and search now check both class and weapon slot. Gold labels show what the amplified weapon can still use.

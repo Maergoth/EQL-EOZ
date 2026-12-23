@@ -1,5 +1,7 @@
 # Eye of Zomm — Product and UX Vision
 
+In 1.1.11 existing players can keep using the app without a new key or sign-in. Updates and wiki shows which feed is in use and whether the saved catalog will survive a restart.
+
 In 1.1.10, players can start typing in the Amplification picker as soon as Character opens. The search updates when the catalog is ready.
 
 In 1.1.9, gold labels under donors show the slots left on a weapon when a swap limits where it can be equipped. Donors with no weapon slot in common stay out of the results.

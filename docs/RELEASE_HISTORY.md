@@ -1,5 +1,13 @@
 # Browsable release history
 
+The 1.1.11 Windows Electron capture uses a disposable signed-out profile,
+the public production catalog and a simulated same-version response with
+outbound traffic disabled. It shows the new storage and source indicators.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.11/wiki-data.png` | 492 × 471 | `d3314aa69ebf896a17facd58d12063402b0cf1f2c59dde56852ddc677dcdbfc4` |
+
 The 1.1.10 Windows Electron captures use a disposable synthetic profile
 and the public Kunark catalog with outbound requests blocked. The Items
 comparison and the Character picker show Brokenskull Club on Gnoll Slayer.

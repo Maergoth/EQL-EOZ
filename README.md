@@ -491,7 +491,9 @@ version, see [recovering earlier preferences](docs/RECOVER_LEGACY_PREFERENCES.md
 
 ### App updates and wiki data are separate
 
-An **application update** changes installed code and interface. A newly
+An **application update** changes installed code and interface. EOZ checks
+a signed list of Windows and Linux packages without using your wiki login.
+It verifies the installer size and SHA-256 before offering it. A newly
 verified Windows update offers a five-second restart countdown that you can
 cancel. Linux reveals the verified AppImage/deb for manual installation.
 
@@ -507,10 +509,19 @@ and connection IP address. You can sign out there at any time. Local items,
 maps, parsing and dataset updates still work while signed out.
 
 **Sync with Wiki** updates cached items, NPCs, icons and source records.
-Official packages include a production snapshot. Startup/hourly checks while
-EoZ is open use a small manifest and download changed data; failed checks keep
-the last valid cache. Item formulas update with the application, without
-background formula polling.
+Official packages include a public snapshot. **Settings → Updates and wiki**
+shows the update source and cache status. Your existing wiki login enables
+direct downloads with a signed manifest. The first direct sync verifies a
+fresh copy even if you already have that public version. Signed-out players
+keep using GitHub. Startup and hourly checks use a small manifest. Failed
+checks keep the previous catalog. Item formulas update with the application.
+
+EOZ protects the downloaded catalog with your system keyring. On Linux,
+unlock a supported Secret Service or KWallet keyring to retain new downloads
+after closing the app. **This session only** means EOZ keeps updates in
+memory and leaves the existing on-disk copy alone. If you distribute a tool,
+see the [optional wiki download API](https://eqlwiki.com/API_Documentation#eql-dataset)
+and [maintainer notes](server/DOWNLOADS.md).
 
 [Public game-data download](https://raw.githubusercontent.com/Maergoth/EQL-EOZ/dataset/eqlwiki-eye-of-zomm-data.json.gz) ·
 [Version/checksum manifest](https://raw.githubusercontent.com/Maergoth/EQL-EOZ/dataset/manifest.json).

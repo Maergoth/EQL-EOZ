@@ -83,6 +83,9 @@ let automaticLootSources = null;
 let contributionIgnores = null;
 let contributionIgnoresHost = null;
 let automaticCatalog = null;
+let datasetVault=null, catalogReady=null;
+const { DatasetVault }=require('./dataset-vault.cjs');
+const { sourceFor,verifyDataset }=require('./dataset-channel.cjs');
 let wikiHost = null;
 let observationHost = null;
 let iconFinderHost = null;
@@ -240,6 +243,7 @@ async function stopViewerProcess(){
 
 function getAppUpdater() {
     if (!appUpdater) appUpdater = new AppUpdater({
+        releaseAuthority:require('./update-keys.cjs').release,
         version:APP_VERSION,
         cacheDirectory:path.join(userDataDir(), 'app-updates'),
         isPackaged:app.isPackaged,
@@ -455,11 +459,11 @@ async function savePackState(state) {
     await atomicWriteJson(packStatePath(), state);
 }
 
-async function fetchWithTimeout(url, timeoutMs, readResponse) {
+async function fetchWithTimeout(url, timeoutMs, readResponse, transport=fetch) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-        const response = await fetch(url, {
+        const response = await transport(url, {
             signal: controller.signal,
             cache: 'no-store',
             headers: {
@@ -521,7 +525,10 @@ function validatePack(pack) {
 }
 
 function dataPackRefreshState(state = {}) {
-    return { ...state, lastCheckUtc:dataPackCheckStartedUtc || state.lastCheckUtc || '',
+    return { ...state,
+        storage:datasetVault?.revision ? (datasetVault.stored ? 'Encrypted on this device' : 'This session only') : '',
+        source:wikiHost?.device?.hasVerifiedLink?.() ? 'EQLWiki · signed in' : 'Public download',
+        lastCheckUtc:dataPackCheckStartedUtc || state.lastCheckUtc || '',
         checking:Boolean(dataPackSyncPromise), nextCheckUtc:nextDataPackCheckUtc,
         refreshIntervalMs:PACK_REFRESH_INTERVAL_MS };
 }
@@ -597,12 +604,14 @@ async function performStaticDataPackUpdate(force = false) {
         state.lastCheckUtc = now.toISOString();
 
         try {
-            const manifest = await phase('pack-manifest',()=>fetchWithTimeout(PACK_MANIFEST_URL, 8000, async response => {
+            await catalogReady;
+            const source=sourceFor(wikiHost,PACK_MANIFEST_URL,fetch);
+            const manifest = await phase('pack-manifest',()=>fetchWithTimeout(source.url, 8000, async response => {
                 if (!response.ok) throw new Error(`Manifest HTTP ${response.status}`);
                 const bytes = await readResponseBytes(response, MAX_PACK_MANIFEST_BYTES);
                 return JSON.parse(bytes.toString('utf8'));
-            }));
-
+            },source.transport));
+            const verifiedUrl=source.authenticated ? verifyDataset(manifest) : '';
             if (!manifest?.version || !manifest?.pack) {
                 throw new Error('Eye of Zomm dataset manifest is missing version or pack.');
             }
@@ -614,7 +623,19 @@ async function performStaticDataPackUpdate(force = false) {
                 throw new Error('Eye of Zomm dataset manifest is missing a valid SHA-256 checksum.');
             }
 
-            if (!fs.existsSync(productionPackPath()) && fs.existsSync(bundledBootstrapPath())) {
+            if (datasetVault?.revision && datasetVault.version===manifest.version &&
+                (!source.authenticated || datasetVault.verifiedHash===manifest.sha256)) {
+                state.version=manifest.version;
+                state.lastStatus='current';
+                state.lastError='';
+                state.lastSuccessUtc=new Date().toISOString();
+                state.generatedAtUtc=manifest.generatedAt||state.generatedAtUtc;
+                await savePackState(state);
+                outcome='current';
+                return {ok:true,skipped:true,status:'current',version:state.version,productionPack:true,dataPack:state};
+            }
+
+            if (!datasetVault && !fs.existsSync(productionPackPath()) && fs.existsSync(bundledBootstrapPath())) {
                 const bundled = await phase('pack-cache',()=>readJson(bundledBootstrapPath(), null));
                 if (validatePack(bundled) && String(bundled.meta?.manifestVersion || '') === String(manifest.version)) {
                     state.version = String(manifest.version);
@@ -629,7 +650,7 @@ async function performStaticDataPackUpdate(force = false) {
             }
 
             if (
-                String(state.version || '') === String(manifest.version) &&
+                !datasetVault && String(state.version || '') === String(manifest.version) &&
                 fs.existsSync(productionPackPath())
             ) {
                 const cached = await phase('pack-cache',()=>readJson(productionPackPath(), null));
@@ -644,11 +665,14 @@ async function performStaticDataPackUpdate(force = false) {
                 }
             }
 
-            const packUrl = new URL(packName, PACK_MANIFEST_URL).toString();
+            const packUrl = verifiedUrl || new URL(packName, PACK_MANIFEST_URL).toString();
             const compressed = await phase('pack-download',()=>fetchWithTimeout(packUrl, 45000, async response => {
                 if (!response.ok) throw new Error(`Pack HTTP ${response.status}`);
                 return readResponseBytes(response, MAX_PACK_DOWNLOAD_BYTES);
-            }));
+            },source.transport));
+            if (source.authenticated && compressed.length!==manifest.bytes) {
+                throw Error('Unexpected dataset size. Keeping the installed data.');
+            }
 
             await phase('pack-checksum',()=>{
                 const actual = crypto.createHash('sha256').update(compressed).digest('hex');
@@ -668,6 +692,12 @@ async function performStaticDataPackUpdate(force = false) {
             const target = productionPackPath();
             const tmp = `${target}.tmp-${process.pid}-${Date.now()}`;
             await phase('pack-write',async()=>{
+                if (datasetVault) {
+                    await datasetVault.save(decoded,source.authenticated ? manifest.sha256 : '');
+                    automaticCatalog=null;
+                    return;
+                }
+                if (catalogReady) throw Error('Local catalog storage is unavailable.');
                 await fsp.writeFile(tmp, JSON.stringify(decoded), 'utf8');
                 await fsp.rename(tmp, target);
             });
@@ -693,7 +723,7 @@ async function performStaticDataPackUpdate(force = false) {
                 skipped: false,
                 status: 'unavailable',
                 version: String(state.version || ''),
-                productionPack: fs.existsSync(productionPackPath()),
+                productionPack: Boolean(datasetVault?.revision)||fs.existsSync(productionPackPath()),
                 dataPack:state,
                 error: state.lastError
             };
@@ -758,7 +788,41 @@ async function readLogWindow(offsetValue) {
     }
 }
 
+// Import only application-owned caches. The legacy file is retired after
+// the replacement is validated and safely persisted. User exports are left alone.
+async function initializeCatalog() {
+    datasetVault=new DatasetVault({directory:path.dirname(productionPackPath()),safeStorage:electron.safeStorage});
+    if(datasetVault.revision)return;
+    for(const file of [productionPackPath(),bundledBootstrapPath()]){
+        const stat=await fsp.stat(file).catch(()=>null);
+        if(!stat?.isFile() || stat.size>MAX_PACK_JSON_BYTES)continue;
+        const catalog=await readJson(file,null);
+        if(!validatePack(catalog))continue;
+        const {persistent}=await datasetVault.save(catalog);
+        if (persistent && file===productionPackPath() && catalog.meta.cachedByDesktop===true) {
+            const latest=await fsp.stat(file).catch(()=>null);
+            if(latest && stat.ino===latest.ino && stat.size===latest.size && stat.mtimeMs===latest.mtimeMs) {
+                await fsp.unlink(file).catch(()=>{});
+            }
+        }
+        return;
+    }
+}
+
 async function automaticWikiCatalog(){
+    await catalogReady;
+    if(datasetVault?.revision){
+        const key=datasetVault.revision;
+        if(automaticCatalog?.key===key)return automaticCatalog.promise;
+        const promise=datasetVault.snapshot().catch(error=>{
+            if(automaticCatalog?.key===key)automaticCatalog=null;
+            if(datasetVault.revision!==key)return automaticWikiCatalog();
+            throw error;
+        });
+        automaticCatalog={key,promise};
+        return promise;
+    }
+    if (catalogReady) return null;
     const installed=productionPackPath(),file=fs.existsSync(installed)?installed:bundledBootstrapPath();
     const stat=await fsp.stat(file).catch(()=>null);
     if(!stat)return {};
@@ -911,7 +975,7 @@ async function apiInfo() {
     const logPath = await resolveLogPath();
     const state = await readPackState();
     const config = await readConfig();
-    const packFileRevision = cachedPackFileRevision(await fsp.stat(productionPackPath()).catch(() => null));
+    const packFileRevision = datasetVault?.revision || cachedPackFileRevision(await fsp.stat(productionPackPath()).catch(() => null));
     const logExists=Boolean(logPath&&fs.existsSync(logPath));
     recordLogAvailability(logExists);
     return {
@@ -1009,6 +1073,7 @@ async function requestHandler(req, res) {
 
         // The production data pack lives in Electron's writable userData folder.
         if (pathname === '/data/eye-of-zomm-pack.json') {
+            if (catalogReady || datasetVault) return sendJson(res,404,{error:'Use the main window catalog.'});
             const handle = await fsp.open(productionPackPath(), 'r').catch(error => {
                 if (error.code === 'ENOENT') return null;
                 throw error;
@@ -1029,6 +1094,9 @@ async function requestHandler(req, res) {
         }
 
         const target = safeStaticPath(pathname);
+        if((catalogReady || datasetVault) && target && /^eye-of-zomm-pack(?:\.bootstrap)?\.json$/i.test(path.basename(target))) {
+            return sendJson(res,404,{error:'Use the main window catalog.'});
+        }
         if (!target) return sendJson(res, 400, { error: 'Bad path' });
         let stat;
         try { stat = await fsp.stat(target); } catch { return sendJson(res, 404, { error: 'Not found' }); }
@@ -1229,9 +1297,10 @@ async function bootstrap() {
     // The first-run card lets players take the tour before choosing a folder.
     // Only a player's explicit folder action should open the system picker.
 
-    // Never delay first paint on remote data. The cached/bootstrap pack loads immediately;
-    // a tiny GitHub manifest check runs now and hourly while EoZ stays open.
-    if(featureRegistry.needsCatalog(featureControls.features))void startDataPackRefresh().catch(error => console.warn('[Eye of Zomm] data sync:', error));
+    // Load the local catalog independently of the account and network.
+    catalogReady=initializeCatalog().catch(error=>{
+        appLog.record('dataset.refresh-failed',{stage:'pack-cache',error});
+    });
     recordStartupStage('overlay');
     overlayHost = new OverlayHost({
         electron,
@@ -1311,6 +1380,9 @@ async function bootstrap() {
     // Only native collection waits for this quiet account restore. WikiHost's
     // revision guard prevents a late startup response from overriding a login.
     void observationStartup.start(()=>['character','contributions','dropObservations'].some(featureEnabled)?wikiHost.publishStatus():null);
+    void observationStartup.ready.then(()=>{
+        if(!quitting && featureRegistry.needsCatalog(featureControls.features))return startDataPackRefresh();
+    }).catch(error => console.warn('[Eye of Zomm] data sync:', error));
     // Metadata checks are quiet. Application downloads require an explicit
     // request or the saved opt-in; a staged installer never runs on startup.
     void getAppUpdater().startup().catch(() => console.warn('[Eye of Zomm] application update check unavailable.'));
@@ -1320,6 +1392,14 @@ const rendererLogEvents=new Set(['renderer.ready','renderer.error','renderer.rej
     'log.choose-failed','dataset.refresh-failed','map.zone-load-start','map.zone-load-finished','map.viewer-failed',
     'contribution.replay-start','contribution.replay-finished','contribution.replay-failed']);
 const trustedMainSender=event=>Boolean(windowRef&&!windowRef.isDestroyed()&&event.sender===windowRef.webContents&&event.senderFrame===windowRef.webContents.mainFrame&&event.senderFrame?.url===`http://${HOST}:${port}/`);
+ipcMain.handle('eye-of-zomm:catalog',async(event,revision,name,part)=>{
+    if(!trustedMainSender(event))throw Error('Only the main app can read the local catalog.');
+    await catalogReady;
+    if(!trustedMainSender(event))throw Error('The main window changed.');
+    if(!revision)return datasetVault?.descriptor()||null;
+    return datasetVault.part(revision,name,part);
+});
+
 ipcMain.handle('eye-of-zomm:preferences', async (event, action, patch) => {
     if (!trustedMainSender(event)) throw Error('Only the main app can access preferences.');
     if (action === 'update') {
@@ -1490,7 +1570,7 @@ app.on('before-quit', event => {
         }
         stopDataPackRefresh();logContextHistory.dispose();automaticLogReader?.dispose();automaticLootSources?.dispose();overlayHost?.dispose();discoveryHost?.dispose();wikiHost?.dispose();iconFinderHost?.dispose();shareHost?.dispose();inventoryFileHost?.dispose();achievementFileHost?.dispose();appUpdater?.shutdown();
         try { server?.close(); } catch {}
-        await Promise.allSettled([profilePreferences?.idle(),windowPlacement?.dispose(),configWriteQueue,overlayHost?.writeQueue,captureHost?.dispose(),wikiHost?.client.persistChain,characterRepository?.close(),characterStorage?.close(),observationHost?.close()]);
+        await Promise.allSettled([datasetVault?.dispose(),profilePreferences?.idle(),windowPlacement?.dispose(),configWriteQueue,overlayHost?.writeQueue,captureHost?.dispose(),wikiHost?.client.persistChain,characterRepository?.close(),characterStorage?.close(),observationHost?.close()]);
         rendererDrain?.dispose();electron.session.defaultSession.flushStorageData();quitReady=true;app.quit();
     })().finally(()=>{quitFlush=null;});
 });

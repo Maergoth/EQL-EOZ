@@ -9,6 +9,8 @@ const path = require('node:path');
 const { spawn, execFile } = require('node:child_process');
 
 const REPOSITORY = 'Maergoth/EQL-EOZ';
+const DISTRIBUTION = 'Maergoth/EQL-EOZ-Releases';
+const SIGNED_URL = 'https://eqlwiki.com/Special:Dataset/releases';
 const RELEASES_URL = `https://api.github.com/repos/${REPOSITORY}/releases?per_page=100`;
 const MAX_METADATA_BYTES = 2 * 1024 * 1024;
 const MAX_INSTALLER_BYTES = 512 * 1024 * 1024;
@@ -123,18 +125,37 @@ function compareVersions(left, right) {
     return 0;
 }
 
-function releaseNotesUrl(tag) {
+// The public update index and the daily catalog have separate signing keys.
+// Only the signed index may designate a standalone binary distribution repo.
+function signedRelease(envelope, authority, currentVersion, options, now) {
+    let data;
+    try {
+        const { payload, signature } = envelope;
+        if (typeof payload !== 'string' || payload.length > 6000 || typeof signature !== 'string' ||
+            signature.length > 128 || !crypto.verify('sha256', Buffer.from('EQL-RELEASES-1\n' + payload),
+                authority, Buffer.from(signature,'base64'))) throw Error();
+        data = JSON.parse(Buffer.from(payload,'base64').toString('utf8'));
+        if (data.schema !== 1 || ![REPOSITORY,DISTRIBUTION].includes(data.repository) ||
+            !Number.isSafeInteger(data.expires) || data.expires <= now.getTime() ||
+            !Array.isArray(data.releases) || data.releases.length !== 1) throw Error();
+    } catch { throw new UpdateError('The application update list is invalid or expired. Try again later.'); }
+    const release = selectRelease(data.releases,currentVersion,{...options,repository:data.repository});
+    return release && Object.freeze({...release, signedIndex:{payload:envelope.payload,signature:envelope.signature}});
+}
+
+function releaseNotesUrl(tag, repository = REPOSITORY) {
     parseVersion(tag);
-    return `https://github.com/${REPOSITORY}/releases/tag/${tag}`;
+    return `https://github.com/${repository}/releases/tag/${tag}`;
 }
 
 function isReleaseNotesUrl(value) {
     try {
         const target = new URL(value);
-        const prefix = `https://github.com/${REPOSITORY}/releases/tag/`;
+        const repository = value.startsWith(`https://github.com/${DISTRIBUTION}/`) ? DISTRIBUTION : REPOSITORY;
+        const prefix = `https://github.com/${repository}/releases/tag/`;
         if (!value.startsWith(prefix) || target.search || target.hash || target.username || target.password) return false;
         const tag = value.slice(prefix.length);
-        return tag.startsWith('v') && releaseNotesUrl(tag) === value;
+        return tag.startsWith('v') && releaseNotesUrl(tag,repository) === value;
     } catch { return false; }
 }
 
@@ -161,11 +182,12 @@ function validateRelease(payload, currentVersion, options = {}) {
     const matches = Array.isArray(payload.assets) ? payload.assets.filter(asset => asset?.name === name) : [];
     if (matches.length !== 1) throw new UpdateError(`The newest release does not have one ${artifact.platform === 'win32' ? 'Windows x64 installer' : `Linux x64 ${artifact.format} package`}. Try again later.`);
     const asset = matches[0];
-    const url = `https://github.com/${REPOSITORY}/releases/download/${tag}/${name}`;
+    const repository = options.repository === DISTRIBUTION ? DISTRIBUTION : REPOSITORY;
+    const url = `https://github.com/${repository}/releases/download/${tag}/${name}`;
     if (asset.browser_download_url !== url) throw new UpdateError('The release installer address is unexpected.');
     if (!Number.isSafeInteger(asset.size) || asset.size <= 0 || asset.size > MAX_INSTALLER_BYTES) throw new UpdateError('The release installer size is invalid.');
     if (typeof asset.digest !== 'string' || !/^sha256:[0-9a-f]{64}$/i.test(asset.digest)) throw new UpdateError('GitHub has not provided a verified SHA-256 for this installer. Try again later.');
-    return Object.freeze({ version:parsed.version, tag, name, url, size:asset.size, sha256:asset.digest.slice(7).toLowerCase(), releaseUrl:releaseNotesUrl(tag) });
+    return Object.freeze({ version:parsed.version, tag, name, url, size:asset.size, sha256:asset.digest.slice(7).toLowerCase(), releaseUrl:releaseNotesUrl(tag,repository) });
 }
 
 function selectRelease(payload, currentVersion, options = {}) {
@@ -202,14 +224,14 @@ async function fetchTrusted(fetchImpl, originalUrl, signal, userAgent) {
         signal.throwIfAborted();
         const response = await fetchImpl(url, { signal, redirect:'manual', cache:'no-store', headers:{
             'User-Agent':userAgent,
-            Accept:originalUrl === RELEASES_URL ? 'application/vnd.github+json' : 'application/octet-stream',
+            Accept:originalUrl === RELEASES_URL ? 'application/vnd.github+json' : originalUrl === SIGNED_URL ? 'application/json' : 'application/octet-stream',
             'Accept-Encoding':'identity',
             'X-GitHub-Api-Version':'2022-11-28'
         } });
         if ([301, 302, 303, 307, 308].includes(response.status)) {
             const next = response.headers.get('location');
             cancelResponse(response);
-            if (originalUrl === RELEASES_URL || !next || !trustedDownloadRedirect(next, originalUrl)) throw new UpdateError('GitHub redirected the update to an unexpected address.');
+            if (originalUrl === RELEASES_URL || originalUrl === SIGNED_URL || !next || !trustedDownloadRedirect(next, originalUrl)) throw new UpdateError('GitHub redirected the update to an unexpected address.');
             url = next;
             continue;
         }
@@ -268,11 +290,12 @@ async function assertNormalDirectoryAncestors(directory) {
 }
 
 class AppUpdater {
-    constructor({ version, cacheDirectory, isPackaged = false, platform = process.platform, arch = process.arch, linuxPackage = 'AppImage', fetchImpl = globalThis.fetch,
+    constructor({ version, cacheDirectory, releaseAuthority = null, isPackaged = false, platform = process.platform, arch = process.arch, linuxPackage = 'AppImage', fetchImpl = globalThis.fetch,
         launchInstaller = async () => 'No installer launcher configured.', onInstallerLaunched = () => {}, onDiagnostic = () => {},
         now = () => new Date(), metadataTimeoutMs = METADATA_TIMEOUT_MS, downloadTimeoutMs = DOWNLOAD_TIMEOUT_MS }) {
         parseVersion(version);
         this.version = version;
+        this.releaseAuthority = releaseAuthority;
         this.directory = path.resolve(cacheDirectory);
         this.artifact = updateArtifact({ platform, arch, linuxPackage });
         this.target = { platform, arch, linuxPackage };
@@ -383,7 +406,9 @@ class AppUpdater {
                 const record = await this.readRecord('ready.json').catch(() => null);
                 if (record?.schema !== 1 || !record.release) return;
                 const saved = record.release;
-                const release = validateRelease({ tag_name:saved.tag, prerelease:parseVersion(saved.tag).prerelease.length > 0,
+                const release = this.releaseAuthority ?
+                    signedRelease(saved.signedIndex,this.releaseAuthority,this.version,this.target,this.now()) :
+                    validateRelease({ tag_name:saved.tag, prerelease:parseVersion(saved.tag).prerelease.length > 0,
                     assets:[{ name:saved.name, browser_download_url:saved.url, size:saved.size, digest:`sha256:${saved.sha256}` }] }, this.version, this.target);
                 if (!release || release.version !== saved.version) return;
                 this.diagnosticStage(operation, 'update-verify');
@@ -451,13 +476,15 @@ class AppUpdater {
         Object.assign(this.state, { status:'checking', error:'' });
         try {
             this.diagnosticStage(operation, 'update-metadata');
-            const response = await fetchTrusted(this.fetch, RELEASES_URL, operation.controller.signal, `EQLWiki-EyeOfZomm/${this.version}`);
+            const response = await fetchTrusted(this.fetch, this.releaseAuthority ? SIGNED_URL : RELEASES_URL, operation.controller.signal, `EQLWiki-EyeOfZomm/${this.version}`);
             const chunks = [];
             await consumeResponse(response, { limit:MAX_METADATA_BYTES, signal:operation.controller.signal, onChunk:chunk => chunks.push(chunk) });
             let payload;
             try { payload = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
             catch { throw new UpdateError('GitHub returned invalid application release information.'); }
-            const release = selectRelease(payload, this.version, this.target);
+            const release = this.releaseAuthority ?
+                signedRelease(payload,this.releaseAuthority,this.version,this.target,this.now()) :
+                selectRelease(payload, this.version, this.target);
             this.release = release || this.pending;
             Object.assign(this.state, { lastCheckUtc:this.now().toISOString(), error:'',
                 status:this.release ? (this.pending?.version === this.release.version ? 'ready' : 'available') : 'current',
@@ -572,4 +599,4 @@ class AppUpdater {
 }
 
 module.exports = { AppUpdater, UpdateError, launchSilentNsisInstaller, resolveInstalledNsisScope, readNsisInstallLocation, NSIS_INSTALL_KEY, NSIS_REGISTRY_READ_SCRIPT, RELEASES_URL, MAX_METADATA_BYTES, MAX_INSTALLER_BYTES, parseVersion, compareVersions,
-    selectRelease, updateArtifact, isReleaseNotesUrl, trustedDownloadRedirect, consumeResponse };
+    SIGNED_URL, signedRelease, selectRelease, updateArtifact, isReleaseNotesUrl, trustedDownloadRedirect, consumeResponse };

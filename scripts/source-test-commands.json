@@ -123,6 +123,7 @@
   ["tests/viewer-gltf-images.mjs"],
   ["tests/viewer-terrain-indices.mjs"],
   ["tests/dataset-sync.mjs"],
+  ["tests/dataset-handoff.mjs"],
   ["tests/renderer-pack-refresh.mjs"],
   ["tests/app-updater.mjs"],
   ["tests/app-update-ui.mjs"],

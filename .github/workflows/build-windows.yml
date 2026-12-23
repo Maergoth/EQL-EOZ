@@ -149,6 +149,8 @@ jobs:
       - name: Fetch production bootstrap data
         if: inputs.bootstrap_artifact == ''
         shell: bash
+        env:
+          EQL_EOZ_MANIFEST_URL: ${{ vars.EQL_PUBLIC_BOOTSTRAP_MANIFEST }}
         run: node scripts/fetch-bootstrap-pack.mjs --required
       - name: Download shared verified release bootstrap
         if: inputs.bootstrap_artifact != ''

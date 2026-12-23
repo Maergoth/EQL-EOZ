@@ -1,5 +1,7 @@
 # Eye of Zomm implementation status
 
+1.1.11 adds direct signed-in dataset downloads, public signed-out checks, encrypted SQLite catalog storage and a separate signed installer index. The source tree and compatibility feed stay public. See [download operations](../server/DOWNLOADS.md).
+
 1.1.10 ships the slot restrictions from the 1.1.9 source tag. The open Amplification picker refreshes its filtered results when the local catalog loads or changes.
 
 In 1.1.9, the shared engine filters weapon amplifications by slot as well as class. The Character picker checks the slot being worn before accepting a replacement donor.

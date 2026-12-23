@@ -1,5 +1,11 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## `v1.1.11` Wiki downloads and offline access
+
+- Start signed out with an older desktop cache. Check Settings → Updates and wiki for Public download and Encrypted on this device. Reopen offline and find a known item.
+- Sign in with an existing wiki account, sync and confirm EQLWiki · signed in. Sign out and check for the public download again.
+- Verify that application checks work in both states. A failed or altered download should leave the last working catalog in use.
+
 ## `v1.1.10` Compatible amplification donors
 
 Open a primary weapon’s Amplification Exaltation while the catalog loads.
