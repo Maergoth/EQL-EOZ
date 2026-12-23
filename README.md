@@ -482,6 +482,11 @@ and run the [latest Windows installer](https://github.com/Maergoth/EQL-EOZ/relea
 over the existing installation. The upgrade refreshes the cached interface
 and keeps your settings and saved drafts.
 
+Live lookups work without an account or personal API key. Eye of Zomm
+automatically signs them with a random local profile key so wiki administrators
+can distinguish traffic from individual installations. No hardware identifier
+is used. Publishing contributions still requires a wiki account.
+
 **Sync with Wiki** updates cached items, NPCs, icons and source records.
 Official packages include a production snapshot. Startup/hourly checks while
 EoZ is open use a small manifest and download changed data; failed checks keep

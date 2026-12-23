@@ -116,6 +116,7 @@ class WikiClient {
             if(response.url && new URL(response.url).origin!==this.origin)throw new WikiError('redirect','The wiki redirected outside its configured origin.');
             const retryAfterMs=retryAfterMilliseconds(response.headers.get('retry-after'),this.now());
             const failure=(code,message)=>{const error=new WikiError(code,message);if(retryAfterMs)error.retryAfterMs=retryAfterMs;return error;};
+            if(response.status===403&&response.headers.get('MediaWiki-API-Error')==='eql-key-required')throw failure('eql-key-required','The wiki could not verify this lookup. Check the system clock and update Eye of Zomm. Offline data is still available.');
             if(!response.ok)throw failure(`http-${response.status}`,`The wiki returned HTTP ${response.status}. Please try again later.`);
             if(Number(response.headers.get('content-length'))>maxResponseBytes)throw new WikiError('size','The wiki response exceeded the size limit.');
             let bytes;

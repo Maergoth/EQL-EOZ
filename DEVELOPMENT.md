@@ -1,5 +1,13 @@
 # Developing Eye of Zomm
 
+The main process in `desktop/wiki-device.cjs` generates one P-256 key per
+profile. It uses OS encryption where available and an owner-only file on
+other desktops. A temporary identity preserves access on storage failures.
+No signing state reaches the renderer. Both wiki transports and
+the contribution verifier sign fixed-origin GETs and URL-encoded POSTs.
+Multipart uploads keep normal account authorization. Device signatures
+never grant account permissions. Run `node tests/wiki-device.mjs`.
+
 This is the current technical entry point for contributors and coding agents.
 Use [README.md](README.md) for the user guide, [CONTRIBUTING.md](CONTRIBUTING.md)
 for contribution rules, and [CHANGELOG.md](CHANGELOG.md) for released changes.

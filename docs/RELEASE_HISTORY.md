@@ -1,5 +1,13 @@
 # Browsable release history
 
+The 1.1.5 capture shows the existing Wiki data panel in a hidden Windows
+Electron window using the shipped Settings markup and stylesheet, sample
+catalog state and blocked external network access.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.5/device.png` | 960 × 660 | `68b243bee567959222a285cdfb5e948f4a3d4c9ef6b4744a46159b7b09dda538` |
+
 The 1.1.4 capture shows a Necromancer comparing Hammer of Exoneration
 with its best damage donors. It uses the public Kunark catalog and a
 synthetic Windows Electron profile with external network access blocked.

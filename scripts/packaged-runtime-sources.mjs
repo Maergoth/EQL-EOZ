@@ -152,6 +152,7 @@ export const PACKAGED_RUNTIME_SOURCES = Object.freeze([
     'desktop/ocr-worker.cjs',
     'desktop/capture-source-preload.cjs',
     'desktop/wiki-client.cjs',
+    'desktop/wiki-device.cjs',
     'desktop/wiki-host.cjs',
     'desktop/share-host.cjs',
     'THIRD_PARTY/OCR/README.md',

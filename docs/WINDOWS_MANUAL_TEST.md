@@ -1,5 +1,12 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## 1.1.5 Signed requests
+
+In `v1.1.5`, use an anonymous lookup and verify the signature in the
+administrator report. Confirm counts stay separate across two profiles,
+the same profile persists across restarts, offline data remains available
+and writes still need login. No key setup or public identifier appears.
+
 ## 1.1.4 Best amplification donors by class
 
 In `v1.1.4`, open Hammer of Exoneration in Items with Kunark included. Expand Compare amplification and choose Necromancer. Check 8 empty, 9 own and 26 with Rod of Annihilation, a gain of 17. Switch to Warrior for 20 with Blackstone Maul. Check Monk for 22 and Shaman for 19. Check a second page of recommendations, manual search and the stat differences when selecting another row. On Greenmist, own stays selected at 41 with equal damage options. Confirm no equipped items changed.
