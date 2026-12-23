@@ -1,5 +1,7 @@
 # Eye of Zomm implementation status
 
+1.1.13 includes direct wiki downloads, encrypted offline catalogs and app updates independent of wiki login. Saved drafts wait for an in-flight local catalog read before making a review snapshot. The existing live proof and change checks still apply.
+
 1.1.12 carries the 1.1.11 download changes and coalesces duplicate map startup requests until the first load settles. An explicit retry is still available afterward.
 
 1.1.11 adds direct signed-in dataset downloads, public signed-out checks, encrypted SQLite catalog storage and a separate signed installer index. The source tree and compatibility feed stay public. See [download operations](../server/DOWNLOADS.md).

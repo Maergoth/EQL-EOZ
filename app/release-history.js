@@ -2,6 +2,38 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.13",
+  "title": "Wiki sync, offline access and saved drafts",
+  "changes": [
+    "Use your existing login for direct wiki data or keep public downloads while signed out.",
+    "Save your offline catalog with the system keyring. App updates work without a wiki account.",
+    "Reopen saved drafts without a false change warning as the catalog loads.",
+    "Open Live Map without starting the same zone twice."
+  ],
+  "steps": [
+    {
+      "title": "Check your download source",
+      "image": "1.1.13/sync",
+      "view": "settings",
+      "action": "Open Settings",
+      "copy": "In Updates and wiki, look under Wiki data. EOZ uses your existing login when available. Signed-out players can keep using the public download.",
+      "alt": "The signed-in update source and the encrypted local cache are shown above the last check and download times.",
+      "caption": "Choose Sync with Wiki to check now. If the catalog is current, EOZ keeps using your saved copy.",
+      "imageSha256": "283e739d4a5d244b7e620eea8b879b2ed4a5a65b51ac1657fa5a41477c4074bb"
+    },
+    {
+      "title": "Review a monster’s known drops",
+      "image": "1.1.13/drops",
+      "view": "contribute",
+      "action": "Open Contribute",
+      "copy": "Reopen a saved monster draft and preview your changes. Previously recorded drops shows published items that already list that monster as a source.",
+      "alt": "A synthetic monster preview lists a previously published gem as loot even after its original draft was removed.",
+      "caption": "Check the item links and the proposed page changes before publishing.",
+      "imageSha256": "2bd2ca41202eed47a15ceb6bc7296c962fd5b7581d4c018074013a93cccfdb54"
+    }
+  ]
+},
+{
   "version": "1.1.12",
   "title": "Direct wiki downloads and smoother map startup",
   "changes": [

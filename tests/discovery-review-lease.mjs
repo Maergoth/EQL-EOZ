@@ -4,7 +4,7 @@ import {mountCaptureWorkspace} from '../app/capture-workspace.js';
 
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return{promise,resolve,reject};};
 const flush=async()=>{for(let index=0;index<16;index++)await Promise.resolve();};
-async function fixture(){
+async function fixture(getCatalogLoad){
     const dom=new JSDOM('<section class="view is-active"><div id="contribution-workspace"></div></section><div id="character-workspace"></div><div id="capture-settings"></div>',{url:'http://127.0.0.1/',pretendToBeVisual:true});
     dom.window.HTMLElement.prototype.scrollIntoView=()=>{};
     const saved={FormData:globalThis.FormData,document:globalThis.document,window:globalThis.window,setTimeout:globalThis.setTimeout,clearTimeout:globalThis.clearTimeout,dateNow:Date.now};
@@ -22,7 +22,7 @@ async function fixture(){
         prepareCapturedItem:async()=>{calls.automatic++;return{ok:false,deferred:true,reason:'Synthetic review only'};},submitCapturedItem:async()=>({ok:false}),cancelCapturedItem:async()=>({ok:true})};
     const captureState={readingEnabled:true,enabled:true,phase:'running',owner:'contribution',sessionId:'lease-reader',source:{id:'window:game',label:'EverQuest Legends'},generation:2};
     const capture={status:async()=>captureState,read:async()=>({records:[],lastSequence:0}),onStatus:()=>()=>{},onObservation:callback=>{listener=callback;return()=>{};}};
-    const view=mountCaptureWorkspace({document:dom.window.document,storage,characterStorage:storage,contributionStorage:storage,wiki,capture,share:null,inventory:null,getPack:()=>pack,notify:message=>notices.push(message)});
+    const view=mountCaptureWorkspace({document:dom.window.document,storage,characterStorage:storage,contributionStorage:storage,wiki,capture,share:null,inventory:null,getCatalogLoad,getPack:()=>pack,notify:message=>notices.push(message)});
     await flush();view.refresh();await flush();
     const document=dom.window.document;
     const add=(name='Lease Relic')=>view.consumeLog({type:'item-links',items:[name],at},{live:true,at,cursor:++sequence,logId:'lease-log'});
@@ -38,6 +38,24 @@ async function fixture(){
         replacePack(){pack={...pack,meta:{...pack.meta,version:'lease-new-pack'}};view.refresh();},
         emit(){listener?.({id:'lease-ocr',kind:'ocr',owner:'contribution',parser:{name:'item-examine'},subject:{kind:'item',name:'Lease Relic'},sessionId:'lease-reader',capturedAt:new Date(at).toISOString(),input:{captureGeneration:2,sourceId:'window:game',captureEvidence:{token:'synthetic'}},fields:[{key:'hp',value:12}]});},
         dispose(){view.dispose();Date.now=saved.dateNow;Object.assign(globalThis,{FormData:saved.FormData,document:saved.document,window:saved.window,setTimeout:saved.setTimeout,clearTimeout:saved.clearTimeout});dom.window.close();}};
+}
+for(const edit of [false,true]){
+    const initial=deferred(),f=await fixture(()=>initial.promise);
+    try {
+        f.add();await flush();f.answer(0);await flush();
+        const form=f.document.querySelector('[data-candidate-form]');
+        form.dispatchEvent(new f.document.defaultView.Event('submit',{bubbles:true,cancelable:true}));
+        await flush();
+        assert.equal(f.calls.prepare,0,'Wait for the pending local catalog before snapshotting a saved draft');
+        if(edit){
+            const note=form.querySelector('[name=playerText]');
+            note.value='Edit made while the local catalog was loading';
+            note.dispatchEvent(new f.document.defaultView.Event('input',{bubbles:true}));
+        }
+        initial.resolve();await flush();
+        assert.equal(f.calls.prepare,edit?0:1,'Only the unchanged draft continues to a fresh live preview');
+        assert.equal(f.calls.submit,0);
+    } finally {f.dispose();}
 }
 for(const reentry of ['history','view']){
     const f=await fixture();try{

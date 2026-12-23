@@ -5,7 +5,16 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.1.13 - Wiki sync, offline access and saved drafts
+
+- Your existing wiki login now works for direct, verified catalog downloads. Signed-out players keep the public feed. Check Settings → Updates and wiki for your source and local cache status.
+- EOZ encrypts downloaded catalog records using a key protected by your system keyring. Without a secure keyring, new downloads stay in memory. App updates use a separate signed release list.
+- Opening Live Map starts a single zone load. A retry can proceed without a duplicate background request.
+- Previewing a saved monster draft now waits for the local catalog. Previously recorded loot from published item pages remains available after you remove old drafts.
+
 ## 1.1.12 - Direct wiki downloads and smoother map startup
+
+Source tag only. The first public downloads with these changes are in 1.1.13.
 
 - Use your existing wiki login for verified catalog downloads, or keep the public feed while signed out. Settings → Updates and wiki shows your source and local cache status.
 - EOZ encrypts the saved catalog with the help of your system keyring. Application checks use a separate signed release list and work while signed out.
@@ -13,7 +22,7 @@ describe behavior at that release, including workflows replaced in later version
 
 ## 1.1.11 - Wiki downloads and offline access
 
-Source tag only. The first public downloads with these changes are in 1.1.12.
+Source tag only. The first public downloads with these changes are in 1.1.13.
 
 - Signed-in players get verified daily downloads directly from EQLWiki with their existing login. Signed-out players keep the public feed.
 - Settings → Updates and wiki shows the download source and local cache status. EOZ encrypts the catalog using your system keyring, or keeps updates in memory when secure storage is unavailable.

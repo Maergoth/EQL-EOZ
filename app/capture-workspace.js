@@ -96,7 +96,7 @@ export function parseEditedStats(text){
 export function mountCaptureWorkspace({document=globalThis.document,storage=globalThis.localStorage,preferenceStorage=storage,characterStorage=storage,
     characterRepository=globalThis.eyeOfZommCharacterRepository,openWikiPage=null,
     capture=globalThis.eyeOfZommCapture,wiki=globalThis.eyeOfZommWiki,share=globalThis.eyeOfZommShare,inventory=globalThis.eyeOfZommInventory,achievements=globalThis.eyeOfZommAchievements,navigate=()=>{},contributionStorage=storage,
-    features={},getPack=()=>({}),getBasePack=getPack,getProfile=()=>({}),getAppearance=()=>({}),notify=()=>{},onDiscoveryItem=()=>false,onDiscoveryLocation=()=>false,onDiscoveryCapture=()=>{},onReplay=()=>{}}={}){
+    features={},getPack=()=>({}),getBasePack=getPack,getCatalogLoad=()=>null,getProfile=()=>({}),getAppearance=()=>({}),notify=()=>{},onDiscoveryItem=()=>false,onDiscoveryLocation=()=>false,onDiscoveryCapture=()=>{},onReplay=()=>{}}={}){
     const root=document.getElementById('contribution-workspace'),characterRoot=document.getElementById('character-workspace'),settingsRoot=document.getElementById('capture-settings');
     if(!root||!characterRoot||!settingsRoot)return{consumeLog(){},refresh(){},dispose(){},beginDiscoveryContribution:async()=>({ok:false,error:'Contribute is unavailable.'}),cancelDiscoveryContribution:async()=>({ok:true})};
     root.dataset.featureUi='contributions';characterRoot.dataset.featureUi='character';settingsRoot.dataset.featureUi='screenReading';
@@ -560,7 +560,19 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
     }
     function applyAccountStatus(next){account=next;$('.contribution-heading p').textContent=account?.authenticated?'Review discoveries or view your saved wiki submissions.':'Log in for live checks. Admins see your wiki name, app and IP for 24 hours.';contributionHistory.setAccount(next);$('[data-account-status]').textContent=account?.authenticated?`Logged in as ${account.user.name}${account.canEdit?'':' · editing unavailable'}`:'Not logged in';$('[data-wiki-login]').textContent=account?.authenticated?'Log out of wiki':'Log in to wiki';}
     async function refreshAccount(){if(!wiki)return;applyAccountStatus(await wiki.status());}
-    async function preparePlan(){if(!selected())throw Error('Wait for a fresh live wiki check before previewing this saved draft.');if(!wiki)throw Error('Wiki submission requires the desktop app.');const candidate=saveCandidate({reviewFields:true}),epoch=reviewEpoch,relatedPages=[];if(!candidate)throw Error('Wait for the live wiki to confirm this discovery before reviewing changes.');if(candidate.kind==='item')for(const source of candidate.sources.filter(s=>s.confirmed&&(!contributionUpdateSummary(candidate).updating||candidate.reasons?.includes('missing-source')||!candidate.reasons?.length||s.edited===true)))relatedPages.push({title:source.npc,role:'npc-loot',itemTitle:candidate.title,npcTitle:source.npc,zoneTitle:source.zone,instance:source.instance||'normal'});const prepared=await wiki.preparePlan({candidate,relatedPages,sourceItemHints:queue.sourceItemHints?.(candidate)||[],matchesReviewed:candidate.matchesReviewed===true});if(!reviewIsCurrent(candidate,epoch))throw Error('This draft changed while its review was loading. Prepare the updated review again.');plan=prepared;queue.update(candidate.id,{planId:plan.id});renderPlan();renderCandidate();}
+    async function preparePlan(){
+        if(!wiki)throw Error('Wiki submission requires the desktop app.');
+        // The local catalog can finish while a saved draft is already visible.
+        // Resolve its membership before taking the review snapshot. Never wait
+        // on a download or silently follow a different draft.
+        const loading=getCatalogLoad();
+        if(loading){
+            const id=selectedId,revision=reviewEpoch;
+            await loading;
+            if(disposed||id!==selectedId||revision!==reviewEpoch)throw Error('This draft changed while its review was loading. Prepare the updated review again.');
+        }
+        if(!selected())throw Error('Wait for a fresh live wiki check before previewing this saved draft.');
+        const candidate=saveCandidate({reviewFields:true}),epoch=reviewEpoch,relatedPages=[];if(!candidate)throw Error('Wait for the live wiki to confirm this discovery before reviewing changes.');if(candidate.kind==='item')for(const source of candidate.sources.filter(s=>s.confirmed&&(!contributionUpdateSummary(candidate).updating||candidate.reasons?.includes('missing-source')||!candidate.reasons?.length||s.edited===true)))relatedPages.push({title:source.npc,role:'npc-loot',itemTitle:candidate.title,npcTitle:source.npc,zoneTitle:source.zone,instance:source.instance||'normal'});const prepared=await wiki.preparePlan({candidate,relatedPages,sourceItemHints:queue.sourceItemHints?.(candidate)||[],matchesReviewed:candidate.matchesReviewed===true});if(!reviewIsCurrent(candidate,epoch))throw Error('This draft changed while its review was loading. Prepare the updated review again.');plan=prepared;queue.update(candidate.id,{planId:plan.id});renderPlan();renderCandidate();}
     function updatePublishAvailability(){const host=$('[data-wiki-review]'),button=host.querySelector('[data-publish-plan]');if(!button)return;button.disabled=publishing||!selected()||!plan||!plan.reviewDigest||!plan.pages?.length||plan.status==='submitted'||(plan.blockers||[]).length>0||!host.querySelector('[data-reviewed-plan]')?.checked;}
     function renderPlan(){
         const host=$('[data-wiki-review]');if(!plan){host.hidden=true;return;}host.hidden=false;

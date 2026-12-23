@@ -3107,7 +3107,7 @@ discoveryContributionFlow=createDiscoveryContributionFlow({
     dismiss:value=>window.eyeOfZommDiscovery.action('dismiss',{id:value.id})
 });
 const characterStorage=await createCharacterStorage({onWarning:message=>showNotice(message,{tone:'warning'})});
-captureWorkspace = mountCaptureWorkspace({features,preferenceStorage:preferences.storage,characterStorage,contributionStorage:characterStorage,getPack:()=>pack,getBasePack:()=>basePack,getProfile:()=>({...effectiveProfile(state()),character:state().character}),
+captureWorkspace = mountCaptureWorkspace({features,preferenceStorage:preferences.storage,characterStorage,contributionStorage:characterStorage,getPack:()=>pack,getBasePack:()=>basePack,getCatalogLoad:()=>packLoadPromise,getProfile:()=>({...effectiveProfile(state()),character:state().character}),
     onReplay:(event,details,error)=>recordAppLog(`contribution.replay-${event}`,error,{stage:'contribution-replay',...details}),
     getAppearance:()=>settings.appearance,notify:showNotice,navigate:view=>setView(view),openWikiPage:title=>openExternal(wikiUrl(title)),
     onDiscoveryItem:(observation,match)=>discoveryContributionFlow.recordItem(observation,match),

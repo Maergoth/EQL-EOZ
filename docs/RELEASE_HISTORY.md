@@ -1,5 +1,15 @@
 # Browsable release history
 
+The 1.1.13 Windows Electron captures use disposable profiles. The sync panel
+uses the signed public snapshot and a simulated wiki login. The review
+uses a loopback wiki with synthetic pages after restarting the workspace.
+The 1.1.12 source tag was held for the saved draft startup fix.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.13/sync.png` | 492 × 471 | `283e739d4a5d244b7e620eea8b879b2ed4a5a65b51ac1657fa5a41477c4074bb` |
+| `1.1.13/drops.png` | 1899 × 1385 | `2bd2ca41202eed47a15ceb6bc7296c962fd5b7581d4c018074013a93cccfdb54` |
+
 The 1.1.12 capture shows a verified catalog on restart. Windows Electron
 used an isolated profile, a synthetic login and a previously verified
 public dataset with its signed manifest. The 1.1.11 tag was held for a

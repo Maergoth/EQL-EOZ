@@ -1,5 +1,9 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## `v1.1.13` Wiki sync, offline access and saved drafts
+
+- Run the download and map checks below. Reopen a saved monster draft and request a preview as soon as it appears. Check previously published drops in the preview. Changing the draft during the read must still invalidate the review.
+
 ## `v1.1.12` Direct wiki downloads and smoother map startup
 
 - Repeat the wiki and offline checks below. Open Live Map from Overview and verify one request for the current zone. A failed load should allow a fresh retry without a second background attempt.
