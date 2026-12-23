@@ -1,5 +1,7 @@
 # Eye of Zomm implementation status
 
+In 1.1.7, donor rows use the shared engine’s resulting class list in suggestions and search. The saved character filters the list without changing which classes the resulting weapon allows.
+
 1.1.6 uses the matched character’s class combination for amplification rankings. If there is no match, the comparison uses the active browser classes. With no classes configured it considers all eligible shared classes.
 
 1.1.5 adds automatic profile signatures on live wiki reads and URL-encoded requests.

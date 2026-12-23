@@ -1,5 +1,7 @@
 # Eye of Zomm — Product and UX Vision
 
+In 1.1.7, donor rows show the classes left on the weapon when a swap narrows eligibility.
+
 In 1.1.6, a player sets classes in Character details once. The weapon comparison displays the active combination alongside donor search.
 
 In 1.1.5, live lookups stay available without a wiki login, key entry or setup prompt.

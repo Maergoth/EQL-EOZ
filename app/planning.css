@@ -101,7 +101,7 @@ button.plan-star:is([aria-pressed=true],:hover){color:var(--gold2,#ffda79)}
 .amp-pages button:hover:enabled{border-color:var(--gold2)}
 .amp-extras{padding:.6em .2em .3em}
 .amp-extras span{max-width:100%}
-.amp-restriction{color:var(--gold2)}
+.amp-preview .amp-restriction{display:block;color:var(--gold2);font-size:.9em;font-weight:500}
 .amp-preview :is(button,summary):focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
 @container (max-width:30em){
   .amp-preview .amp-ratio{display:none}

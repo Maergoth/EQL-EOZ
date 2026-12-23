@@ -110,6 +110,11 @@ event donors and unresolved stats. Sort by final damage, then HP and title.
 Equal damage alone never displaces own. These recommendations use the same
 revision 6 calculations and do not change saved items or observations.
 
+From 1.1.7 each eligible row includes `resultClasses`, the complete intersection
+of the weapon’s classes and the donor’s listed classes. The public pack uses
+the donor weapon as the source of its amplification restrictions. A selected
+build must contain a class in the intersection.
+
 Two distinct positive primary or regen fields grant one generated Void
 point per whole rank. Amplification adds two generated points even without
 qualifiers. An explicit Void value suppresses generation and gains one per

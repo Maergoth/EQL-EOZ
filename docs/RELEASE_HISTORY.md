@@ -1,5 +1,15 @@
 # Browsable release history
 
+The 1.1.7 capture shows how three donors narrow the five classes that can
+equip Hammer of Exoneration. The selected Rod of Annihilation leaves only
+Necromancers eligible. The capture used a synthetic Warrior and Necromancer
+profile, the public Kunark catalog and a hidden Windows Electron window
+with external network access blocked.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.7/restrictions.png` | 843 × 623 | `eccdbd5a18af3340e7981bc3dd321ccaea39d087a149fd0bd7cd99c789411361` |
+
 The 1.1.6 capture shows a Warrior and Necromancer comparing Hammer of
 Exoneration donors in a single list. The hidden Windows Electron window
 used a synthetic character profile and the public Kunark catalog with
@@ -574,6 +584,14 @@ browsable. This is a mandatory future release gate, not a reminder to overwrite
 the same four images.
 
 ## Validation
+
+The 1.1.7 Windows Electron check verified all three class labels and
+reproduced the same image hash across three captures. Search showed no
+restriction for Cracked Staff or Burnished Wooden Stave and restored
+**NEC only** for Rod of Annihilation. In **What's new**, the viewer loaded
+1.1.6 at 1100 × 850 with 10px text and 1.1.7 at 1002 × 900 with 20px text.
+Neither view required horizontal scrolling. **Open Items** returned to
+the comparison.
 
 `node tests/whats-new.mjs`, `node scripts/check-release-history.mjs` and
 `node scripts/check-release.mjs` passed after recovery. Tests cover manual-only

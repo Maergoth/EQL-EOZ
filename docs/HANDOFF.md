@@ -1,5 +1,7 @@
 # Eye of Zomm contributor handoff
 
+For 1.1.7, run `node tests/amplification-preview.mjs` and check both ranked results and manual search with disjoint and overlapping class restrictions.
+
 For 1.1.6, run `node tests/amplification-preview.mjs` and `node tests/player-tour.mjs`. Check that the matched character’s saved combination still controls recommendations after narrowing the Items filter.
 
 In 1.1.5, live wiki transport signs queries per desktop profile. Test both

@@ -1,5 +1,9 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## 1.1.7 Class restrictions
+
+In `v1.1.7`, open Hammer of Exoneration with Warrior and Necromancer. Confirm Rod of Annihilation shows NEC only. Change to Warrior and Monk and check that searching for the rod returns no donors.
+
 ## 1.1.6 Class combinations
 
 In `v1.1.6`, save Warrior and Necromancer in Character details. Open Hammer of Exoneration

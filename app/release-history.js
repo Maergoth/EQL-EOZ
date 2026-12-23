@@ -2,6 +2,26 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.7",
+  "title": "Class restrictions after amplification",
+  "changes": [
+    "See which classes can still equip a weapon when a donor narrows its class list.",
+    "Compare class restrictions and damage gains side by side before choosing a donor."
+  ],
+  "steps": [
+    {
+      "title": "Check who can equip the amplified weapon",
+      "image": "1.1.7/restrictions",
+      "view": "items",
+      "action": "Open Items",
+      "copy": "In Items, open a weapon and choose Compare amplification. Gold labels under donors show which classes can still equip the weapon. Without a label, the weapon keeps its original classes.",
+      "alt": "Rod of Annihilation limits Hammer of Exoneration to NEC. Blackstone Maul allows WAR, SHD and MNK. Jagged Blade of War limits the hammer to WAR.",
+      "caption": "Rod of Annihilation adds 17 damage over the hammer’s own amplification, but only Necromancers can equip the resulting hammer.",
+      "imageSha256": "eccdbd5a18af3340e7981bc3dd321ccaea39d087a149fd0bd7cd99c789411361"
+    }
+  ]
+},
+{
   "version": "1.1.6",
   "title": "Amplification for your class combination",
   "changes": [

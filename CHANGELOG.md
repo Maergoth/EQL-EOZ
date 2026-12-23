@@ -5,6 +5,11 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.1.7 - Class restrictions after amplification
+
+- Open **Compare amplification** to see which classes can still use a weapon after a swap. A donor that leaves the weapon Rogue-only shows **ROG only**.
+- Donor suggestions and search require at least one of your classes to appear on both the weapon and the amplification. Two different classes cannot qualify the two halves of a swap.
+
 ## 1.1.6 - Amplification for your class combination
 
 - Set your classes once in **Character details**. In **Items**, **Compare amplification** checks your whole combination and shows the best gain over the weapon’s own amplification.

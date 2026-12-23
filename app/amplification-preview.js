@@ -21,15 +21,18 @@ function eligibleClasses(item,classes) {
     return classes.filter(code=>itemMatchesClasses(item,[code]));
 }
 
-function comparisonRow(key,label,icon,damage,own,delay,selected) {
+function comparisonRow(key,label,icon,damage,own,host,selected,resultClasses=[]) {
     const delta=damage-own;
     const attr=key==='donor'?`data-amp-pick="${esc(label)}"`:'';
+    // The result can be usable by more classes than the active character has.
+    const restriction=resultClasses.length&&resultClasses.length<host.classes.length?
+        `<span class="plan-reader"> After amplification, usable by </span><small class="amp-restriction">${esc(resultClasses.join(' / '))}${resultClasses.length===1?' only':''}</small>`:'';
     return `<tr class="${selected?'amp-selected':''}">
         <th scope="row"><button type="button" data-amp-row="${key}" ${attr} aria-pressed="${selected}">
-            ${icon?`<img src="${esc(icon)}" alt="">`:''}<span>${esc(label)}</span>
+            ${icon?`<img src="${esc(icon)}" alt="">`:''}<span>${esc(label)}${restriction}</span>
             ${selected?'<span class="amp-tick" aria-hidden="true">✓</span>':''}
         </button></th>
-        <td>${damage}</td><td class="amp-ratio">${(damage/delay).toFixed(3)}</td>
+        <td>${damage}</td><td class="amp-ratio">${(damage/host.stats.DELAY).toFixed(3)}</td>
         <td class="${tone(delta)}">${key==='own'?'—':delta?signed(delta):'Tie'}</td>
     </tr>`;
 }
@@ -41,18 +44,16 @@ function summary(result) {
     return `<strong>${esc(label)}</strong> <b class="plan-gain">${signed(best.delta)} DMG</b> vs own`;
 }
 
-function detail(host,result,selection,codes) {
+function detail(host,result,selection) {
     const empty=selection==='empty', donor=selection?.item;
     const label=donor?.title||(empty?'Empty slot':'Own amplification');
     const damage=selection?.damage??(empty?result.empty:result.own);
-    const shared=donor?codes.filter(c=>donor.classes.includes(c)):[];
     const changes=Object.entries(selection?.changes??result.ownBonuses)
         .filter(([key,n])=>key!=='DMG'&&n!==0)
         .map(([key,n])=>[key,empty?-n:n])
         .sort((a,b)=>Math.sign(b[1])-Math.sign(a[1]));
     const stats=changes.map(([key,n])=>`<span class="${tone(n)}">${esc(signed(n))} ${esc(bonusLabel(key))}</span>`).join('');
     return `<b>${esc(label)}</b><span>${(damage/host.stats.DELAY).toFixed(3)} ratio</span>
-        ${shared.length&&shared.length<host.classes.length?`<span class="amp-restriction">Via ${esc(shared.join(' / '))}</span>`:''}
         ${stats?`<span>${selection==='own'?'Bonuses':'Other changes vs own'}</span>${stats}`:donor?'No other stat changes':''}`;
 }
 
@@ -118,9 +119,9 @@ export function mountAmplificationPreview(root,{getItems,classes,eraAllowed,item
         if(selection==='auto')selection=(query?options[0]:best)||'own';
         if(selection==='donor')selection=options.find(r=>r.item.title===draft.pick)||options[0]||'own';
         const rows=[
-            comparisonRow('empty','Empty slot','',empty,own,host.stats.DELAY,selection==='empty'),
-            comparisonRow('own','Own','',own,own,host.stats.DELAY,selection==='own'),
-            ...options.map(row=>comparisonRow('donor',row.item.title,itemIconSource(row.item.source),row.damage,own,host.stats.DELAY,selection===row))
+            comparisonRow('empty','Empty slot','',empty,own,host,selection==='empty'),
+            comparisonRow('own','Own','',own,own,host,selection==='own'),
+            ...options.map(row=>comparisonRow('donor',row.item.title,itemIconSource(row.item.source),row.damage,own,host,selection===row,row.resultClasses))
         ].join('');
         const canReset=query||draft.page||selection!==(best||'own');
         const status=count?`${last?`${start+1}–${start+options.length} of `:''}${count} ${noun}${count===1?'':query?'es':'s'}`:
@@ -134,7 +135,7 @@ export function mountAmplificationPreview(root,{getItems,classes,eraAllowed,item
         ${status?`<div class="amp-pages"><span>${status}</span>
             ${last?`<button type="button" data-amp-step="-1" aria-label="Previous donors" ${!draft.page?'disabled':''}>‹</button>
             <button type="button" data-amp-step="1" aria-label="Next donors" ${draft.page>=last?'disabled':''}>›</button>`:''}</div>`:''}
-        <div class="amp-extras" role="status">${detail(host,result,selection,codes)}</div>`;
+        <div class="amp-extras" role="status">${detail(host,result,selection)}</div>`;
         drafts.delete(key);
         drafts.set(key,draft);
         if(drafts.size>32)drafts.delete(drafts.keys().next().value);
