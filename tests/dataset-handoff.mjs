@@ -50,6 +50,7 @@ async function checkDevice(){
         const [app,name,ip,ticket,der,time,nonce,signature]=fields;
         assert.equal(version,'v2');
         assert.equal(init.credentials,'omit');
+        assert.equal(init.useSessionCookies,false);
         assert.equal(init.redirect,'error');
         assert.equal(app,'eye-of-zomm');
         const key=crypto.createPublicKey({key:Buffer.from(der,'base64'),format:'der',type:'spki'});
@@ -101,6 +102,12 @@ async function checkVault(){
     db.close();
     vault=new DatasetVault(options);
     await assert.rejects(vault.snapshot());
+    assert.equal(vault.revision,'','Corruption must permit repair even at the same version');
+    await vault.save(catalog);
+    assert.deepEqual({...await vault.snapshot()},catalog);
+    await vault.dispose();
+    vault=new DatasetVault({...options,safeStorage:{...ring,encryptString:()=>{throw Error('locked');}}});
+    assert.equal((await vault.save(catalog)).persistent,false);
     await vault.dispose();
 }
 

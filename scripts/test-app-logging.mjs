@@ -112,11 +112,15 @@ async function run({root,profile,scenario,screenshot}){
         assert(replayLog.records.some(record=>record.event==='dataset.refresh-start'&&record.stage==='pack-refresh'),'Dataset checks log a separate native stage');
         const cache=await execute(owner,async()=>{
             const info=await fetch('/api/info').then(result=>result.json());
-            const response=await fetch('/data/eye-of-zomm-pack.json');
-            return {observed:info.packFileRevision,served:response.headers.get('X-Eye-Of-Zomm-Pack-Revision'),pack:(await response.json()).meta.version};
+            const index=await window.eyeOfZommCatalog.describe();
+            const meta=await window.eyeOfZommCatalog.readPart(index.revision,'meta',0);
+            const blocked=await Promise.all(['eye-of-zomm-pack.json','eye-of-zomm-pack.bootstrap.json']
+                .map(async name=>(await fetch('/data/'+name)).status));
+            return {observed:info.packFileRevision,served:index.revision,pack:meta.version,blocked};
         });
-        assert.match(cache.observed,/^\d+(?:\.\d+)?:\d+$/);
-        assert.equal(cache.served,cache.observed,'Native pack bytes advertise the same file revision as the status endpoint');
+        assert.match(cache.observed,/^[a-f0-9]{32}$/);
+        assert.deepEqual(cache.blocked,[404,404],'Neither full catalog is served over loopback');
+        assert.equal(cache.served,cache.observed,'The catalog IPC and status endpoint must agree on the active revision');
         assert.equal(cache.pack,'app-logging-synthetic');
         await until(()=>hasEvent('log.missing'),'waiting for an absent or unconfigured game log');
         if(scenario==='missing-log'){

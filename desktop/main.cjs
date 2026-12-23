@@ -623,6 +623,11 @@ async function performStaticDataPackUpdate(force = false) {
                 throw new Error('Eye of Zomm dataset manifest is missing a valid SHA-256 checksum.');
             }
 
+            // A frozen compatibility feed must never downgrade a newer verified snapshot.
+            if (datasetVault?.revision && datasetVault.verifiedHash &&
+                /^\d{8}T\d{6}Z-/.test(manifest.version) && manifest.version.slice(0,16)<datasetVault.version.slice(0,16)) {
+                throw Error('The available catalog is older than your verified copy. Keeping your current data.');
+            }
             if (datasetVault?.revision && datasetVault.version===manifest.version &&
                 (!source.authenticated || datasetVault.verifiedHash===manifest.sha256)) {
                 state.version=manifest.version;
@@ -822,7 +827,7 @@ async function automaticWikiCatalog(){
         automaticCatalog={key,promise};
         return promise;
     }
-    if (catalogReady) return null;
+    if (catalogReady) return {};
     const installed=productionPackPath(),file=fs.existsSync(installed)?installed:bundledBootstrapPath();
     const stat=await fsp.stat(file).catch(()=>null);
     if(!stat)return {};
@@ -1071,30 +1076,9 @@ async function requestHandler(req, res) {
             return sendJson(res, 200, await updateStaticDataPack(url.searchParams.get('force') === '1'));
         }
 
-        // The production data pack lives in Electron's writable userData folder.
-        if (pathname === '/data/eye-of-zomm-pack.json') {
-            if (catalogReady || datasetVault) return sendJson(res,404,{error:'Use the main window catalog.'});
-            const handle = await fsp.open(productionPackPath(), 'r').catch(error => {
-                if (error.code === 'ENOENT') return null;
-                throw error;
-            });
-            if (!handle) return sendJson(res, 404, { error: 'No cached production pack' });
-            try {
-                // The open file may outlive an atomic replacement at its path.
-                // Stamp the response with the revision of the bytes it contains.
-                const revision = cachedPackFileRevision(await handle.stat());
-                if (!revision) return sendJson(res, 404, { error: 'No cached production pack' });
-                const body = await handle.readFile();
-                return sendBuffer(req, res, 200, 'application/json; charset=utf-8', body, 'no-store', {
-                    'X-Eye-Of-Zomm-Pack-Revision': revision
-                });
-            } finally {
-                await handle.close();
-            }
-        }
-
+        // Catalog data is available only through the trusted main-frame IPC.
         const target = safeStaticPath(pathname);
-        if((catalogReady || datasetVault) && target && /^eye-of-zomm-pack(?:\.bootstrap)?\.json$/i.test(path.basename(target))) {
+        if(target && /^eye-of-zomm-pack(?:\.bootstrap)?\.json$/i.test(path.basename(target))) {
             return sendJson(res,404,{error:'Use the main window catalog.'});
         }
         if (!target) return sendJson(res, 400, { error: 'Bad path' });
@@ -1282,6 +1266,10 @@ async function bootstrap() {
     appLog.record('app.ready',{stage:'profile'});
     recordStartupStage('profile');
     await ensureUserDirs();
+    // Load the local catalog independently of the account and network.
+    catalogReady=initializeCatalog().catch(error=>{
+        appLog.record('dataset.refresh-failed',{stage:'pack-cache',error});
+    });
     recordStartupStage('loopback');
     await startServer();
     profilePreferences = new ProfilePreferences({directory:userDataDir(), readLegacy:() =>
@@ -1297,10 +1285,6 @@ async function bootstrap() {
     // The first-run card lets players take the tour before choosing a folder.
     // Only a player's explicit folder action should open the system picker.
 
-    // Load the local catalog independently of the account and network.
-    catalogReady=initializeCatalog().catch(error=>{
-        appLog.record('dataset.refresh-failed',{stage:'pack-cache',error});
-    });
     recordStartupStage('overlay');
     overlayHost = new OverlayHost({
         electron,

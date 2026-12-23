@@ -74,11 +74,11 @@ class DatasetVault {
     get persistent() { return !this.locked && canPersist(this.safe,this.platform); }
     get stored() { return this.#active?.persistent === true; }
     get verifiedHash() { return this.#active?.index.verifiedHash || ''; }
-    get revision() { return this.#active?.index.revision || ''; }
+    get revision() { return this.#active?.unreadable ? '' : this.#active?.index.revision || ''; }
     get version() { return this.#active?.index.version || ''; }
     descriptor() {
         const index = this.#active?.index;
-        if (!index) return null;
+        if (!index || !this.revision) return null;
         return {revision:index.revision, fields:index.fields.map(({name,count,array})=>({name,count,array}))};
     }
     part(revision,name,part) {
@@ -86,7 +86,12 @@ class DatasetVault {
         if (!state || revision !== state.index.revision) throw Error('Catalog changed. Retry this read.');
         const field = state.index.fields.find(f=>f.name===name);
         if (!field || !Number.isInteger(part) || part < 0 || part >= field.count) throw Error('Unknown catalog record.');
-        return read(state.db,state.key,field.slot+part);
+        try { return read(state.db,state.key,field.slot+part); }
+        catch (error) {
+            // A failed integrity check must not suppress a same-version repair.
+            state.unreadable=true;
+            throw error;
+        }
     }
     async snapshot() {
         const index = this.descriptor();
@@ -109,9 +114,19 @@ class DatasetVault {
         return this.#pending;
     }
     async #save(catalog,verifiedHash) {
-        const persistent=this.persistent;
+        let persistent=this.persistent;
         const revision=randomBytes(16).toString('hex');
         const key=randomBytes(32);
+        let wrapped;
+        if (persistent) {
+            try {
+                wrapped=this.safe.encryptString(key.toString('base64'));
+                if (this.safe.decryptString(wrapped)!==key.toString('base64')) throw Error('System keyring check failed.');
+            } catch {
+                // A keyring can lock between the availability check and first use.
+                persistent=false;
+            }
+        }
         const filename=persistent ? this.file+'.'+revision+'.tmp' : ':memory:';
         const index={revision,verifiedHash,version:String(catalog.meta.manifestVersion || catalog.meta.version || ''),fields:[]};
         let db,committed=false;
@@ -123,11 +138,7 @@ class DatasetVault {
             db=connect(filename,false);
             db.exec('PRAGMA journal_mode=MEMORY; PRAGMA synchronous=FULL; BEGIN; CREATE TABLE records(slot INTEGER PRIMARY KEY,value BLOB NOT NULL);');
             const insert=db.prepare('INSERT INTO records VALUES(?,?)');
-            if (persistent) {
-                const wrapped=this.safe.encryptString(key.toString('base64'));
-                if (this.safe.decryptString(wrapped)!==key.toString('base64')) throw Error('System keyring check failed.');
-                insert.run(-1,wrapped);
-            }
+            if (persistent) insert.run(-1,wrapped);
             let slot=1;
             for (const [name,value] of Object.entries(catalog)) {
                 if (index.fields.length>=MAX_FIELDS || name.length>120 || name==='__proto__') throw Error('Invalid catalog field.');

@@ -29,7 +29,7 @@ function sourceFor(wikiHost,publicURL,publicFetch) {
         authenticated:true,url:BASE+'manifest',
         async transport(url,options) {
             if(!datasetURL(url)||device.sessionRevision!==revision)throw Error('Wiki login changed. Retry sync.');
-            return wikiHost.client.publicFetch(url,{...options,redirect:'error',credentials:'omit'});
+            return wikiHost.client.publicFetch(url,{...options,redirect:'error',credentials:'omit',useSessionCookies:false});
         }
     };
 }

@@ -93,7 +93,7 @@ export function mountAppUpdates({ document = globalThis.document, bridge = globa
         if (view.percent === null) elements['app-update-progress'].removeAttribute('value');
         else elements['app-update-progress'].value = view.percent;
         // Native metadata is verified, but keep the renderer's link narrowly scoped too.
-        const notes = /^https:\/\/github\.com\/Maergoth\/EQL-EOZ\/releases\/tag\/v[0-9][0-9A-Za-z.+-]*$/.test(current.releaseUrl || '');
+        const notes = /^https:\/\/github\.com\/Maergoth\/EQL-EOZ(?:-Releases)?\/releases\/tag\/v[0-9][0-9A-Za-z.+-]*$/.test(current.releaseUrl || '');
         elements['app-update-notes'].hidden = !notes;
         if (notes) elements['app-update-notes'].href = current.releaseUrl;
         else elements['app-update-notes'].removeAttribute('href');
