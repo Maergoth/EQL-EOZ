@@ -1,5 +1,13 @@
 # Browsable release history
 
+The 1.1.4 capture shows a Necromancer comparing Hammer of Exoneration
+with its best damage donors. It uses the public Kunark catalog and a
+synthetic Windows Electron profile with external network access blocked.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.4/donors.png` | 843 × 593 | `ad8e07a6864d2c86804899c9a7e2b36ce3ef0b505685a756354db24f8894662b` |
+
 The 1.1.3 image shows the Items comparison for Gnoll Slayer (final) and Arydryidriyorn in Windows Electron. It uses a synthetic ranger and the public catalog with network requests blocked.
 
 | Image | Pixels | SHA-256 |

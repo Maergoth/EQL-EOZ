@@ -2,6 +2,26 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.4",
+  "title": "Best amplification donors by class",
+  "changes": [
+    "See which donors give your class the most damage on a +11 weapon.",
+    "Compare each estimate with the weapon's own amplification and check which other stats you would gain or lose."
+  ],
+  "steps": [
+    {
+      "title": "Find the best donor for your class",
+      "image": "1.1.4/donors",
+      "view": "items",
+      "action": "Open Items",
+      "copy": "In Items, select a weapon and open Compare amplification. Choose your class to see the top donors. Select a row to check the stat changes, or search for a specific donor.",
+      "alt": "Hammer of Exoneration shows 9 damage with its own amplification. For a Necromancer, Rod of Annihilation ranks first with 26 damage, followed by Herbalist's Spade with 19 and Shissar Fangs with 17.",
+      "caption": "Rod of Annihilation adds an estimated 17 damage and 2 Magic resistance over the hammer's own amplification.",
+      "imageSha256": "ad8e07a6864d2c86804899c9a7e2b36ce3ef0b505685a756354db24f8894662b"
+    }
+  ]
+},
+{
   "version": "1.1.3",
   "title": "Weapon amplification comparisons",
   "changes": [

@@ -1669,7 +1669,7 @@ function renderItems(s, profile) {
     let markup=visible.map((item,index)=>{
         const scaled=scaledItemStats(item,tier,{amplified:settings.itemAmplified===true}),base=catalogBaseStats(item);
         const stats='<div class="stats">'+Object.entries(scaled).map(([key,val])=>`<div class="stat ${isItemStatModified(base[key],val,tier)?'is-scaled':''}"><span>${esc(key.replace(/_/g,' '))}</span><strong>${val===null?'?':key==='WT'?esc(val):formatNum(val)}</strong></div>`).join('')+'</div>';
-        return view.row(item,s,tier,selectedSlot,filters.expanded.has(itemKey(item.name)),index,{stats,onlyOwned:filters.onlyOwned});
+        return view.row(item,s,tier,selectedSlot,filters.expanded.has(itemKey(item.name)),index,{stats,onlyOwned:filters.onlyOwned,classes});
     }).join('');
     if(!total){
         const fix=checks.find(([field])=>matches.some(item=>checks.every(([other,,test])=>
@@ -3081,7 +3081,8 @@ captureWorkspace = mountCaptureWorkspace({features,preferenceStorage:preferences
     onDiscoveryLocation:location=>discoveryContributionFlow.recordLocation(location),
     onDiscoveryCapture:(request,result)=>discoveryContributionFlow.ready(request,result)});
 const planning = mountPlanningWorkspace({
-    amplificationPreview:mountAmplificationPreview($('#item-list'),{getItems:()=>pack.items,classes:CLASSES,eraAllowed}),
+    amplificationPreview:mountAmplificationPreview($('#item-list'),{getItems:()=>pack.items,classes:CLASSES,itemIconSource,
+        eraAllowed:era=>ERAS.includes(era)&&eraAllowed(era)}),
     settings,storage:preferences.storage,getPack:()=>pack,lookup:itemRecord,sourceId:intelIdentity,zoneKey,raidVariant,
     wikiUrl,itemIconHtml,itemHoverAttrs,featureEnabled,getCharacter:()=>captureWorkspace.planningContext?.(),
     warn:message=>showNotice(message,{tone:'warning'}),hideTooltip:hideItemTooltip,openCharacter:()=>setView('character'),

@@ -1,5 +1,7 @@
 # Eye of Zomm contributor handoff
 
+In `v1.1.4`, Items ranks weapon donors with the same function as EQLWiki. Recheck class changes, exact title matches, ties, GM event filtering, manual search and the weapon’s own baseline with `node tests/amplification-preview.mjs` and `node tests/wiki-item-scaling.mjs`.
+
 For `v1.1.3`, keep the donor comparison and imported weapon previews on the same [scaling engine](SHARED_ITEM_SCALING.md). Run `node tests/amplification-preview.mjs`, `node tests/character-inventory-import.mjs` and `node tests/wiki-item-scaling.mjs` when editing them.
 
 For `v1.1.2`, keep `app/spell-loot-levels.json` byte-identical to the reviewed EQLClientData reference. Run `node tests/spell-loot.mjs` and the native map loot smoke test after changing the catalog or grouping logic. Check the NPC, map and Intel views.

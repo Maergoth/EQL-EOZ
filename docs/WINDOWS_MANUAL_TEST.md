@@ -1,5 +1,9 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## 1.1.4 Best amplification donors by class
+
+In `v1.1.4`, open Hammer of Exoneration in Items with Kunark included. Expand Compare amplification and choose Necromancer. Check 8 empty, 9 own and 26 with Rod of Annihilation, a gain of 17. Switch to Warrior for 20 with Blackstone Maul. Check Monk for 22 and Shaman for 19. Check a second page of recommendations, manual search and the stat differences when selecting another row. On Greenmist, own stays selected at 41 with equal damage options. Confirm no equipped items changed.
+
 ## 1.1.3 Weapon amplification comparisons
 
 In `v1.1.3`, open Items, select Gnoll Slayer (final) and expand Compare amplification. Confirm 31 DMG empty and 34 with its own amplification. Search for Arydryidriyorn. Expect 36 DMG, ratio 0.900, RNG only, HP +10 and heroic STR and WIS +1. Clear the query, try another weapon and check that no equipped totals changed. In Character, compare an imported slot 11 donor with an unknown one. Only the resolved donor should add the estimated bonus.

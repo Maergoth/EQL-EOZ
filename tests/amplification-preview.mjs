@@ -6,89 +6,140 @@ import {amplificationBonuses,scaledItemStats} from '../app/item-scaling.js';
 
 const {window}=new JSDOM('<div id="item-list"></div>');
 const root=window.document.getElementById('item-list');
-const classes=['WAR','RNG','SHD','MNK'];
+const classes=['WAR','RNG','SHD','MNK','SHM','NEC'];
 const weapon=(name,stats,allowed=classes)=>({name,wikiTitle:name,stats,classes:allowed,slots:['PRIMARY'],era:'Classic'});
 const sword=weapon('Test sword (final)',{DMG:15,DELAY:40,SV_DISEASE:25},['WAR','RNG','SHD']);
 const blade=weapon('Test blade',{DMG:12,DELAY:21,HP:50,STR:8,WIS:8,HASTE:20},['RNG']);
-const hammer=weapon('Heavy hammer',{DMG:4,DELAY:60},['WAR','SHD']);
+const hammer=weapon('Heavy hammer',{DMG:4,DELAY:60},['WAR','SHD','MNK','SHM','NEC']);
 const missing=weapon('Missing delay',{DMG:12}),unknown=weapon('Unknown delay',{DMG:12,DELAY:null});
 const ammo={...weapon('Arrow',{DMG:10,DELAY:8}),slots:['AMMO']};
 const intro=weapon('Test sword',{DMG:6,DELAY:28});
 const other=weapon('Test <b>Blade</b>',{DMG:12,DELAY:21},['MNK']);
 const later={...weapon('Future weapon',{DMG:17,DELAY:21}),era:'Later'};
 const dagger=weapon('Fine dagger',{DMG:11,DELAY:30,AC:5,MP:50,END:20,BACKSTAB_DMG:11});
-let items=[sword,blade,hammer,missing,unknown,ammo,intro,other,later,dagger];
+const unknownClasses=weapon('Unknown classes',{DMG:120,DELAY:12},[]);
+let items=[sword,blade,hammer,missing,unknown,ammo,intro,other,later,dagger,unknownClasses];
 const original=structuredClone(items);
 const settings={era:'Classic',itemTier:3,itemAmplified:false};
 const plans={get:()=>({stars:[],goals:[]}),compare:()=>[],owned:()=>null};
 const amplificationPreview=mountAmplificationPreview(root,{getItems:()=>items,classes,eraAllowed:era=>era===settings.era});
 const view=makeItemView({plans,settings,catalog:{uses:new Map()},itemIconHtml:()=>'',itemHoverAttrs:()=>'',wikiUrl:()=>'#',amplificationPreview});
-const row=(item,open)=>view.row(item,{},settings.itemTier,'',open,1,{stats:''});
+const row=(item,open,preferred)=>view.row(item,{},settings.itemTier,'',open,1,{stats:'',classes:preferred});
 const select=selector=>root.querySelector(selector);
-const open=async item=>{
-    root.innerHTML=row(item,true);
+const open=async(item,preferred)=>{
+    root.innerHTML=row(item,true,preferred);
     const panel=select('.amp-preview');
     assert(panel&&!panel.open);
     panel.open=true;
     await new Promise(resolve=>window.setTimeout(resolve,5));
 };
-const search=text=>{
-    const input=select('[data-amp-search]');
-    input.value=text;
-    input.dispatchEvent(new window.Event('input',{bubbles:true}));
-};
+function input(selector,value,type='input'){
+    const element=select(selector);
+    element.value=value;
+    element.dispatchEvent(new window.Event(type,{bubbles:true}));
+}
+const search=text=>input('[data-amp-search]',text);
+const changeClass=code=>input('[data-amp-class]',code,'change');
 const fields=()=>Array.from(root.querySelectorAll('tbody tr'),tr=>[...tr.cells].map(td=>td.textContent.trim()));
 const picks=()=>Array.from(root.querySelectorAll('button[data-amp-pick]'),b=>b.dataset.ampPick);
-for(const bad of [missing,unknown,ammo,weapon('Statless',{})])assert(!row(bad,true).includes('data-amp-host'));
+const selected=()=>select('.amp-preview button[aria-pressed=true]');
+const extras=()=>select('.amp-extras').textContent;
+for(const bad of [missing,unknown,ammo,unknownClasses,later,weapon('Statless',{})])assert(!row(bad,true).includes('data-amp-host'));
 assert(!row(sword,false).includes('data-amp-host'));
 assert.equal(amplificationBonuses(sword.stats,missing.stats),null);
-await open(sword);
-assert.deepEqual(fields().map(cols=>cols.slice(1,3)),[['31','0.775'],['34 (+3)','0.850']]);
-search('test blade');
-let result=fields().at(-1);
-assert.deepEqual(result.slice(1,3),['36 (+5)','0.900']);
-assert.match(result[0],/RNG only/);
-for(const gain of ['+2 damage vs own','Heroic STR +1','Heroic WIS +1','HP +10','SV Void +2'])assert(result[3].includes(gain));
-assert(!result[3].includes('HASTE'));
+await open(sword,['MNK','RNG']);
+assert.equal(select('[data-amp-class]').value,'RNG');
+assert.deepEqual(fields().map(cols=>cols.slice(1)),[['31','0.775','-3'],['34','0.850','—'],['36','0.900','+2']]);
+assert.deepEqual(picks(),['Test blade']);
+assert.match(root.textContent,/\+2 DMG vs own/);
+for(const change of ['RNG only','+1 Heroic STR','+1 Heroic WIS','+10 HP','-5 SV Disease'])assert(extras().includes(change),change);
+assert.doesNotMatch(extras(),/HASTE|SV Void/,'Haste does not transfer and the Void bonus is unchanged');
 assert.equal(scaledItemStats(sword,11,{amplified:true,amplificationDonor:blade.stats}).DMG,36);
 search('blade');
-assert.equal(picks().length,2);
-assert.match(root.textContent,/No shared class/);
-assert.equal(root.querySelector('tbody th b'),null,'Donor name is inert text');
-search('future');
-assert.equal(picks().length,0);
-search('missing');
-assert.equal(picks().length,0);
+assert.deepEqual(picks(),['Test blade'],'Search must enforce the selected class');
+for(const query of ['future','missing','heavy','unknown','arrow']){
+    search(query);
+    assert.deepEqual(picks(),[]);
+}
+changeClass('WAR');
+assert.equal(select('[data-amp-search]').value,'');
+assert.equal(selected().dataset.ampRow,'own','Keep own when another donor only ties');
+assert.match(root.textContent,/Own ties for best/);
 search('heavy');
-assert.deepEqual(fields().at(-1).slice(1,3),['32 (+1)','0.800']);
+assert.deepEqual(fields().at(-1).slice(1),['32','0.800','-2']);
+search('fine dagger');
+assert.deepEqual(picks(),['Fine dagger']);
+assert.doesNotMatch(extras(),/AC |MP |END |Backstab/);
+select('[data-amp-reset]').click();
+assert.equal(selected().dataset.ampRow,'own');
 await open(hammer);
-assert.equal(fields()[1][1],'9 (+1)');
+assert.equal(fields()[1][1],'9');
 search('test sword');
 assert.deepEqual(picks(),['Test sword','Test sword (final)'],'Keep same-name variants distinguishable');
 select('[data-amp-pick="Test sword (final)"]').click();
-assert.deepEqual(picks(),['Test sword (final)']);
-assert.equal(window.document.activeElement,select('[data-amp-search]'));
-assert.equal(fields().at(-1)[1],'12 (+4)','Exact halves round down');
+assert.equal(selected().dataset.ampPick,'Test sword (final)');
+assert.equal(window.document.activeElement,selected());
+assert.equal(fields().at(-1)[1],'12','Exact halves round down');
 await open(hammer);
-assert.deepEqual(picks(),['Test sword (final)'],'Preserve selection on renderer refresh');
+assert.equal(selected().dataset.ampPick,'Test sword (final)','Preserve selection on renderer refresh');
+assert.equal(select('[data-amp-search]').value,'test sword');
+changeClass('MNK');
+search('blade');
+assert.deepEqual(picks(),[other.name]);
+assert.equal(root.querySelector('tbody th b'),null,'Donor name is inert text');
 await open(blade);
+assert.equal(select('[data-amp-class]'),null);
+assert.match(select('.amp-sole').textContent,/Ranger only/);
 search('test sword (final)');
-assert.equal(fields().at(-1)[1],'27 (+2)');
-assert.match(fields().at(-1)[3],/Same damage as own/);
-assert.match(fields().at(-1)[3],/SV Disease \+5/);
-// The existing Amplified toggle may grant additional stats for the host's
-// own Exaltation. Those same increases must not appear on a different host.
+assert.deepEqual(fields().at(-1).slice(1),['27','1.286','Tie']);
+assert.match(extras(),/\+5 SV Disease/);
 await open(dagger);
-const ownExtras=fields()[1][3];
-for(const gain of ['AC +1','MP +10','END +4','Backstab DMG +2'])assert(ownExtras.includes(gain),gain);
-await open(sword);
-search('Fine dagger');
-assert.deepEqual(picks(),['Fine dagger']);
-assert.doesNotMatch(fields().at(-1)[3],/AC |MP |END |Backstab/);
+select('[data-amp-row="own"]').click();
+for(const gain of ['+1 AC','+10 MP','+4 END','+2 Backstab DMG'])assert(extras().includes(gain),gain);
 assert.deepEqual(settings,{era:'Classic',itemTier:3,itemAmplified:false});
 assert.deepEqual(items,original);
+
+// A fresh catalog must invalidate any earlier choices, top results and draft searches.
 items=[hammer,blade];
 await open(hammer);
-assert.equal(picks().length,0,'A pack refresh must not retain a stale donor');
+assert.deepEqual(picks(),[]);
+assert.match(root.textContent,/Own is best/);
+const ranked=[
+    weapon('Maul',{DMG:51,DELAY:53},['WAR','SHD']),
+    weapon('Spade',{DMG:39,DELAY:43},['ALL']),
+    weapon('Bo Staff',{DMG:42,DELAY:35},['MNK']),
+    weapon('Rod',{DMG:60,DELAY:40,SV_MAGIC:10},['NEC']),
+    {...weapon('Event bow',{DMG:175,DELAY:20}),notes:'Obtained during a GM event.'},
+    {...weapon('Artifact',{DMG:90,DELAY:12}),displayLines:['MAGIC ITEM, ARTIFACT, No Trade']},
+    {...weapon('Excluded',{DMG:90,DELAY:12},['ALL','NEC','SHM','WAR','SHD','MNK']),displayLines:['Class: ALL EXCEPT WAR NEC SHD MNK SHM']},
+    weapon('Duplicate',{DMG:100,DELAY:10}), weapon('Duplicate',{DMG:125,DELAY:10})
+];
+items=[hammer,...ranked];
+await open(hammer,['NEC']);
+assert.deepEqual(fields()[2].slice(1),['26','0.433','+17']);
+assert.equal(selected().dataset.ampPick,'Rod');
+assert.match(extras(),/\+2 SV Magic/);
+for(const [code,damage] of [['WAR','20'],['MNK','22'],['SHM','19'],['NEC','26']]){
+    changeClass(code);
+    assert.equal(fields()[2][1],damage,code);
+}
+changeClass('SHM');
+await open(hammer,['NEC']);
+assert.equal(select('[data-amp-class]').value,'SHM','Manual preview remains local to this weapon');
+await open(hammer,['WAR']);
+assert.equal(select('[data-amp-class]').value,'WAR','New class preference updates the preview');
+items=[sword,...[0,1,2,3,4].map(i=>weapon('Rival '+i,{DMG:20,DELAY:20,HP:i*10}))];
+await open(sword);
+assert.deepEqual(picks(),['Rival 4','Rival 3','Rival 2']);
+assert.match(root.textContent,/5 donors tied for best/);
+select('[data-amp-step="1"]').click();
+assert.deepEqual(picks(),['Rival 1','Rival 0']);
+assert.equal(selected().dataset.ampPick,'Rival 1');
+select('[data-amp-reset]').click();
+assert.equal(selected().dataset.ampPick,'Rival 4');
+select('[data-amp-row="empty"]').click();
+assert.match(extras(),/-2 SV Void/);
+settings.era='Later';
+assert(!row(sword,true).includes('data-amp-host'));
 window.close();
-console.log('Amplification preview passed: +11 empty, self, swaps, exact identities, class restrictions, cache refresh and missing evidence.');
+console.log('Amplification recommendations: class, era, event, ranking, pagination, stat tradeoffs, search, tie and refresh checks passed.');

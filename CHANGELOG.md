@@ -5,6 +5,14 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.1.4 - Best amplification donors by class
+
+- Open a weapon in Items and expand **Compare amplification** to see the best +11 donors for your class. Switch classes to see how the recommendations change.
+- Compare each swap with the weapon’s own amplification. Select a donor to see the damage, ratio and other stats you gain or give up.
+- When your own amplification already gives the highest damage, it stays selected. You can still compare ties or search for another donor.
+
+**Known limits** — Rankings use estimated damage and the classes listed on both weapons. GM event weapons are excluded from automatic recommendations. Check in-game eligibility before making a swap.
+
 ## 1.1.3 - Weapon amplification comparisons
 
 - In Items, open a weapon and choose **Compare amplification**. Compare +11 damage and ratio with an empty slot, the weapon's own amplification and a donor of your choice.

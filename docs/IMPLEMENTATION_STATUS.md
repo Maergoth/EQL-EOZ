@@ -1,5 +1,7 @@
 # Eye of Zomm implementation status
 
+In `v1.1.4`, the weapon comparison automatically selects the highest estimated +11 damage increase for the chosen class. The local catalog provides the candidates. Equipped and imported characters remain independent of these previews.
+
 In `v1.1.3`, Items compares +11 weapons using the local catalog and the shared revision 6 engine. Imported weapon previews use the donor recorded in physical slot 11. An unresolved donor keeps a warning and unamplified estimates. Captured numbers remain authoritative.
 
 In `v1.1.2`, NPC cards, map loot and Intel use the bundled spell-level reference. They combine scoped item drops, explicit public scroll lists and matching observations. The disclosure uses the verified minimum and maximum across classes. Unverified levels stay blank.

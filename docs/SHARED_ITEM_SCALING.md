@@ -100,6 +100,15 @@ Same-item Backstab, AC, mana, endurance, nonweapon primary stats and
 growing penalties retain the existing 20% of base magnitude, rounded
 down. Shrinking penalties and ammo-only items skip this addition.
 
+In 1.1.4, `rankAmplificationDonors` compares each candidate with the
+weapon's own amplification at +11. The wiki supplies a projection of the
+public catalog. The app uses the locally available items in the selected
+era. Each adapter expands class lists and marks GM event items. The engine
+requires the chosen class on both weapons and rejects duplicate identities,
+event donors and unresolved stats. Sort by final damage, then HP and title.
+Equal damage alone never displaces own. These recommendations use the same
+revision 6 calculations and do not change saved items or observations.
+
 Two distinct positive primary or regen fields grant one generated Void
 point per whole rank. Amplification adds two generated points even without
 qualifiers. An explicit Void value suppresses generation and gains one per
