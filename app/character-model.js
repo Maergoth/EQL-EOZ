@@ -1,5 +1,5 @@
 import {characterCatalogDetails,normalizeCharacterItemDetails,characterEffectDetails} from './character-item-card.js';
-import { amplificationBonuses, catalogBaseStats, scaledItemStats } from './item-scaling.js';
+import { amplificationBonuses, amplificationSlots, catalogBaseStats, scaledItemStats, weaponSlots } from './item-scaling.js';
 import { wikiPageTitleKey } from './wiki-identity.js';
 import { parseItemAugmentSlots } from './screen-read-parser.js';
 import { normalizeAchievementExport, ACHIEVEMENT_LIMITS } from './achievement-export.js';
@@ -249,7 +249,8 @@ function normalizeState(value,{workingSet=false}={}) {
         const id = clean(value.equipment?.[slot.id],100);
         if (seen.has(id) && !assigned.has(id)) {
             const candidate=result.candidates.find(item=>item.id===id);
-            if(characterSlotCompatibility(candidate,slot.id).compatible)result.equipment[slot.id]=id;
+            // A catalog conflict must not erase a recorded placement when loading a profile.
+            if(characterSlotCompatibility({...candidate,amplified:false},slot.id).compatible)result.equipment[slot.id]=id;
             else if(!candidate.inventoryOrigin)result.pendingEquipment[slot.id]=id;
             assigned.add(id);
         }
@@ -283,6 +284,27 @@ export function characterExaltationStats(item={}){
     return characterItemStats({...item,observedStats:{},baseStats:item.baseStats||{},baseStatsComplete:Object.keys(item.baseStats||{}).length>0,augmentStatus:'none',augments:[],augmentBaseline:null});
 }
 
+// Exported items may record a worn slot separately from their catalog Slot line.
+// Keep both as evidence and compute restrictions without rewriting either one.
+function listedSlots(item){
+    const lines=item.details?.filter(detail=>detail.label==='Slot')||[];
+    if(lines.length>1)return [];
+    const slots=characterSlotKinds(item.slots);
+    if(!lines.length)return weaponSlots(slots);
+    return slots.length?amplificationSlots(slots,lines[0].value):weaponSlots(lines[0].value);
+}
+export function weaponAmplificationSlots(item,index){
+    if(index==null||item.amplificationSlot!==index||!weaponCard(item))return null;
+    return listedSlots(item);
+}
+function equippedKinds(item){
+    const base=characterSlotKinds(item?.slots);
+    if(!item?.amplified||!base.length)return base;
+    const donor=item?.augments?.find(a=>a.sourceSlot===11&&a.index===item.amplificationSlot);
+    if(!donor||!weaponCard(item))return base;
+    return amplificationSlots(listedSlots(item),listedSlots(donor));
+}
+
 // An explicit null donor asks the shared engine for the host alone. Omitting
 // the option would instead enable the ordinary self-amplification preview.
 function equippedWeaponDonor(item){
@@ -293,8 +315,7 @@ function equippedWeaponDonor(item){
         !card.unscaledStatKeys.some(key=>key==='DMG'||key==='DELAY');
     if(physical.length!==1||donor.index!==item.amplificationSlot||!verified(item)||!verified(donor)||
         (donor.inventoryOrigin&&!exportedExaltationOrigin(donor.inventoryOrigin)))return null;
-    const slots=donor.details.find(detail=>detail.label==='Slot')?.value||'';
-    if(/\bAMMO\b/i.test(slots)&&!/\b(?:PRIMARY|SECONDARY|RANGE)\b/i.test(slots))return null;
+    if(!amplificationSlots(listedSlots(item),listedSlots(donor)).length)return null;
     // The weapon's own Exaltation retains its established extra stats. Equal
     // ratios or even equal stat blocks cannot identify the same wiki article.
     const self=wikiPageTitleKey(item.catalogIdentity.wikiTitle)===wikiPageTitleKey(donor.catalogIdentity.wikiTitle);
@@ -390,7 +411,7 @@ export function characterSlotCompatibility(candidate, slotId) {
     if (!slot) return {compatible:false,unknown:false,warning:'Unknown equipment slot.'};
     const eligibility=characterEquipmentEligibility(candidate);if(!eligibility.canEquip)return {compatible:false,unknown:true,warning:eligibility.reason};
     if(slot.universal)return {compatible:true,unknown:false,warning:''};
-    const kinds = characterSlotKinds(candidate?.slots);
+    const kinds = equippedKinds(candidate);
     if (!kinds.length) return {compatible:false,unknown:true,warning:'Compatible slots are unknown; confirm the placement.'};
     const compatible = kinds.includes('ANY') || kinds.includes(slot.kind);
     return {compatible,unknown:false,warning:compatible ? '' : `${clean(candidate?.name) || 'Item'} is not listed for ${slot.label}.`};
@@ -405,7 +426,7 @@ export function characterAutoAssignment(snapshot,candidateId) {
     if(!characterEquipmentEligibility(candidate).canEquip)return {ok:true,assigned:false,slot:null,reason:'unknown-catalog',choices:[]};
     const existing=CHARACTER_SLOTS.find(slot=>state.equipment[slot.id]===candidateId);
     if(existing)return {ok:true,assigned:true,slot:existing.id,reason:'already-assigned',choices:[existing.id]};
-    const kinds=candidate.slots,choices=CHARACTER_SLOTS.filter(slot=>!slot.universal&&(kinds.includes('ANY')||kinds.includes(slot.kind))).map(slot=>slot.id);
+    const kinds=equippedKinds(candidate),choices=CHARACTER_SLOTS.filter(slot=>!slot.universal&&(kinds.includes('ANY')||kinds.includes(slot.kind))).map(slot=>slot.id);
     if(!kinds.length)return {ok:true,assigned:false,slot:null,reason:'unknown-slots',choices};
     if(kinds.includes('ANY'))return {ok:true,assigned:false,slot:null,reason:'any-slot',choices};
     if(kinds.length!==1)return {ok:true,assigned:false,slot:null,reason:'multiple-slot-kinds',choices};
@@ -801,7 +822,13 @@ export function createCharacterModel({storage=globalThis.localStorage,now=Date.n
         // A catalog ingredient supplies its own tiered base stats; it does not
         // recursively contain the selected item's possible sockets/effects.
         const effective=has(known,'baseStats')||has(known,'observedStats')?characterItemStats({...known,augmentStatus:'none',augments:[],augmentBaseline:null}):{stats:normalizeCharacterStats(known.stats),complete:known.statsComplete===true||known.complete===true};
-        const amplification=weaponCard(current)&&current.amplificationSlot===index;
+        const amplification=weaponAmplificationSlots(current,index);
+        if(amplification){
+            const shared=amplificationSlots(amplification,listedSlots(known));
+            if(!shared.length)return {ok:false,error:'Choose a donor that shares a weapon slot.'};
+            const worn=CHARACTER_SLOTS.find(slot=>!slot.universal&&state.equipment[slot.id]===id);
+            if(worn&&!shared.includes(worn.kind))return {ok:false,error:`This donor would remove the equipped ${worn.label} slot.`};
+        }
         const augment=augmentRecord({...known,sourceSlot:amplification?11:null,stats:effective.stats,statsComplete:effective.complete},index),augments=[...current.augments.filter(value=>value.index!==index),augment];
         return updateCandidate(id,{augments,augmentBaseline:socketBaseline(current),augmentStatus:current.augmentStatus==='none'?'excluded':current.augmentStatus,...(amplification?{amplified:current.tier===11}:{})});
     }

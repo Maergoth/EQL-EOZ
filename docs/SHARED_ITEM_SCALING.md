@@ -115,6 +115,15 @@ of the weapon’s classes and the donor’s listed classes. The public pack uses
 the donor weapon as the source of its amplification restrictions. A selected
 build must contain a class in the intersection.
 
+From 1.1.9, recommendations also require at least one shared weapon slot
+(PRIMARY, SECONDARY or RANGE). The shared engine returns `resultSlots`
+with every listed slot common to both items. Extra slots such as AMMO can
+survive a swap but cannot qualify the pair by themselves. Missing slot data
+cannot authorize a swap. The comparison, donor search and Character’s
+identified physical Amplification socket use the same slot intersection.
+An incompatible import keeps its recorded evidence. Unverified estimates
+show the unamplified weapon. Numeric revision 6 remains unchanged.
+
 Two distinct positive primary or regen fields grant one generated Void
 point per whole rank. Amplification adds two generated points even without
 qualifiers. An explicit Void value suppresses generation and gains one per

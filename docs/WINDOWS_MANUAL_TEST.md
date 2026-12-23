@@ -1,5 +1,12 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## `v1.1.9` Weapon slots after amplification
+
+As a Warrior, open Gnoll Slayer (final) in Items. Blackstone Maul should
+show Primary only. Search for Antonian Javelin and check that no donor
+matches. In Character, open an imported primary weapon's Amplification
+socket and verify that a ranged-only donor cannot replace the existing one.
+
 ## `v1.1.8` Wiki sign-in for live lookups
 
 1. Signed out, open Contribute. Check that the account and IP disclosure is visible. Browse cached items and maps and refresh the dataset without signing in.

@@ -5,6 +5,11 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.1.9 - Weapon slots after amplification
+
+- Compare amplification and donor search now require a shared weapon slot. Gold labels show which slots remain after a swap.
+- The Character screen checks the equipped slot when replacing a weapon’s Amplification Exaltation. Existing examine readings stay intact.
+
 ## 1.1.8 - Wiki sign-in for live lookups
 
 - Log in once under **Contribute** for live checks. Eye of Zomm reuses your current wiki session without asking you for an API key.

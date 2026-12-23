@@ -1,5 +1,7 @@
 # Eye of Zomm implementation status
 
+In 1.1.9, the shared engine filters weapon amplifications by slot as well as class. The Character picker checks the slot being worn before accepting a replacement donor.
+
 In 1.1.8, the desktop client signs live wiki API calls with the confirmed wiki username, profile key, server-observed address and app name. Cookie-free checks carry a short-lived link to the most recent login sync. Public dataset updates remain independent.
 
 In 1.1.7, donor rows use the shared engine’s resulting class list in suggestions and search. The saved character filters the list without changing which classes the resulting weapon allows.

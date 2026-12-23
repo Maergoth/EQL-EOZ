@@ -10,6 +10,8 @@ const identity=rules=>JSON.stringify(canonical(rules));
 const snapshotIdentity=identity(engine.rules);
 export const getItemScalingRules=()=>engine.rules;
 export const amplificationBonuses=(hostBaseStats,donorBaseStats)=>engine.amplificationBonuses(hostBaseStats,donorBaseStats);
+export const amplificationSlots=(weapon,donor)=>engine.amplificationSlots(weapon,donor);
+export const weaponSlots=slots=>engine.weaponSlots(slots);
 export const rankAmplificationDonors=(host,donors,classCode)=>engine.rankAmplificationDonors(host,donors,classCode);
 export const getItemScalingRevision=()=>engine.revision;
 export const getItemScalingIdentity=()=>snapshotIdentity;

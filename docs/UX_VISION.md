@@ -1,5 +1,7 @@
 # Eye of Zomm — Product and UX Vision
 
+In 1.1.9, gold labels under donors show the slots left on a weapon when a swap limits where it can be equipped. Donors with no weapon slot in common stay out of the results.
+
 In 1.1.8, live checks use the existing wiki login. Contribute gives signed-out players one place to connect and explains the private activity report. Offline browsing stays available.
 
 In 1.1.7, donor rows show the classes left on the weapon when a swap narrows eligibility.

@@ -7,7 +7,8 @@ import { createContributionIgnoreMatcher } from './contribution-ignore-identity.
 import { contributionQueueControls, contributionReviewControls } from './contribution-queue-controls.js';
 import {createContributionMatchLookup,mountContributionLiveMatches} from './contribution-live-matches.js';
 import { createContributionDiscoveryGate } from './contribution-discovery-gate.js';
-import { CHARACTER_SLOTS, createCharacterModel, characterObservationInput, characterSlotCompatibility, characterStatLabel, characterEquipmentEligibility, characterLooseCandidates, characterBaseItemName, safeCharacterIcon } from './character-model.js';
+import { amplificationSlots } from './item-scaling.js';
+import { CHARACTER_SLOTS, weaponAmplificationSlots, createCharacterModel, characterObservationInput, characterSlotCompatibility, characterStatLabel, characterEquipmentEligibility, characterLooseCandidates, characterBaseItemName, safeCharacterIcon } from './character-model.js';
 import { createCharacterProfiles } from './character-profiles.js';
 import { characterClassPickerMarkup, syncCharacterClassPicker, updateCharacterClassPicker, validateCharacterClasses } from './character-class-picker.js';
 import { createCharacterRepositoryClient } from './character-repository-client.js';
@@ -993,7 +994,7 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
     }
     function openAugmentPicker(id,index=null){
         if(publishing)return;
-        const card=character.snapshot().candidates.find(item=>item.id===id);if(!card)return;
+        const snapshot=character.snapshot(),card=snapshot.candidates.find(item=>item.id===id);if(!card)return;
         hideItemTooltip();augmentCatalog?.dispose();augmentCatalog=null;augmentDialog.onpaste=null;
         const epoch=walkthroughEpoch,activeId=profiles.activeId(),picker=++pickerEpoch;
         const current=()=>!disposed&&augmentDialog.open&&picker===pickerEpoch&&epoch===walkthroughEpoch&&activeId===profiles.activeId()&&character.snapshot().candidates.some(item=>item.id===id);
@@ -1001,11 +1002,15 @@ export function mountCaptureWorkspace({document=globalThis.document,storage=glob
         augmentDialog.querySelector('[data-augment-close]').onclick=()=>augmentDialog.close();
         if(index===null){augmentDialog.querySelector('form').onsubmit=event=>{event.preventDefault();if(!current())return augmentDialog.close();const result=character.setAugmentSlots(id,Number(event.target.elements.capacity.value));if(result.ok){augmentDialog.close();commitSocketChange(result,id);}else warning(result.error);};}
         else{
-            augmentCatalog=mountCharacterCatalog({host:augmentDialog.querySelector('[data-augment-catalog]'),getPack,onAdd(input){
+            const shared=weaponAmplificationSlots(card,index);
+            const worn=shared&&CHARACTER_SLOTS.find(slot=>!slot.universal&&snapshot.equipment[slot.id]===id);
+            const allowed=worn?shared.filter(slot=>slot===worn.kind):shared;
+            const items=allowed&&(getPack().items||[]).filter(item=>item.stats?.DMG>0&&item.stats?.DELAY>0&&amplificationSlots(allowed,item.slots).length);
+            augmentCatalog=mountCharacterCatalog({host:augmentDialog.querySelector('[data-augment-catalog]'),getPack:items?()=>({...getPack(),items}):getPack,onAdd(input){
                 if(!current()||publishing)return{ok:false,error:'The selected character or item changed. Open its Exaltation slot again.'};
                 const result=character.setAugment(id,index,input.item);
                 if(result.ok){augmentDialog.close();commitSocketChange(result,id);}return result;
-            },purpose:'augment'});
+            },purpose:'augment',weaponSlots:allowed});
         }
         augmentDialog.showModal();(augmentDialog.querySelector('input[type=search]')||augmentDialog.querySelector('input'))?.focus();
     }

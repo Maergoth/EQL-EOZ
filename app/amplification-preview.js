@@ -1,4 +1,4 @@
-import {catalogBaseStats, rankAmplificationDonors, scaledItemStats} from './item-scaling.js';
+import {catalogBaseStats, rankAmplificationDonors, scaledItemStats, weaponSlots} from './item-scaling.js';
 import {itemMatchesClasses} from './item-browse.js';
 import {parseCharacterClasses} from './character-class-picker.js';
 import {esc} from './plan-markup.js';
@@ -11,7 +11,7 @@ const bonusLabel=key=>attributes.has(key)?'Heroic '+key:key==='SV_CORRUPTION'?'S
     key.startsWith('SV_')?'SV '+key[3]+key.slice(4).toLowerCase():key==='BACKSTAB'?'Backstab DMG':key;
 const signed=n=>(n>0?'+':'')+n;
 const tone=n=>n>0?'plan-gain':n<0?'plan-loss':'plan-neutral';
-const weapon=item=>item?.stats?.DMG>0&&item.slots?.some(slot=>['PRIMARY','SECONDARY','RANGE'].includes(slot));
+const weapon=item=>item?.stats?.DMG>0&&weaponSlots(item.slots).length>0;
 const pageSize=3;
 
 function eligibleClasses(item,classes) {
@@ -21,12 +21,16 @@ function eligibleClasses(item,classes) {
     return classes.filter(code=>itemMatchesClasses(item,[code]));
 }
 
-function comparisonRow(key,label,icon,damage,own,host,selected,resultClasses=[]) {
+const slotName=slot=>slot==='RANGE'?'Ranged':slot[0]+slot.slice(1).toLowerCase();
+function comparisonRow(key,label,icon,damage,own,host,selected,row) {
     const delta=damage-own;
     const attr=key==='donor'?`data-amp-pick="${esc(label)}"`:'';
     // The result can be usable by more classes than the active character has.
-    const restriction=resultClasses.length&&resultClasses.length<host.classes.length?
-        `<span class="plan-reader"> After amplification, usable by </span><small class="amp-restriction">${esc(resultClasses.join(' / '))}${resultClasses.length===1?' only':''}</small>`:'';
+    const classes=row&&row.resultClasses.length<host.classes.length?row.resultClasses:null;
+    const slots=row&&row.resultSlots.length<host.slots.length?row.resultSlots.map(slotName):null;
+    const limits=[classes,slots].filter(Boolean).map(list=>list.join(' / ')+(list.length===1?' only':''));
+    const restriction=limits.length?
+        `<span class="plan-reader"> After amplification, usable ${classes?'by':'in'} </span><small class="amp-restriction">${esc(limits.join(' · '))}</small>`:'';
     return `<tr class="${selected?'amp-selected':''}">
         <th scope="row"><button type="button" data-amp-row="${key}" ${attr} aria-pressed="${selected}">
             ${icon?`<img src="${esc(icon)}" alt="">`:''}<span>${esc(label)}${restriction}</span>
@@ -78,7 +82,7 @@ export function mountAmplificationPreview(root,{getItems,classes,eraAllowed,item
             const name=title(item),key=identity(name);
             // Never select between two different rows with the same title.
             records.set(key,records.has(key)?null:{
-                title:name,stats,classes:eligibleClasses(item,classes),slots:item.slots,source:item,
+                title:name,stats,classes:eligibleClasses(item,classes),slots:weaponSlots(item.slots),source:item,
                 event:/\bGM event\b/i.test(item.notes||'')||item.displayLines?.some(line=>/\bARTIFACT\b/i.test(line))===true,
                 search:fold(name+' '+item.name)
             });
@@ -103,7 +107,7 @@ export function mountAmplificationPreview(root,{getItems,classes,eraAllowed,item
         const codes=panel.dataset.ampCodes.split(' ');
         const result=host&&ranking(host,codes);
         if(!result){
-            output.textContent='This weapon needs verified damage, delay and classes.';
+            output.textContent='This weapon needs verified damage, delay, classes and slots.';
             return;
         }
         const {empty,own,ranked,upgrades,ties,best}=result;
@@ -121,7 +125,7 @@ export function mountAmplificationPreview(root,{getItems,classes,eraAllowed,item
         const rows=[
             comparisonRow('empty','Empty slot','',empty,own,host,selection==='empty'),
             comparisonRow('own','Own','',own,own,host,selection==='own'),
-            ...options.map(row=>comparisonRow('donor',row.item.title,itemIconSource(row.item.source),row.damage,own,host,selection===row,row.resultClasses))
+            ...options.map(row=>comparisonRow('donor',row.item.title,itemIconSource(row.item.source),row.damage,own,host,selection===row,row))
         ].join('');
         const canReset=query||draft.page||selection!==(best||'own');
         const status=count?`${last?`${start+1}–${start+options.length} of `:''}${count} ${noun}${count===1?'':query?'es':'s'}`:

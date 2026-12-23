@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import './inventory-parent-classification.mjs';
 import './character-storage-capacity.mjs';
 import {parseInventoryExport} from '../app/inventory-export.js';
-import {createCharacterModel,characterEquipmentEligibility,characterItemStats,CHARACTER_STORAGE_KEY,CHARACTER_SLOTS} from '../app/character-model.js';
+import {createCharacterModel,characterEquipmentEligibility,characterItemStats,characterSlotCompatibility,CHARACTER_STORAGE_KEY,CHARACTER_SLOTS} from '../app/character-model.js';
 import {resolveInventoryCatalog,characterCatalogCard} from '../app/character-catalog.js';
 import {characterItemStatBodyMarkup} from '../app/character-inventory-view.js';
 import {mergeImportedInventoryRow} from '../app/inventory-import-record.js';
@@ -69,6 +69,7 @@ for(const [slot,expected] of [[10,false],[11,true]]){
     assert.equal(characterItemStats(native(pack.items,{entry:bare,previousCard:card})).stats.DMG,31,'Stale socket history cannot enable Amplification');
     for(const unknown of [
         native([host,hammer]),native([host,hammer,{...donor,stats:{DMG:12}}]),native([host,hammer,{...donor,slots:['AMMO']}]),
+        native([host,hammer,{...donor,slots:['RANGE']}]),native([host,hammer,{...donor,slots:[]}]),
         native([...pack.items,{...donor,name:donor.name+' (final)',stats:{DMG:5,DELAY:28}}]),
         native([...pack.items,{...host,name:host.name+' (final)',stats:{DMG:6,DELAY:28}}]),
         {...card,augments:card.augments.map(a=>({...a,catalogIdentity:{...a.catalogIdentity,match:'fuzzy'}}))}
@@ -77,6 +78,18 @@ for(const [slot,expected] of [[10,false],[11,true]]){
         assert.equal(result.stats.DMG,31,'An unresolved weapon swap cannot fall back to self-amplification');
         assert.equal(result.uncertainAll,true);assert.match(characterItemStatBodyMarkup(unknown),/Showing unamplified values/);
     }
+    const ranged=characterCatalogCard({...donor,slots:['RANGE']});
+    const conflict=native([host,hammer,{...donor,slots:['RANGE']}]);
+    assert(!characterSlotCompatibility(conflict,'primary').compatible,'A contradictory import cannot justify a new placement');
+    assert.deepEqual(characterItemStats({...conflict,observedStats:{DMG:42}}).stats,{DMG:42});
+    const beforeSlots=test.snapshot();
+    assert.equal(test.setAugment(card.id,1,ranged).ok,false);
+    assert.deepEqual(test.snapshot(),beforeSlots,'An invalid swap must leave the existing donor and item intact');
+    const mixed={...card,slots:['PRIMARY','RANGE'],details:[{label:'Slot',value:'PRIMARY RANGE'}]};
+    assert(characterSlotCompatibility(mixed,'primary').compatible);
+    assert(!characterSlotCompatibility(mixed,'range').compatible,'Equipped Primary donor removes Range');
+    assert(characterSlotCompatibility({...mixed,augments:[],amplified:false},'range').compatible);
+    assert.equal(characterItemStats(native([host,hammer,{...donor,slots:['RANGE','PRIMARY']}])).stats.DMG,36);
     const observedStats={DMG:42,HP:17};
     const reimport=native(pack.items,{previousCard:{...card,observedStats}});
     assert.deepEqual(characterItemStats(reimport).stats,observedStats,'Captured values survive a new socket import');

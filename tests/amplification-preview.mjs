@@ -188,6 +188,34 @@ plans.classes=[];
 await open(host);
 assert.deepEqual(restrictions(),['ROG only','BRD / ENC'],'When browsing without a build, the resulting restrictions are still visible');
 
+// A weapon may lose slots, but can never inherit additional slots from a donor.
+const mixed={...sword,slots:['PRIMARY','RANGE']};
+const bow={...weapon('Bow',{DMG:50,DELAY:20},['WAR']),slots:['RANGE']};
+const secondary={...weapon('Offhand',{DMG:100,DELAY:10}),slots:['SECONDARY']};
+const unlisted={...secondary,name:'Unlisted',wikiTitle:'Unlisted',slots:undefined};
+const primary=weapon('Mace',{DMG:30,DELAY:20},sword.classes);
+items=[mixed,bow,secondary,primary,unlisted];
+await open(mixed,['WAR']);
+assert.deepEqual(picks(),['Bow','Mace']);
+assert.deepEqual(restrictions(),['WAR only · Ranged only','Primary only']);
+search('Offhand');
+assert.deepEqual(picks(),[]);
+assert.equal(selected().dataset.ampRow,'own');
+search('Mace');
+assert.deepEqual(restrictions(),['Primary only']);
+await open(primary,['WAR']);
+search('Bow');
+assert.deepEqual(picks(),[],'Ranged-only donors must not appear in primary searches');
+search(sword.name);
+assert.deepEqual(restrictions(),[''],'A broader donor cannot give a primary weapon Range');
+assert.deepEqual(primary.slots,['PRIMARY']);
+await open(bow,['WAR']);
+search(sword.name);
+assert.deepEqual(picks(),[sword.name]);
+assert.deepEqual(restrictions(),['']);
+await open(mixed,['RNG']);
+assert.deepEqual(picks(),['Mace'],'Class compatibility still applies after checking slots');
+
 items=[sword,...[0,1,2,3,4].map(i=>weapon('Rival '+i,{DMG:20,DELAY:20,HP:i*10}))];
 await open(sword);
 assert.deepEqual(picks(),['Rival 4','Rival 3','Rival 2']);

@@ -2,6 +2,26 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.9",
+  "title": "Weapon slots after amplification",
+  "changes": [
+    "Compare only donors that share a weapon slot with the item.",
+    "See which slots remain available after a swap."
+  ],
+  "steps": [
+    {
+      "title": "Check the slot before choosing a donor",
+      "image": "1.1.9/slots",
+      "view": "items",
+      "action": "Open Items",
+      "copy": "Open a weapon in Items and choose Compare amplification. Gold labels show which slots or classes remain when a donor limits your options.",
+      "alt": "Gnoll Slayer starts in Primary or Secondary. Blackstone Maul adds five damage over its own amplification and limits it to Primary for Warriors, Paladins and Shadow Knights.",
+      "caption": "Blackstone Maul raises Gnoll Slayer from 34 to 39 damage. The sword can then go in Primary only.",
+      "imageSha256": "58e5b5ea04a5339eb7321871b9a66341ec4ddd341c925347f9edc5ee64519539"
+    }
+  ]
+},
+{
   "version": "1.1.8",
   "title": "Wiki sign-in for live lookups",
   "changes": [

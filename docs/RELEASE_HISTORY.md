@@ -1,5 +1,14 @@
 # Browsable release history
 
+The 1.1.9 capture shows the narrowed slots and classes when comparing
+Gnoll Slayer (final) with three primary weapons. A hidden Windows Electron
+window used a synthetic Warrior and Necromancer profile, the public Kunark
+catalog and blocked external requests.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.9/slots.png` | 843 × 623 | `58e5b5ea04a5339eb7321871b9a66341ec4ddd341c925347f9edc5ee64519539` |
+
 The 1.1.8 capture shows **Log in to wiki** and the privacy notice in
 **Contribute to Wiki**. A hidden Windows Electron window used a disposable
 profile, a synthetic signed-out wiki response and blocked external requests.
@@ -593,6 +602,11 @@ browsable. This is a mandatory future release gate, not a reminder to overwrite
 the same four images.
 
 ## Validation
+
+The 1.1.9 Windows Electron check reproduced the image hash. The release
+viewer loaded 1.1.8 at 1100 × 850 with 10px text and 1.1.9 at 1002 × 900
+with 20px text, both without horizontal overflow. The Items search kept
+Brokenskull Club as Primary only and excluded Antonian Javelin.
 
 The 1.1.8 Windows Electron check reproduced the image hash on a second
 capture. **What's new** loaded 1.1.8, then 1.1.7 at 1100 × 850 with 10px

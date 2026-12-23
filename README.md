@@ -153,8 +153,11 @@ shows estimated +11 damage with an empty slot, the weapon’s own amplification
 and the best donors for your class combination. Set your classes in
 **Character details**. At least one of your classes must be able to use
 both weapons. With no classes set, the comparison considers all shared classes.
-When a swap narrows eligibility, the donor row lists the classes the resulting
-item allows. For example, **ROG only** requires Rogue in your combination.
+The donor and weapon must also share Primary, Secondary or Range. A gold
+label shows which classes and slots remain when either list shrinks.
+For example, a Primary/Range donor on a Primary/Secondary weapon leaves
+**Primary only**. It cannot add Range. **ROG only** requires Rogue in your
+combination.
 Select a donor to see the change in damage and the other stats you gain
 or give up. Search by weapon name to compare alternatives.
 The preview uses the local catalog and leaves your equipped gear alone.
