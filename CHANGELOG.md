@@ -5,6 +5,12 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.1.5 - Automatic signing for live wiki lookups
+
+- Eye of Zomm signs live lookups automatically. You can keep browsing without a wiki login or a personal API key when the wiki changes its API policy on December 31.
+- A random identifier lets wiki administrators see whether a spike comes from one installation or many. There is nothing to set up.
+- Offline data, downloads and account permissions are unchanged. Publishing edits, screenshots and observation batches still requires wiki login.
+
 ## 1.1.4 - Best amplification donors by class
 
 - Open a weapon in Items and expand **Compare amplification** to see the best +11 donors for your class. Switch classes to see how the recommendations change.

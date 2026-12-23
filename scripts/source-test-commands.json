@@ -67,6 +67,7 @@
   ["tests/item-base-recovery.mjs"],
   ["tests/item-base-review.mjs"],
   ["tests/wiki-client.mjs"],
+  ["tests/wiki-device.mjs"],
   ["tests/item-check.mjs"],
   ["--check","scripts/test-item-check-workspace.mjs"],
   ["tests/character-wiki-sheet.mjs"],

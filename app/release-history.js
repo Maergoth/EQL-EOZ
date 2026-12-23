@@ -2,6 +2,26 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.5",
+  "title": "Automatic signing for live wiki lookups",
+  "changes": [
+    "Keep using live lookups without creating an account or pasting an API key.",
+    "Each profile signs its own requests so the wiki can distinguish a busy installation from many players looking up an item."
+  ],
+  "steps": [
+    {
+      "title": "Keep using your saved wiki data",
+      "image": "1.1.5/device",
+      "view": "settings",
+      "action": "Open Settings",
+      "copy": "Your live lookups now sign automatically. There is nothing to set up. In Settings, open Updates and wiki to check your saved dataset or sync it manually.",
+      "alt": "The existing Wiki data panel in Settings shows the sample catalog and the Sync with Wiki button.",
+      "caption": "The downloaded dataset still works offline. Sign in only when you want to contribute.",
+      "imageSha256": "68b243bee567959222a285cdfb5e948f4a3d4c9ef6b4744a46159b7b09dda538"
+    }
+  ]
+},
+{
   "version": "1.1.4",
   "title": "Best amplification donors by class",
   "changes": [

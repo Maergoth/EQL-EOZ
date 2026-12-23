@@ -5,6 +5,7 @@ const {readBoundedFile}=require('./wiki-attachments.cjs');
 const {decodeCharacterScreenshot,MAX_SOURCE_BYTES}=require('./character-screenshot-image.cjs');
 const {ContributionGapVerifier}=require('./contribution-gap-verifier.cjs');
 const {LiveWikiCache}=require('./live-wiki-cache.cjs');
+const {WikiDevice}=require('./wiki-device.cjs');
 const CHANNEL='eye-of-zomm:wiki';
 
 class WikiHost {
@@ -17,9 +18,14 @@ class WikiHost {
         this.onItemCatalog=async()=>{const base=await this.onBaseCatalog()||{},snapshot=await this.liveCache.snapshot(base),{applyLiveWikiOverlay}=await import('../app/live-wiki-overlay.js');return applyLiveWikiOverlay(base,snapshot);};
         this.capturedItemPlans=new Map();this.preparingCapturedItem=false;
         this.statusRevision=0;this.isContributionIgnored=isContributionIgnored;
-        this.discoveryVerifier=discoveryVerifier||new ContributionGapVerifier({getPack:this.onBaseCatalog,liveCache:this.liveCache,fetchImpl:globalThis.fetch});
+        this.device=new WikiDevice({stateDir,safeStorage:electron.safeStorage,enabled:!devWikiOrigin&&!client});
+        this.discoveryVerifier=discoveryVerifier||new ContributionGapVerifier({getPack:this.onBaseCatalog,liveCache:this.liveCache,fetchImpl:this.device.wrap(globalThis.fetch)});
         this.session=electron.session.fromPartition(devWikiOrigin?'eye-of-zomm-wiki-development':'persist:eye-of-zomm-wiki');
         this.client=client||new WikiClient({session:this.session,version,stateDir,origin:devWikiOrigin||PRODUCTION_ORIGIN,allowLoopbackDevelopment,featureLease,getItemCatalog:this.onItemCatalog,isContributionIgnored,onWikiPageChanged:async title=>{this.discoveryVerifier.clear();this.onPageChanged?.(title);await this.liveCache.invalidate(title);}});
+        if(!client&&!devWikiOrigin){
+            this.client.fetch=this.device.wrap(this.client.fetch);
+            this.client.publicFetch=this.device.wrap(this.client.publicFetch);
+        }
         this.session.setPermissionRequestHandler?.((_contents,_permission,callback)=>callback(false));
         this.session.setPermissionCheckHandler?.(()=>false);
         this.session.setDevicePermissionHandler?.(()=>false);

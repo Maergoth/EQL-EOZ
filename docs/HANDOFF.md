@@ -1,5 +1,8 @@
 # Eye of Zomm contributor handoff
 
+In 1.1.5, live wiki transport signs queries per desktop profile. Test both
+the session client and anonymous review traffic with `tests/wiki-device.mjs`.
+
 In `v1.1.4`, Items ranks weapon donors with the same function as EQLWiki. Recheck class changes, exact title matches, ties, GM event filtering, manual search and the weapon’s own baseline with `node tests/amplification-preview.mjs` and `node tests/wiki-item-scaling.mjs`.
 
 For `v1.1.3`, keep the donor comparison and imported weapon previews on the same [scaling engine](SHARED_ITEM_SCALING.md). Run `node tests/amplification-preview.mjs`, `node tests/character-inventory-import.mjs` and `node tests/wiki-item-scaling.mjs` when editing them.

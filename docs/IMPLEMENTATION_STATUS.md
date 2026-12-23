@@ -1,5 +1,8 @@
 # Eye of Zomm implementation status
 
+1.1.5 adds automatic profile signatures on live wiki reads and URL-encoded requests.
+Signing stays in the main process. Offline features and the Settings UI are unchanged.
+
 In `v1.1.4`, the weapon comparison automatically selects the highest estimated +11 damage increase for the chosen class. The local catalog provides the candidates. Equipped and imported characters remain independent of these previews.
 
 In `v1.1.3`, Items compares +11 weapons using the local catalog and the shared revision 6 engine. Imported weapon previews use the donor recorded in physical slot 11. An unresolved donor keeps a warning and unamplified estimates. Captured numbers remain authoritative.

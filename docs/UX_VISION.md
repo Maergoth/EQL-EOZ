@@ -1,5 +1,7 @@
 # Eye of Zomm — Product and UX Vision
 
+In 1.1.5, live lookups stay available without a wiki login, key entry or setup prompt.
+
 In `v1.1.4`, opening the comparison answers which amplification offers the most damage for this class. The own row stays visible, and choosing a donor reveals losses as well as gains. An equal damage result leaves own selected.
 
 In `v1.1.3`, a single weapon comparison keeps the empty slot and own amplification visible while the player tests donors. Changes to damage and the shared classes sit beside each choice.
