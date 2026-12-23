@@ -150,9 +150,11 @@ detected/profile classes. This filter does not change your Character.
 
 Select a weapon in **Items** and open **Compare amplification**. The table
 shows estimated +11 damage with an empty slot, the weapon’s own amplification
-and the highest damage donors for a class that can use both weapons.
+and the best donors for your class combination. Set your classes in
+**Character details**. At least one of your classes must be able to use
+both weapons. With no classes set, the comparison considers all shared classes.
 Select a donor to see the change in damage and the other stats you gain
-or give up. Change classes or search by weapon name to compare alternatives.
+or give up. Search by weapon name to compare alternatives.
 The preview uses the local catalog and leaves your equipped gear alone.
 Check eligibility in game.
 

@@ -74,7 +74,7 @@ button.plan-star:is([aria-pressed=true],:hover){color:var(--gold2,#ffda79)}
 .amp-preview summary small{margin-left:.35em;font-weight:400;white-space:nowrap}
 .amp-preview>.plan-line{margin:.6em 0;gap:.6em;font-size:.92em}
 .amp-preview input[type=search]{flex:1 1 10em;max-width:26em;background:var(--panel);color:var(--text)}
-.amp-preview select,.amp-preview .amp-sole{font-weight:600}
+.amp-preview .amp-classes{font-weight:600;color:var(--gold2)}
 .amp-preview table{width:100%;border-collapse:collapse;font-size:.93em;line-height:1.35;font-variant-numeric:tabular-nums}
 .amp-preview :is(td,th){padding:.45em .6em;white-space:nowrap;text-align:right;border-top:1px solid var(--line-soft)}
 .amp-preview th:first-child{text-align:left;white-space:normal;width:100%}

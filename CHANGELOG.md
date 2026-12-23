@@ -5,6 +5,12 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.1.6 - Amplification for your class combination
+
+- Set your classes once in **Character details**. In **Items**, **Compare amplification** checks your whole combination and shows the best gain over the weapon’s own amplification.
+- Each recommendation needs a class that can use both weapons. If your combination cannot equip the weapon, the comparison tells you.
+- The tutorial now shows where to set your classes and find the comparison.
+
 ## 1.1.5 - Automatic signing for live wiki lookups
 
 - Eye of Zomm signs live lookups automatically. You can keep browsing without a wiki login or a personal API key when the wiki changes its API policy on December 31.

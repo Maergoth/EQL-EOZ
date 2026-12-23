@@ -1,12 +1,11 @@
 import {catalogBaseStats, rankAmplificationDonors, scaledItemStats} from './item-scaling.js';
 import {itemMatchesClasses} from './item-browse.js';
-import {CONTRIBUTION_CLASSES} from './contribution-choice-picker.js';
+import {parseCharacterClasses} from './character-class-picker.js';
 import {esc} from './plan-markup.js';
 
 const title=item=>item.wikiTitle||item.name;
 const identity=name=>name.replace(/[_\s]+/g,' ').trim().toLowerCase();
 const fold=text=>String(text||'').replace(/[\x60’‘]/g,"'").replace(/_/g,' ').trim().toLowerCase();
-const classNames=new Map(CONTRIBUTION_CLASSES.map(({value,label})=>[value,label]));
 const attributes=new Set(['STR','DEX','STA','INT','WIS','AGI','CHA']);
 const bonusLabel=key=>attributes.has(key)?'Heroic '+key:key==='SV_CORRUPTION'?'SV Void':
     key.startsWith('SV_')?'SV '+key[3]+key.slice(4).toLowerCase():key==='BACKSTAB'?'Backstab DMG':key;
@@ -42,18 +41,18 @@ function summary(result) {
     return `<strong>${esc(label)}</strong> <b class="plan-gain">${signed(best.delta)} DMG</b> vs own`;
 }
 
-function detail(host,result,selection) {
+function detail(host,result,selection,codes) {
     const empty=selection==='empty', donor=selection?.item;
     const label=donor?.title||(empty?'Empty slot':'Own amplification');
     const damage=selection?.damage??(empty?result.empty:result.own);
-    const shared=donor?host.classes.filter(c=>donor.classes.includes(c)):[];
+    const shared=donor?codes.filter(c=>donor.classes.includes(c)):[];
     const changes=Object.entries(selection?.changes??result.ownBonuses)
         .filter(([key,n])=>key!=='DMG'&&n!==0)
         .map(([key,n])=>[key,empty?-n:n])
         .sort((a,b)=>Math.sign(b[1])-Math.sign(a[1]));
     const stats=changes.map(([key,n])=>`<span class="${tone(n)}">${esc(signed(n))} ${esc(bonusLabel(key))}</span>`).join('');
     return `<b>${esc(label)}</b><span>${(damage/host.stats.DELAY).toFixed(3)} ratio</span>
-        ${shared.length&&shared.length<host.classes.length?`<span class="amp-restriction">${esc(shared.join(' / '))} only</span>`:''}
+        ${shared.length&&shared.length<host.classes.length?`<span class="amp-restriction">Via ${esc(shared.join(' / '))}</span>`:''}
         ${stats?`<span>${selection==='own'?'Bonuses':'Other changes vs own'}</span>${stats}`:donor?'No other stat changes':''}`;
 }
 
@@ -65,7 +64,7 @@ function searchRows(ranked,query) {
 
 /** A preview never edits equipped gear, filters, recorded examines or item tiers. */
 export function mountAmplificationPreview(root,{getItems,classes,eraAllowed,itemIconSource=()=>''}) {
-    let catalog,era,records,version=0;
+    let catalog,era,records,context,version=0;
     const drafts=new Map(),rankings=new Map();
     const field='input[data-amp-search]';
     function index() {
@@ -85,14 +84,14 @@ export function mountAmplificationPreview(root,{getItems,classes,eraAllowed,item
         }
         return records;
     }
-    function ranking(host,code) {
-        const key=code+':'+host.title;
+    function ranking(host,codes) {
+        const key=codes.join(',')+':'+host.title;
         if(!rankings.has(key)){
             // At tier zero this also recovers implied rogue Backstab from
             // the same catalog adapter used by the Items card.
             const base={...host,stats:scaledItemStats(host.source,0),amplifyNegatives:host.source.amplifyNegatives===true};
-            const donors=[...records.values()].filter(item=>item&&item.classes.includes(code)&&!item.event);
-            rankings.set(key,rankAmplificationDonors(base,donors,code));
+            const donors=[...records.values()].filter(item=>item&&!item.event);
+            rankings.set(key,rankAmplificationDonors(base,donors,codes));
             if(rankings.size>8)rankings.delete(rankings.keys().next().value);
         }
         return rankings.get(key);
@@ -100,7 +99,8 @@ export function mountAmplificationPreview(root,{getItems,classes,eraAllowed,item
     function render(panel,draft) {
         const key=panel.dataset.ampHost,host=index().get(identity(key));
         const output=panel.querySelector('[data-amp-results]');
-        const result=host&&ranking(host,draft.code);
+        const codes=panel.dataset.ampCodes.split(' ');
+        const result=host&&ranking(host,codes);
         if(!result){
             output.textContent='This weapon needs verified damage, delay and classes.';
             return;
@@ -124,7 +124,7 @@ export function mountAmplificationPreview(root,{getItems,classes,eraAllowed,item
         ].join('');
         const canReset=query||draft.page||selection!==(best||'own');
         const status=count?`${last?`${start+1}–${start+options.length} of `:''}${count} ${noun}${count===1?'':query?'es':'s'}`:
-            query?`No matching ${esc(classNames.get(draft.code))} donor`:'';
+            query?'No eligible donor matches':'';
         output.innerHTML=`<div class="amp-highlights">
             <span>${summary(result)}</span>
             ${canReset?`<button class="text-button" type="button" data-amp-reset>${best?'Best donor':'Use own'}</button>`:''}
@@ -134,32 +134,27 @@ export function mountAmplificationPreview(root,{getItems,classes,eraAllowed,item
         ${status?`<div class="amp-pages"><span>${status}</span>
             ${last?`<button type="button" data-amp-step="-1" aria-label="Previous donors" ${!draft.page?'disabled':''}>‹</button>
             <button type="button" data-amp-step="1" aria-label="Next donors" ${draft.page>=last?'disabled':''}>›</button>`:''}</div>`:''}
-        <div class="amp-extras" role="status">${detail(host,result,selection)}</div>`;
+        <div class="amp-extras" role="status">${detail(host,result,selection,codes)}</div>`;
         drafts.delete(key);
         drafts.set(key,draft);
         if(drafts.size>32)drafts.delete(drafts.keys().next().value);
     }
-    function reset(panel,code,text='') {
+    function reset(panel,text='') {
         panel.querySelector(field).value=text;
-        render(panel,{code,text,preferred:panel.dataset.preferred,page:0,mode:'auto'});
+        render(panel,{text,page:0,mode:'auto'});
     }
     root.addEventListener('toggle',event=>{
         const panel=event.target;
         if(!panel.matches('details[data-amp-host]')||!panel.open)return;
         const draft=drafts.get(panel.dataset.ampHost);
-        if(!draft||draft.preferred!==panel.dataset.preferred)return reset(panel,panel.dataset.preferred);
-        const picker=panel.querySelector('[data-amp-class]');
-        if(picker)picker.value=draft.code;
+        if(!draft)return reset(panel);
         panel.querySelector(field).value=draft.text;
         render(panel,draft);
     },true);
-    root.addEventListener('change',event=>{
-        if(event.target.matches('[data-amp-class]'))reset(event.target.closest('[data-amp-host]'),event.target.value);
-    });
     root.addEventListener('input',event=>{
         if(!event.target.matches(field))return;
         const panel=event.target.closest('[data-amp-host]');
-        reset(panel,panel.querySelector('[data-amp-class]')?.value||panel.dataset.preferred,event.target.value);
+        reset(panel,event.target.value);
     });
     root.addEventListener('click',event=>{
         const panel=event.target.closest('[data-amp-host]');
@@ -176,29 +171,34 @@ export function mountAmplificationPreview(root,{getItems,classes,eraAllowed,item
             draft.mode='donor';
             draft.pick=null;
         }else if(button.hasAttribute('data-amp-reset')){
-            reset(panel,draft.code);
+            reset(panel);
         }else return;
         if(ampRow||ampStep)render(panel,draft);
         const next=ampStep?panel.querySelector(`[data-amp-step="${ampStep}"]:enabled`):null;
         (next||panel.querySelector('button[aria-pressed=true]'))?.focus({preventScroll:true});
     });
-    return (item,currentEra,preferred=[])=>{
+    return (item,currentEra,configured=[],scopeRevision)=>{
         if(!weapon(item)||!title(item)||!(catalogBaseStats(item).DELAY>0)||!eraAllowed(item.era))return '';
-        if(catalog!==getItems()||currentEra!==era){
-            catalog=getItems();era=currentEra;records=null;version++;
+        const next=getItems(),refresh=catalog!==next||currentEra!==era;
+        // Reuse the class-independent index, never another profile's donor search.
+        const active=JSON.stringify([scopeRevision,configured]);
+        if(refresh||context!==active){
+            if(refresh)records=null;
+            catalog=next;era=currentEra;context=active;version++;
             rankings.clear();
             drafts.clear();
         }
         const allowed=eligibleClasses(item,classes);
         if(!allowed.length)return '';
-        const auto=preferred.find(c=>allowed.includes(c))||allowed[0];
-        const selector=allowed.length===1?`<span class="amp-sole">${esc(classNames.get(auto))} only</span>`:
-            `<select name="amp-class" data-amp-class aria-label="Amplification class">
-                ${allowed.map(c=>`<option value="${c}" ${c===auto?'selected':''}>${esc(classNames.get(c))}</option>`).join('')}
-            </select>`;
-        return `<details class="amp-preview" data-amp-host="${esc(title(item))}" data-catalog="${version}" data-preferred="${auto}">
-            <summary>Compare amplification <small>+11 estimate</small></summary>
-            <div class="plan-line">${selector}
+        const {codes,unrecognized}=parseCharacterClasses(configured);
+        const shared=codes.length?codes.filter(c=>allowed.includes(c)):allowed;
+        const heading='<summary>Compare amplification <small>+11 estimate</small></summary>';
+        const label=`<span class="amp-classes">${esc(codes.join(' / ')||'Any shared class')}</span>`;
+        if(!codes.length&&unrecognized.length)return `<details class="amp-preview">${heading}<div class="plan-line">Review your saved classes in Character.</div></details>`;
+        if(!shared.length)return `<details class="amp-preview">${heading}<div class="plan-line">${label} This weapon is unavailable to your classes.</div></details>`;
+        return `<details class="amp-preview" data-amp-host="${esc(title(item))}" data-catalog="${version}" data-amp-codes="${shared.join(' ')}">
+            ${heading}
+            <div class="plan-line">${label}
                 <input data-amp-search name="amp-donor" type="search" maxlength="230" autocomplete="off" aria-label="Donor weapon" placeholder="Search donors">
             </div>
             <div data-amp-results></div>

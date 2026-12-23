@@ -2,6 +2,26 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.6",
+  "title": "Amplification for your class combination",
+  "changes": [
+    "See the best amplification donors across all your classes in one list.",
+    "Each recommendation shows which of your classes can use both weapons."
+  ],
+  "steps": [
+    {
+      "title": "Compare donors across your classes",
+      "image": "1.1.6/combination",
+      "view": "items",
+      "action": "Open Items",
+      "copy": "Select your classes once in Character details. In Items, open a weapon and choose Compare amplification to see the estimated damage gain over its own amplification.",
+      "alt": "The WAR / NEC comparison for Hammer of Exoneration shows 9 damage with its own amplification, 26 with Rod of Annihilation and 20 with Blackstone Maul.",
+      "caption": "For this Warrior and Necromancer, Rod of Annihilation adds 17 damage over the hammer’s own amplification. The Necromancer class can use both weapons.",
+      "imageSha256": "d7e3028dd911984ae71278f75591448da6997e2140454b482b9cccad001a02b0"
+    }
+  ]
+},
+{
   "version": "1.1.5",
   "title": "Automatic signing for live wiki lookups",
   "changes": [

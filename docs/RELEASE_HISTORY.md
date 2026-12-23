@@ -1,5 +1,14 @@
 # Browsable release history
 
+The 1.1.6 capture shows a Warrior and Necromancer comparing Hammer of
+Exoneration donors in a single list. The hidden Windows Electron window
+used a synthetic character profile and the public Kunark catalog with
+external network access blocked.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.6/combination.png` | 843 × 593 | `d7e3028dd911984ae71278f75591448da6997e2140454b482b9cccad001a02b0` |
+
 The 1.1.5 capture shows the existing Wiki data panel in a hidden Windows
 Electron window using the shipped Settings markup and stylesheet, sample
 catalog state and blocked external network access.

@@ -137,7 +137,7 @@ export function makeItemView({plans,settings,catalog,pack,zoneKey,raidVariant,wi
         <div class="plan-detail" id="gear-${ordinal}" ${open?'':'hidden'}>
         ${open?`<div class="plan-line">${wiki(wikiUrl(item.wikiTitle||item.name),'Item wiki')} ${esc(item.era)} · ${esc(item.classes?.join(' '))}
            ${plans.matched?button('owned','Owned only','','aria-pressed="'+base.onlyOwned+'"'):''}</div>
-            ${amplificationPreview?.(item,settings.era,base.classes)||''}
+            ${amplificationPreview?.(item,settings.era,plans.classes?.length?plans.classes:base.classes,plans.scopeRevision)||''}
             <div class="plan-columns">${plans.compare(item,tier,settings.itemAmplified===true,slot).map(result=>comparisonTable(result,plan)).join('')}</div>
             ${inventory(owned(key))}${useDetails(key,item)}
             ${sourceRows(item,s)}

@@ -1,5 +1,13 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## 1.1.6 Class combinations
+
+In `v1.1.6`, save Warrior and Necromancer in Character details. Open Hammer of Exoneration
+in Items and expand Compare amplification. Expect Rod of Annihilation and
+26 damage. Replace Necromancer with Monk and expect Bo Staff of Trorsmang
+and 22 damage. Switch profiles and check that the old selection does not
+carry over. Check the tutorial's Character and Items sections.
+
 ## 1.1.5 Signed requests
 
 In `v1.1.5`, use an anonymous lookup and verify the signature in the

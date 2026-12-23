@@ -100,11 +100,12 @@ Same-item Backstab, AC, mana, endurance, nonweapon primary stats and
 growing penalties retain the existing 20% of base magnitude, rounded
 down. Shrinking penalties and ammo-only items skip this addition.
 
-In 1.1.4, `rankAmplificationDonors` compares each candidate with the
+`rankAmplificationDonors` compares each candidate with the
 weapon's own amplification at +11. The wiki supplies a projection of the
 public catalog. The app uses the locally available items in the selected
 era. Each adapter expands class lists and marks GM event items. The engine
-requires the chosen class on both weapons and rejects duplicate identities,
+accepts a class code or an array as of 1.1.6. At least one selected class
+must appear on both weapons. The engine rejects duplicate identities,
 event donors and unresolved stats. Sort by final damage, then HP and title.
 Equal damage alone never displaces own. These recommendations use the same
 revision 6 calculations and do not change saved items or observations.

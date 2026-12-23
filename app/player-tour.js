@@ -37,11 +37,13 @@ function tourSections(enabled) {
                     ? 'Open an item name to see its sources. A matching character import adds worn gear comparisons. Use the star when available to save a drop.'
                     : 'Open an item name to check its sources. Use Filters to narrow the list by class, slot or era.'},
             {id:'tier', view:'items', target:'#item-tier', title:'Preview an upgrade',
-                copy:'Move Item tier to see the stat changes. At +11, check Amplified only for a filled Amplification slot. Expand the budget to see the mote cost.'}
+                copy:'Move Item tier to see stats and mote costs. Check Amplified for a filled +11 slot. Open a weapon and choose Compare amplification to see donors for your classes.'}
         ]},
         {id:'character', pages:[
-            {id:'profile', view:'overview', target:'[data-view="character"]', title:'Match a character to its server',
-                copy:'In Character, enter your name and server as they appear in game. Select two or three classes. Each character has a separate inventory.',
+            {id:'profile', view:'overview', target:'[data-view="character"]', title:'Set your class combination',
+                copy:()=>enabled('items')
+                    ? 'In Character details, enter your in-game name and server. Check two or three classes for gear and donor comparisons, then choose Continue to game exports.'
+                    : 'Enter your in-game name and server in Character details. Check two or three classes, then choose Continue to game exports.',
                 example:'1.0.7/character-class-checkboxes'},
             {id:'inventory', view:'overview', target:'[data-view="character"]', title:'Import equipment and achievements',
                 copy:'Keep your gear on. Run /outputfile inventory and /outputfile achievements in game, then choose Import files. Refresh the import after moving gear.',

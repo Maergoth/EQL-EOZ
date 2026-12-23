@@ -1,5 +1,7 @@
 # Eye of Zomm contributor handoff
 
+For 1.1.6, run `node tests/amplification-preview.mjs` and `node tests/player-tour.mjs`. Check that the matched character’s saved combination still controls recommendations after narrowing the Items filter.
+
 In 1.1.5, live wiki transport signs queries per desktop profile. Test both
 the session client and anonymous review traffic with `tests/wiki-device.mjs`.
 

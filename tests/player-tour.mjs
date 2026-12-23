@@ -67,6 +67,18 @@ function checkPage(id, page, index, length) {
     assert.deepEqual([...guide.querySelectorAll('button')].map(button=>button.textContent),['Next Page','Skip Section','Skip tutorial']);
     assert($('[data-tour-section]').textContent.startsWith('Section '+(index+1)+' of '+length+' · '));
     assert.equal($('[data-tour-page]').textContent,'Page '+page+' of 2');
+    const instruction=$('#player-tour-instruction').textContent;
+    if (guide.dataset.step==='tier') {
+        assert.match(instruction,/Compare amplification.*your classes/);
+        assert.equal($('[data-tour-target]').id,'item-tier');
+    }
+    if (guide.dataset.step==='profile') {
+        assert.match($('#player-tour-title').textContent,/class combination/);
+        assert.match(instruction,/Character details.*check two or three classes.*Continue to game exports/i);
+        assert.equal(instruction.includes('donor comparisons'),features.items);
+        assert.equal($('[data-tour-target]').dataset.view,'character');
+        assert($('#player-tour-example img').getAttribute('src').endsWith('/character-class-checkboxes.png'));
+    }
     const feature=FEATURE_CATALOG.find(entry=>entry.id===id);
     assert.equal(!choice.hidden,Boolean(feature)&&page===2);
     assert.equal(box.checked,false);

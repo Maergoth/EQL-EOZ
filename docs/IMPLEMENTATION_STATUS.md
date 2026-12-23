@@ -1,5 +1,7 @@
 # Eye of Zomm implementation status
 
+1.1.6 uses the matched character’s class combination for amplification rankings. If there is no match, the comparison uses the active browser classes. With no classes configured it considers all eligible shared classes.
+
 1.1.5 adds automatic profile signatures on live wiki reads and URL-encoded requests.
 Signing stays in the main process. Offline features and the Settings UI are unchanged.
 
