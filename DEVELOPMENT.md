@@ -1,12 +1,14 @@
 # Developing Eye of Zomm
 
-The main process in `desktop/wiki-device.cjs` generates one P-256 key per
-profile. It uses OS encryption where available and an owner-only file on
-other desktops. A temporary identity preserves access on storage failures.
-No signing state reaches the renderer. Both wiki transports and
-the contribution verifier sign fixed-origin GETs and URL-encoded POSTs.
-Multipart uploads keep normal account authorization. Device signatures
-never grant account permissions. Run `node tests/wiki-device.mjs`.
+The main process in `desktop/wiki-device.cjs` keeps one P-256 key per
+profile, using OS encryption when available, an owner-only file otherwise,
+and a session-only key on storage failure. The existing userinfo sync
+supplies the account name, observed IP and a 15-minute, profile-bound link.
+Keep this context in memory. Reset on logout. Public reads omit cookies.
+Both transports sign fixed-origin GETs and URL-encoded POSTs using the
+[wiki v2 contract](https://eqlwiki.com/API_Documentation#Signed_app_requests).
+Only retry a read once after re-sync. Multipart uploads use normal account
+authorization. Run `node tests/wiki-device.mjs`.
 
 This is the current technical entry point for contributors and coding agents.
 Use [README.md](README.md) for the user guide, [CONTRIBUTING.md](CONTRIBUTING.md)
@@ -689,7 +691,7 @@ their generation manifest identifies the unchanged renderer and whole-layout sca
 `contribution-model.js`, `contribution-editor.js`, `item-contribution-stats.js`
 and `contribution-review-view.js` build structured edits and reviewed source.
 Native `discovery-host.cjs`/`discovery-notice-window.cjs` own popups;
-`contribution-gap-verifier.cjs` and `live-wiki-cache.cjs` own bounded anonymous
+`contribution-gap-verifier.cjs` and `live-wiki-cache.cjs` own bounded cookie-free
 public proof. `automatic-log-reader.cjs` and `automatic-loot-sources.cjs` own
 the restricted fresh-log automatic source path.
 

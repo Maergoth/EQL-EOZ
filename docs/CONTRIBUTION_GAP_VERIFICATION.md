@@ -54,7 +54,7 @@ replay by page. This avoids a pending-save message on every known kill.
 
 Ordinary checks have no network capability. An explicit review calls
 `check(input, {allowNetwork:true})` through the trusted review action. These
-anonymous GETs use a fixed wiki API origin and omit session cookies.
+signed GETs use a fixed wiki API origin and omit session cookies. From 1.1.8 they carry the wiki-confirmed login link, app name, username and observed IP.
 An existence-only check asks for page metadata. Relationship checks can read
 the scoped page content and categories they need. The service checks canonical
 normalization/redirect chains, current revisions, literal NPC zone fields,
@@ -81,7 +81,7 @@ fifteen seconds. `clear`/`dispose` cancel queued work and discard late proof.
 
 ## Temporary public entry cache
 
-`desktop/live-wiki-cache.cjs` stores validated anonymous, main-namespace authored
+`desktop/live-wiki-cache.cjs` stores validated public, main-namespace authored
 source independently of login and contribution history. `LiveWikiCache` accepts
 `stateDir`, `now`, and a lightweight `onChange` callback. Its async `read`, `put`,
 `snapshot` and `invalidate` methods serialize atomic JSON writes. The main host
@@ -106,7 +106,7 @@ completeness. An additional verified NPC source invalidates any affected older
 complete-count claim rather than guessing its new total.
 
 Retention is not absence freshness. A cached empty source/zone field or inferred
-base marker older than sixty seconds triggers a fresh anonymous reread before
+base marker older than sixty seconds triggers a fresh cookie-free reread before
 the service may return `missing`. The original job deadline still applies.
 Confirmed missing proof keeps the oldest actual retrieval time and expires at
 that time plus sixty seconds; reusing it cannot extend the lifetime. Older

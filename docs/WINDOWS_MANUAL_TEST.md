@@ -1,5 +1,11 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## `v1.1.8` Wiki sign-in for live lookups
+
+1. Signed out, open Contribute. Check that the account and IP disclosure is visible. Browse cached items and maps and refresh the dataset without signing in.
+2. Use **Log in to wiki**. Check a live item and a discovery. Confirm the session sync supplies identity without another dialog or API key. Verify that public reads omit cookies.
+3. Sign out and switch accounts. Confirm stale checks cannot reuse the old identity. Change networks and verify a read can recover. Never repeat a write as a test.
+
 ## 1.1.7 Class restrictions
 
 In `v1.1.7`, open Hammer of Exoneration with Warrior and Necromancer. Confirm Rod of Annihilation shows NEC only. Change to Warrior and Monk and check that searching for the rod returns no donors.

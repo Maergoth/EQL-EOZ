@@ -2,6 +2,26 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.8",
+  "title": "Wiki sign-in for live lookups",
+  "changes": [
+    "Live lookups now require your EQLWiki login in Eye of Zomm.",
+    "Your saved catalog, maps, combat parser and dataset updates still work while you’re signed out."
+  ],
+  "steps": [
+    {
+      "title": "Sign in to check live wiki data",
+      "image": "1.1.8/sign-in",
+      "view": "contribute",
+      "action": "Open Contribute",
+      "copy": "Open Contribute to Wiki and choose Log in to wiki. If Eye of Zomm already shows your wiki name, you’re ready. No API key is needed.",
+      "alt": "The Contribute panel shows Not logged in above the Log in to wiki and Refresh account buttons.",
+      "caption": "For live requests, wiki administrators can see the app, your confirmed wiki name, a profile ID and your IP address in a private 24-hour report.",
+      "imageSha256": "e4faa21a0336d5bac883886e47b72ef5eb82b7800a0a425bda537ccd07694eb0"
+    }
+  ]
+},
+{
   "version": "1.1.7",
   "title": "Class restrictions after amplification",
   "changes": [

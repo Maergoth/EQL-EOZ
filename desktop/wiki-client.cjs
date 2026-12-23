@@ -49,11 +49,20 @@ function validatePNG(input) {
 }
 
 class WikiClient {
-    constructor({ session, version='development', stateDir=null, origin=PRODUCTION_ORIGIN, allowLoopbackDevelopment=false, fetchImpl, now=Date.now, id=crypto.randomUUID, getItemCatalog=null, isContributionIgnored=null, onWikiPageChanged=null, featureLease=()=>()=>true } = {}) {
+    constructor({ session, version='development', stateDir=null, origin=PRODUCTION_ORIGIN, allowLoopbackDevelopment=false, fetchImpl, publicFetch, device=null, now=Date.now, id=crypto.randomUUID, getItemCatalog=null, isContributionIgnored=null, onWikiPageChanged=null, featureLease=()=>()=>true } = {}) {
         this.origin=wikiOrigin(origin,allowLoopbackDevelopment); this.api=`${this.origin}/api.php`;
-        this.fetch=fetchImpl || (session && session.fetch.bind(session));
-        this.publicFetch=fetchImpl||globalThis.fetch;
-        if(typeof this.fetch!=='function') throw new WikiError('transport','The dedicated wiki session is unavailable.');
+        this.sessionFetch=fetchImpl || (session && session.fetch.bind(session));
+        if(typeof this.sessionFetch!=='function') throw new WikiError('transport','The dedicated wiki session is unavailable.');
+        this.device=this.origin===PRODUCTION_ORIGIN?device:null;
+        const wrap=transport=>this.device?this.device.wrap((url,init)=>{
+            // A userinfo refresh may have delayed this request past a feature
+            // change. Check the original operation again before sending.
+            const intent=this.featureContext.getStore();
+            if(intent&&!intent.current())throw new WikiError('feature-disabled','This feature was disabled. Start a new action after enabling it.');
+            return transport(url,init);
+        },()=>this.status()):transport;
+        this.fetch=wrap(this.sessionFetch);
+        this.publicFetch=wrap(publicFetch||fetchImpl||globalThis.fetch);
         this.session=session;this.version=version;this.stateDir=stateDir;this.now=now;this.id=id;this.getItemCatalog=getItemCatalog;this.isContributionIgnored=isContributionIgnored;this.onWikiPageChanged=onWikiPageChanged;
         this.plans=new Map();this.uploads=new Map();this.sheets=new Map();this.screenshotReviews=new Map();this.blueprintCache=null;this.busy=false;
         this.loaded=false;this.persistChain=Promise.resolve();
@@ -96,7 +105,7 @@ class WikiClient {
         const result=await this.history.list({user:status.authenticated?status.user:null,wikiOrigin:this.origin,...value});
         if(!result.warning&&status.warning)result.warning=status.warning;return result;
     }
-    async request(params, { post=false, form=null, maxResponseBytes=MAX_JSON, categoryContext=null,anonymous=false,signal=null } = {}) {
+    async request(params, { post=false, form=null, maxResponseBytes=MAX_JSON, categoryContext=null,anonymous=false,signal=null,accountSync=null } = {}) {
         const intent=this.featureContext.getStore();
         if(intent&&!intent.current())throw new WikiError('feature-disabled','This feature was disabled. Start a new action after enabling it.');
         if(![MAX_JSON,MAX_CHARACTER_JSON].includes(maxResponseBytes))throw new WikiError('size','Invalid wiki response size limit.');
@@ -110,9 +119,10 @@ class WikiClient {
         try{
             const data=new URLSearchParams({format:'json',formatversion:'2',errorformat:'plaintext',...params});
             if(intent&&!intent.current())throw new WikiError('feature-disabled','This feature was disabled. Start a new action after enabling it.');
-            const transport=anonymous?this.publicFetch:this.fetch;
+            const transport=accountSync?this.sessionFetch:anonymous?this.publicFetch:this.fetch;
             const response=await transport(post?this.api:`${this.api}?${data}`,{method:post?'POST':'GET',credentials:anonymous?'omit':'include',redirect:'error',cache:'no-store',signal:signal?AbortSignal.any([signal,controller.signal]):controller.signal,
-                headers:{'User-Agent':`EQLWiki-EyeOfZomm/${this.version}`,Accept:'application/json',...(post&&!form?{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'}:{})},body:post?(form||data.toString()):undefined});
+                ...(anonymous?{useSessionCookies:false}:{}),
+                headers:{'User-Agent':`EQLWiki-EyeOfZomm/${this.version}`,Accept:'application/json',...(accountSync?{'X-EQL-Device':accountSync.header}:{}),...(post&&!form?{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'}:{})},body:post?(form||data.toString()):undefined});
             if(response.url && new URL(response.url).origin!==this.origin)throw new WikiError('redirect','The wiki redirected outside its configured origin.');
             const retryAfterMs=retryAfterMilliseconds(response.headers.get('retry-after'),this.now());
             const failure=(code,message)=>{const error=new WikiError(code,message);if(retryAfterMs)error.retryAfterMs=retryAfterMs;return error;};
@@ -125,12 +135,16 @@ class WikiClient {
             const result=JSON.parse(bytes.toString('utf8'));
             if(result.error)throw failure(String(result.error.code||'api'),result.error.info||result.error.text);
             if(Array.isArray(result.errors)&&result.errors.length)throw failure(String(result.errors[0].code||'api'),result.errors[0].text);
+            accountSync?.capture(response.headers);
             return result;
         }catch(error){if(error instanceof WikiError)throw error;if(error.name==='AbortError')throw new WikiError(post?'unknown-write':'timeout',post?'The wiki write result is unknown. Refresh its state before retrying.':'The wiki request timed out.');throw new WikiError(post?'unknown-write':'network',post?'The connection ended before the wiki write result was confirmed. Refresh before retrying.':'The wiki could not be reached. Check the connection and try again.');}
         finally{clearTimeout(timer);this.featureRequests.delete(controller);}
     }
     async status() {
-        const data=await this.request({action:'query',meta:'userinfo',uiprop:'rights|blockinfo'}),user=data.query?.userinfo;
+        return this.device?this.device.sync(sync=>this.#readStatus(sync)):this.#readStatus();
+    }
+    async #readStatus(accountSync) {
+        const data=await this.request({action:'query',meta:'userinfo',uiprop:'rights|blockinfo'},{accountSync}),user=data.query?.userinfo;
         const rights=new Set(user?.rights||[]);
         return {origin:this.origin,authenticated:namedUser(user),user:namedUser(user)?{id:user.id,name:user.name}:null,canEdit:namedUser(user)&&rights.has('edit')&&!user.blockid,canCreate:namedUser(user)&&rights.has('createpage')&&!user.blockid,canUpload:namedUser(user)&&rights.has('upload')&&!user.blockid,blocked:Boolean(user?.blockid),warning:this.loadWarning||null};
     }

@@ -5,6 +5,12 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.1.8 - Wiki sign-in for live lookups
+
+- Log in once under **Contribute** for live checks. Eye of Zomm reuses your current wiki session without asking you for an API key.
+- A private 24-hour report shows wiki administrators the app, wiki account, profile and connection IP for signed requests.
+- Your saved catalog, maps, parser and dataset updates keep working while signed out.
+
 ## 1.1.7 - Class restrictions after amplification
 
 - Open **Compare amplification** to see which classes can still use a weapon after a swap. A donor that leaves the weapon Rogue-only shows **ROG only**.

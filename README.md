@@ -486,10 +486,11 @@ and run the [latest Windows installer](https://github.com/Maergoth/EQL-EOZ/relea
 over the existing installation. The upgrade refreshes the cached interface
 and keeps your settings and saved drafts.
 
-Live lookups work without an account or personal API key. Eye of Zomm
-automatically signs them with a random local profile key so wiki administrators
-can distinguish traffic from individual installations. No hardware identifier
-is used. Publishing contributions still requires a wiki account.
+For live API lookups, open **Contribute → Log in to wiki**. Eye of Zomm reuses
+your wiki login and signs requests automatically. A private 24-hour report
+shows wiki administrators the app, wiki account, random installation profile
+and connection IP address. You can sign out there at any time. Local items,
+maps, parsing and dataset updates still work while signed out.
 
 **Sync with Wiki** updates cached items, NPCs, icons and source records.
 Official packages include a production snapshot. Startup/hourly checks while

@@ -1,5 +1,14 @@
 # Browsable release history
 
+The 1.1.8 capture shows **Log in to wiki** and the privacy notice in
+**Contribute to Wiki**. A hidden Windows Electron window used a disposable
+profile, a synthetic signed-out wiki response and blocked external requests.
+The source window measured 1260 × 960 with 14px text.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.8/sign-in.png` | 982 × 105 | `e4faa21a0336d5bac883886e47b72ef5eb82b7800a0a425bda537ccd07694eb0` |
+
 The 1.1.7 capture shows how three donors narrow the five classes that can
 equip Hammer of Exoneration. The selected Rod of Annihilation leaves only
 Necromancers eligible. The capture used a synthetic Warrior and Necromancer
@@ -584,6 +593,12 @@ browsable. This is a mandatory future release gate, not a reminder to overwrite
 the same four images.
 
 ## Validation
+
+The 1.1.8 Windows Electron check reproduced the image hash on a second
+capture. **What's new** loaded 1.1.8, then 1.1.7 at 1100 × 850 with 10px
+text and 1.1.8 again at 1002 × 900 with 20px text. Both images loaded
+without horizontal overflow. **Open Contribute** returned to the sign-in
+control. The fixture did not attempt a live login.
 
 The 1.1.7 Windows Electron check verified all three class labels and
 reproduced the same image hash across three captures. Search showed no

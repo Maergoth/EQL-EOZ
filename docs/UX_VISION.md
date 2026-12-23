@@ -1,5 +1,7 @@
 # Eye of Zomm — Product and UX Vision
 
+In 1.1.8, live checks use the existing wiki login. Contribute gives signed-out players one place to connect and explains the private activity report. Offline browsing stays available.
+
 In 1.1.7, donor rows show the classes left on the weapon when a swap narrows eligibility.
 
 In 1.1.6, a player sets classes in Character details once. The weapon comparison displays the active combination alongside donor search.
