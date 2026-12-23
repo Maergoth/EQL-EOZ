@@ -2,6 +2,37 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.10",
+  "title": "Compatible amplification donors",
+  "changes": [
+    "Find donors that share a weapon slot and fit your classes.",
+    "See where the amplified weapon can still be equipped.",
+    "Keep your search when the catalog finishes loading."
+  ],
+  "steps": [
+    {
+      "title": "Check the gold label under a donor",
+      "image": "1.1.10/club",
+      "view": "items",
+      "action": "Open Items",
+      "copy": "In Items, open a weapon and choose Compare amplification. When a donor narrows the available slots or classes, the gold label shows what remains.",
+      "alt": "Brokenskull Club raises Gnoll Slayer from 34 to 37 damage. The resulting weapon fits Primary only for Warriors and Shadow Knights.",
+      "caption": "The club fits Range, Primary and Ammo. The sword fits Primary and Secondary. They share only Primary.",
+      "imageSha256": "b87878df233236b6467cc497d2f4b26dda2a8847904996a01fb1e2718a051a3b"
+    },
+    {
+      "title": "Choose a donor for an equipped weapon",
+      "image": "1.1.10/picker",
+      "view": "character",
+      "action": "Open Character",
+      "copy": "In Character, open an imported weapon’s Amplification Exaltation. Search for a donor that fits the equipped slot. Your search stays in place while the catalog loads.",
+      "alt": "The Amplification Exaltation picker for Gnoll Slayer in Primary shows Brokenskull Club as a match.",
+      "caption": "A ranged-only donor cannot replace an amplification on a weapon equipped in Primary.",
+      "imageSha256": "f136364326177ebee50ef9a87c96c9e790598a8abdbf0deb8b94de807ed352a9"
+    }
+  ]
+},
+{
   "version": "1.1.9",
   "title": "Weapon slots after amplification",
   "changes": [

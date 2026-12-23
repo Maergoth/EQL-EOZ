@@ -1,5 +1,11 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## `v1.1.10` Compatible amplification donors
+
+Open a primary weapon’s Amplification Exaltation while the catalog loads.
+Type Brokenskull Club. Check that the result appears without reopening
+the picker, then verify the slot restrictions below.
+
 ## `v1.1.9` Weapon slots after amplification
 
 As a Warrior, open Gnoll Slayer (final) in Items. Blackstone Maul should

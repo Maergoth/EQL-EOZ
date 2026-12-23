@@ -1,5 +1,15 @@
 # Browsable release history
 
+The 1.1.10 Windows Electron captures use a disposable synthetic profile
+and the public Kunark catalog with outbound requests blocked. The Items
+comparison and the Character picker show Brokenskull Club on Gnoll Slayer.
+The 1.1.9 source tag was held before distribution for the startup fix.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.10/club.png` | 843 × 518 | `b87878df233236b6467cc497d2f4b26dda2a8847904996a01fb1e2718a051a3b` |
+| `1.1.10/picker.png` | 950 × 903 | `f136364326177ebee50ef9a87c96c9e790598a8abdbf0deb8b94de807ed352a9` |
+
 The 1.1.9 capture shows the narrowed slots and classes when comparing
 Gnoll Slayer (final) with three primary weapons. A hidden Windows Electron
 window used a synthetic Warrior and Necromancer profile, the public Kunark
@@ -602,6 +612,10 @@ browsable. This is a mandatory future release gate, not a reminder to overwrite
 the same four images.
 
 ## Validation
+
+The 1.1.10 Windows picker retained a query entered before catalog load,
+then showed the matching club, excluded two ranged-only items, accepted
+Blackstone Maul and left an unrelated Exaltation socket unchanged.
 
 The 1.1.9 Windows Electron check reproduced the image hash. The release
 viewer loaded 1.1.8 at 1100 × 850 with 10px text and 1.1.9 at 1002 × 900

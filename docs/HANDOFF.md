@@ -1,5 +1,7 @@
 # Eye of Zomm contributor handoff
 
+For 1.1.10, run `node tests/character-catalog.mjs` to verify delayed catalog loading, filtered results and clearing an outdated selection.
+
 For 1.1.9, run `node tests/amplification-preview.mjs` and `node tests/character-inventory-import.mjs`. Check overlapping and disjoint slots in both Items and the physical Amplification socket in Character.
 
 For 1.1.8, run `node tests/wiki-device.mjs`. The production API must support signed app protocol v2 before shipping. Check that signing out stops live lookups, including automatic discovery, and leaves local data usable.

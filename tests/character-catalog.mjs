@@ -8,6 +8,29 @@ const ring={name:'Synthetic Émber Ring',wikiTitle:'Ring of the Ember Guardian',
 const weapon={name:'Synthetic Quartz Blade',wikiTitle:'Test:Quartz Blade',slots:['Primary'],stats:{HP:20,DMG:11}};
 const pack={meta:{wikiEntitiesComplete:true,version:'synthetic-catalog'},items:[weapon,ring],icons:{}};
 const before=JSON.stringify(pack);
+{
+    const dom=new JSDOM('<section></section>'),host=dom.window.document.querySelector('section');
+    const bow={name:'Test Bow',slots:['RANGE'],stats:{DMG:40,DELAY:25}};
+    const club={name:'Test Club',slots:['RANGE','PRIMARY'],stats:{DMG:20,DELAY:25}};
+    let current={items:[]};
+    const picker=mountCharacterCatalog({host,getPack:()=>current,purpose:'augment',weaponSlots:['PRIMARY']});
+    const query=host.querySelector('[data-character-catalog-query]');
+    query.value='Test';
+    query.dispatchEvent(new dom.window.Event('input'));
+    assert.match(host.textContent,/Waiting for the weapon catalog/);
+    current={items:[bow,club]};
+    picker.refresh();
+    assert.equal(query.value,'Test');
+    assert.match(host.textContent,/Test Club/);
+    assert.doesNotMatch(host.textContent,/Test Bow/);
+    current={items:[bow]};
+    picker.refresh();
+    assert.match(host.textContent,/No matching weapon for this slot/);
+    assert(!host.querySelector('[data-character-catalog-add]'),'Refreshing removes a stale donor');
+    assert.deepEqual(searchCharacterCatalog({items:[bow,club]},'Test',{limit:1,weaponSlots:['PRIMARY']}).items,[club]);
+    picker.dispose();
+    dom.window.close();
+}
 for(const query of ['EMBER ring','guardian ember','ring, ÉMBER','ring_of_the_ember']){
     const result=searchCharacterCatalog(pack,query);assert.deepEqual(result.items,[ring],query);assert.equal(result.incomplete,false);
 }

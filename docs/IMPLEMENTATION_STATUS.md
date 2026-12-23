@@ -1,5 +1,7 @@
 # Eye of Zomm implementation status
 
+1.1.10 ships the slot restrictions from the 1.1.9 source tag. The open Amplification picker refreshes its filtered results when the local catalog loads or changes.
+
 In 1.1.9, the shared engine filters weapon amplifications by slot as well as class. The Character picker checks the slot being worn before accepting a replacement donor.
 
 In 1.1.8, the desktop client signs live wiki API calls with the confirmed wiki username, profile key, server-observed address and app name. Cookie-free checks carry a short-lived link to the most recent login sync. Public dataset updates remain independent.
