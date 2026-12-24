@@ -97,7 +97,7 @@ function tourSections(enabled) {
             {id:'reports', view:'settings', target:'#observation-settings', title:'Choose whether to share reports',
                 copy:'Collect and sync drop observations is separate from personal loot history. When enabled, it saves kills and loot for upload while signed in.'},
             {id:'visits', view:'settings', target:'#observation-settings', title:'Label a zone visit',
-                copy:'Choose Normal, Raid or Unsure for a whole visit. Unsure still releases reports. Turning off this tool keeps your collection preference.'}
+                copy:'On supported wikis, kills and loot sync automatically. Choose Normal or Raid for a visit, or use Unsure and add details later in Contribute.'}
         ]},
         {id:'tools', name:'More tools', pages:[
             {id:'search', view:'overview', target:'.global-search-box', title:'Look something up',

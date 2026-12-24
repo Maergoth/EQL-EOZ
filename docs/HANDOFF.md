@@ -50,9 +50,11 @@ For visit decisions run the drop-observation-sqlite, drop-observation-drain,
 drop-observation-settings, automatic-log-reader and automatic-loot-sources
 tests under `tests/`. SQLite schema 2 adds local visit metadata. Older
 events lack reliable visit boundaries and keep their original delivery rules.
-New unclassified visits stay held until the player chooses. Unsure maps to
-the existing schema-1 value `unknown`. Verify original event hashes and
-the selected instance on retries. Keep local visit IDs out of wiki payloads.
+SQLite schema 3 adds deferred answers. Check the wiki's advertised supplement
+fields before sending unanswered visits. Without instance support, keep the
+legacy hold. Unsure maps to the existing schema-1 value `unknown` and can be
+revisited. Verify original hashes and operation-specific retries. Keep local
+visit IDs out of wiki payloads. See [the outbox guide](../DEVELOPMENT.md#observation-outbox).
 
 For `v1.0.26`, run `node tests/log-zone-identity.mjs`,
 `node tests/drop-observations.mjs` and `node tests/map-sync-integration.mjs`

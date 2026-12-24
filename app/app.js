@@ -837,15 +837,19 @@ function consumeText(text, allowTransientUi = true) {
         overlaySession.consume(event, { zone:parser.zone, character:parser.character, live:allowTransientUi && freshTimerEvent,
             text:line, at:parser.currentLineAt, logId:bridgeInfo?.logPath || 'current-log' });
         const observationCursor=++observedLogCursor;
-        let visitId;
+        let visitId,reportId;
         if(featureEnabled('dropObservations')&&observationPreference&&window.eyeOfZommObservations&&allowTransientUi&&freshTimerEvent&&['loot','kill'].includes(event?.type)){
             if(observationPack!==pack){observationPack=pack;observationResolver=createWikiResolver(pack);}
             const source=bridgeInfo?.logPath||'current-log',server=String(source).split(/[\\/]/).pop()?.match(/^eqlog_[^_]+_(.+)\.txt$/i)?.[1]||'';
             const observation=collectDropObservation(event,{live:true,at:parser.currentLineAt,cursor:observationCursor,logId:source,sessionId:observationSession,logContext:parser.logContext,server,zone:parser.logContext.reportedZone||parser.zone,playerNames:[parser.character,...(parser.knownPlayerNames||[])].filter(Boolean).slice(0,200),pack,resolver:observationResolver,includeCharacterName:observationIncludeCharacterName,characterNameSupported:observationCharacterNameSupported,configuredCharacter:captureWorkspace.dropObservationIdentity?.(),detectedCharacter:parser.character});
-            if(observation){visitId=observation.visitId;queueObservation(observation);}
+            if(observation){
+                visitId=observation.visitId;
+                if(observation.sourceKind==='explicit-corpse')reportId=observation.id;
+                queueObservation(observation);
+            }
         }
         if(allowTransientUi&&freshTimerEvent&&['zone','profile'].includes(event?.type))void discoveryContributionFlow?.cancelWhere(request=>request.purpose==='spawn-location',{close:true});
-        const captureLogResult=featureEnabled('contributions')?captureWorkspace.consumeLog(event,{zone:parser.zone,instance:parser.logContext?.instance,visitId,live:allowTransientUi&&freshTimerEvent,
+        const captureLogResult=featureEnabled('contributions')?captureWorkspace.consumeLog(event,{zone:parser.zone,instance:parser.logContext?.instance,visitId,reportId,live:allowTransientUi&&freshTimerEvent,
             logId:bridgeInfo?.logPath||'current-log',at:parser.currentLineAt,cursor:observationCursor,
             logLine:line.slice(0,2048),playerNames:[parser.character,...(parser.knownPlayerNames||[])].filter(Boolean).slice(0,200)}):null;
         if(captureLogResult?.prompt)void discoveryContributionFlow?.cancelWhere(request=>request.purpose==='spawn-location'&&request.candidateId!==captureLogResult.prompt.candidateId,{close:true});
@@ -3142,7 +3146,10 @@ function startCatalog(){
 const observationSettings=document.createElement('section');observationSettings.className='observation-settings';document.getElementById('observation-settings').append(observationSettings);
 observationSettingsUi=mountDropObservationSettings({root:observationSettings,api:window.eyeOfZommObservations,login:()=>window.eyeOfZommWiki?.login(),isFeatureEnabled:()=>featureEnabled('dropObservations'),getConfiguredCharacter:()=>captureWorkspace.dropObservationIdentity?.(),getDetectedCharacter:()=>parser.character,notify:showNotice,
     onDecision:answer=>captureWorkspace.classifyVisit?.(answer),
-    onStatus:status=>{observationPreference=status.enabled;observationIncludeCharacterName=status.includeCharacterName===true;observationCharacterNameSupported=status.characterNameSupported===true;}});
+    onStatus:status=>{
+        observationPreference=status.enabled;observationIncludeCharacterName=status.includeCharacterName===true;observationCharacterNameSupported=status.characterNameSupported===true;
+        if(status.reportedIds?.length)captureWorkspace.reportedDrops?.(status.reportedIds);
+    }});
 const renderObservationStatus=()=>observationSettingsUi.refresh();
 const settingsNavigation=mountSettingsNavigation();
 const featureSettings=mountFeatureControls({root:$('#feature-settings'),api:featureApi,initial:featureState,beforeChange:patch=>captureWorkspace.prepareFeatureChange?.(patch),onChange:applyFeatureAvailability});

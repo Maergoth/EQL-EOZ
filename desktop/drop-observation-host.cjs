@@ -1,5 +1,5 @@
 'use strict';
-const {account,sameAccount}=require('./drop-observation-storage.cjs');
+const {account,sameAccount,DETAIL_FIELDS}=require('./drop-observation-storage.cjs');
 const {SQLiteDropObservationStorage}=require('./drop-observation-sqlite.cjs');
 const CHANNEL='eye-of-zomm:observations';
 const UPLOAD_INTERVAL_MS=60_000;
@@ -24,7 +24,7 @@ class DropObservationHost{
         this.autoStart=autoStart;this.setTimeout=setTimeoutImpl;this.clearTimeout=clearTimeoutImpl;this.startupPending=true;
         this.startedAt=now();
         this.startupAccountReady=Promise.resolve(startupAccountReady).catch(()=>{}).then(()=>{this.startupPending=false;});
-        this.characterNameSupported=false;this.capabilityCheck=null;
+        this.characterNameSupported=false;this.instanceSupported=false;this.detailsSupported=false;this.capabilityCheck=null;
         electron.ipcMain.handle(CHANNEL,(event,action,value)=>this.handle(event,action,value));
         this.isFeatureEnabled=isFeatureEnabled;this.ready=this.storage.initialize();
         if(autoStart){this.timer=setIntervalImpl(()=>{void this.tick().catch(()=>{});},UPLOAD_INTERVAL_MS);this.timer.unref?.();void Promise.all([this.ready,this.startupAccountReady]).then(async()=>{if(this.closed)return;await this.storage.requestSoon(UPLOAD_INTERVAL_MS,{owner:this.owner});this.scheduleNext();}).catch(()=>{});}
@@ -35,9 +35,9 @@ class DropObservationHost{
         // Login and new activity can wake an idle queue, but neither timer may
         // shorten the minute since the last persisted attempt or a longer retry.
         const nextAttemptAt=Math.max(state.nextAttemptAt,(state.lastAttemptAt||this.startedAt)+UPLOAD_INTERVAL_MS);
-        return{...state,nextAttemptAt,characterNameSupported:this.characterNameSupported,uploading:Boolean(this.inflight),authenticated:Boolean(this.owner),account:this.owner?{...this.owner}:null,error:this.error||state.error};
+        return{...state,nextAttemptAt,characterNameSupported:this.characterNameSupported,instanceSupported:this.instanceSupported,detailsSupported:this.detailsSupported,uploading:Boolean(this.inflight),authenticated:Boolean(this.owner),account:this.owner?{...this.owner}:null,error:this.error||state.error};
     }
-    publishStatus(){const main=this.getMainWindow?.();if(main&&!main.isDestroyed())main.webContents.send?.(`${CHANNEL}-state`,this.status());}
+    publishStatus(extra={}){const main=this.getMainWindow?.();if(main&&!main.isDestroyed())main.webContents.send?.(`${CHANNEL}-state`,{...this.status(),...extra});}
     scheduleNext(){
         if(!this.autoStart||this.closed||this.storage.error||this.inflight)return;
         const due=this.status().nextAttemptAt;
@@ -50,12 +50,30 @@ class DropObservationHost{
     async handle(event,action,value){if(!this.allowed(event))throw Error('Observation actions are available only in the main app.');await this.ready;if(!this.allowed(event))throw Error('The main app changed before observation collection.');
         if(action==='status'){if(value!==undefined&&value!==null)throw Error('Invalid observation status request.');return this.status();}
         if(action==='configure'){if(!value||typeof value!=='object'||Array.isArray(value)||!Object.keys(value).length||Object.keys(value).some(key=>!['enabled','includeCharacterName'].includes(key)||typeof value[key]!=='boolean'))throw Error('Invalid observation preference.');if(Object.hasOwn(value,'enabled'))this.epoch++;await this.storage.configure(value);if(value.enabled){await this.storage.requestSoon(0,{afterLogin:true,owner:this.owner});this.scheduleNext();}this.error=null;this.publishStatus();return this.status();}
-        if(action==='waiting-visits'||action==='decide-visit'){
+        if(['waiting-visits','decide-visit','missing-details','add-details'].includes(action)){
             await this.startupAccountReady;
             const epoch=this.epoch,current=()=>this.allowed(event)&&this.epoch===epoch&&this.isFeatureEnabled()&&this.storage.status().enabled;
             if(!current())throw Error('Observation collection is paused.');
+            if(action==='missing-details'||action==='add-details'){
+                if(!this.owner||!this.detailsSupported)throw Error('Sign in to a wiki that supports details.');
+                if(action==='missing-details'){
+                    const rows=await this.storage.missingDetails(this.owner,value);
+                    return current()?rows:[];
+                }
+                if(!value||typeof value.id!=='string'||!value.fields)throw Error('Invalid report details.');
+                if(typeof value.fields.npc==='string'){
+                    if(value.fields.npc.length>230)throw Error('The NPC name is too long.');
+                    await this.client.assertNpcEvidenceAllowed(value.fields.npc,{code:'observation-pet-review'});
+                    if(!current())return null;
+                }
+                const result=await this.storage.addDetails(this.owner,value.id,value.fields);
+                if(!current())return null;
+                await this.storage.requestSoon(0,{owner:this.owner});
+                this.scheduleNext();this.publishStatus();
+                return current()?result:null;
+            }
             if(action==='waiting-visits'){
-                const visits=await this.storage.waitingVisits(this.owner);
+                const visits=await this.storage.waitingVisits(this.owner,true);
                 return current()?visits:[];
             }
             if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==2||typeof value.id!=='string'||typeof value.decision!=='string')throw Error('Invalid visit choice.');
@@ -75,7 +93,7 @@ class DropObservationHost{
     async accountChanged(status){
         let owner=null;try{if(status?.authenticated)owner=account(status.user);}catch{/* Invalid account status cannot grant an upload. */}
         if(sameAccount(owner,this.owner)||!owner&&!this.owner)return;
-        const duringStartup=this.startupPending;this.owner=owner;this.epoch++;this.characterNameSupported=false;this.publishStatus();await this.ready;
+        const duringStartup=this.startupPending;this.owner=owner;this.epoch++;this.characterNameSupported=false;this.instanceSupported=false;this.detailsSupported=false;this.publishStatus();await this.ready;
         if(owner&&!this.closed&&this.isFeatureEnabled()&&this.storage.status().enabled){await this.storage.requestSoon(0,{afterLogin:!duringStartup,owner:this.owner});void this.refreshCapability().catch(()=>{});this.scheduleNext();}
     }
     async refreshCapability(){
@@ -86,8 +104,10 @@ class DropObservationHost{
             const capability=await this.client.observationStatus();if(!current())return null;
             if(capability?.account&&!sameAccount(capability.account,owner))throw Error('account');
             this.characterNameSupported=capability?.enabled===true&&capability?.available===true&&Array.isArray(capability?.limits?.optionalEventFields)&&capability.limits.optionalEventFields.includes('characterName');
+            this.instanceSupported=capability?.enabled===true&&capability?.available===true&&sameAccount(capability.account,owner)&&Array.isArray(capability.limits?.supplementFields)&&capability.limits.supplementFields.includes('instance');
+            this.detailsSupported=this.instanceSupported&&DETAIL_FIELDS.every(key=>capability.limits.supplementFields.includes(key));
             this.publishStatus();return capability;
-        }catch(error){if(current()){this.characterNameSupported=false;this.publishStatus();}throw error;}})();
+        }catch(error){if(current()){this.characterNameSupported=false;this.instanceSupported=false;this.detailsSupported=false;this.publishStatus();}throw error;}})();
         const check={epoch,promise:task};this.capabilityCheck=check;
         try{return await task;}finally{if(this.capabilityCheck===check)this.capabilityCheck=null;}
     }
@@ -102,18 +122,18 @@ class DropObservationHost{
             // every log event into another upload attempt.
             try{
                 await this.storage.beginAttempt();if(!current())return;
-                if(!this.storage.status().pending||this.storage.status().pending===this.storage.status().held){await this.storage.recordAttempt({success:true});return;}
+                if(!this.storage.status().pending&&!this.storage.status().pendingAnswers){await this.storage.recordAttempt({success:true});return;}
                 const status=await this.client.status();if(!current())return;
-                if(!status.authenticated){this.owner=null;this.characterNameSupported=false;throw Error('authentication');}
-                if(status.blocked){this.owner=account(status.user);this.characterNameSupported=false;throw Object.assign(Error('blocked'),{code:'eoz-blocked'});}
-                const owner=account(status.user);if(!sameAccount(owner,this.owner))this.characterNameSupported=false;this.owner=owner;
+                if(!status.authenticated){this.owner=null;this.characterNameSupported=false;this.instanceSupported=false;this.detailsSupported=false;throw Error('authentication');}
+                if(status.blocked){this.owner=account(status.user);this.characterNameSupported=false;this.instanceSupported=false;this.detailsSupported=false;throw Object.assign(Error('blocked'),{code:'eoz-blocked'});}
+                const owner=account(status.user);if(!sameAccount(owner,this.owner)){this.characterNameSupported=false;this.instanceSupported=false;this.detailsSupported=false;}this.owner=owner;
                 const capability=await this.refreshCapability();if(!current())return;
                 if(capability?.enabled===false||capability?.available===false)throw Error('disabled');
                 if(capability?.account&&!sameAccount(capability.account,owner))throw Error('account');
                 const bounded=(value,fallback,min,max)=>Number.isSafeInteger(value)?Math.max(min,Math.min(max,value)):fallback;
                 const hourlyLimit=bounded(capability?.limits?.hourlyBatches,12,1,120);
                 const maxEvents=bounded(capability?.limits?.events,100,1,100),maxBytes=bounded(capability?.limits?.bytes,262144,8192,262144);
-                const batch=await this.storage.prepareBatch(owner,this.version,{characterNameSupported:this.characterNameSupported,maxEvents,maxBytes});
+                const batch=await this.storage.prepareBatch(owner,this.version,{characterNameSupported:this.characterNameSupported,instanceSupported:this.instanceSupported,detailsSupported:this.detailsSupported,maxEvents,maxBytes});
                 if(!current())return;
                 let quotaAt=0;
                 if(batch){
@@ -125,6 +145,11 @@ class DropObservationHost{
                             const receipt=await this.client.submitObservations(batch,{expectedUser:owner});
                             if(!current())return;
                             await this.storage.acknowledge(batch,owner,receipt);
+                            if(current()&&!batch.operation){
+                                const ack=receipt.eozobservations||receipt,confirmed=new Set([...ack.accepted,...ack.duplicates]);
+                                const reportedIds=batch.events.filter(event=>confirmed.has(event.id)&&event.sourceKind==='explicit-corpse'&&event.zone&&event.npc).map(event=>event.id);
+                                if(reportedIds.length)this.publishStatus({reportedIds});
+                            }
                         }finally{
                             // An interrupted send has no normal completion record.
                             // Keep the batch and restart its wait after a slow request.
@@ -133,13 +158,13 @@ class DropObservationHost{
                     }
                 }
                 if(current()){
-                    const remaining=await this.storage.pendingForAccount(owner,{characterNameSupported:this.characterNameSupported,existsOnly:true});if(!current())return;
-                    const ownPending=!remaining&&this.storage.status().pending>(this.storage.status().held||0)?await this.storage.pendingForAccount(owner,{characterNameSupported:true,existsOnly:true}):true;if(!current())return;
+                    const remaining=await this.storage.pendingForAccount(owner,{characterNameSupported:this.characterNameSupported,instanceSupported:this.instanceSupported,detailsSupported:this.detailsSupported,existsOnly:true});if(!current())return;
+                    const ownPending=!remaining&&(this.storage.status().pending||this.storage.status().pendingAnswers)?await this.storage.pendingForAccount(owner,{characterNameSupported:true,instanceSupported:true,detailsSupported:true,existsOnly:true}):true;if(!current())return;
                     this.error=!ownPending?'Pending observations belong to another wiki account. Sign out in Contribute to Wiki and sign back in with the original account; the records are retained.':!this.characterNameSupported&&this.storage.status().pendingWithCharacterName?'The wiki does not currently support public character names. Named observations are retained unchanged.':quotaAt?'The wiki hourly upload allowance is in use. Remaining observations will continue automatically.':null;
                     const delayMs=batch||remaining?Math.max(UPLOAD_INTERVAL_MS,quotaAt-this.now()):3600000;
                     await this.storage.recordAttempt({success:true,delayMs});
                 }
-            }catch(error){if(current()){this.error=uploadErrorMessage(error);if(authFailure(error)){this.owner=null;this.characterNameSupported=false;}await this.storage.recordAttempt({success:false,error:this.error,retryAfterMs:error.retryAfterMs||0});}}
+            }catch(error){if(current()){this.error=uploadErrorMessage(error);if(authFailure(error)){this.owner=null;this.characterNameSupported=false;this.instanceSupported=false;this.detailsSupported=false;}await this.storage.recordAttempt({success:false,error:this.error,retryAfterMs:error.retryAfterMs||0});}}
         })();this.inflight=task;
         try{await task;}finally{if(this.inflight===task)this.inflight=null;this.publishStatus();if(!this.closed&&this.storage.status().enabled&&this.isFeatureEnabled())this.scheduleNext();}return this.status();
     }

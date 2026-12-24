@@ -34,6 +34,12 @@ export function contributionReasons(candidate, resolver, {pack}={}) {
     if(resolved.membership==='ambiguous')reasons.push('identity-review');
     const records=resolved.records||[],relations=candidate.relations||[],fields=candidate.fields||{};
     const sourceMissing=(item,npc,zone,observed)=>{
+        if(candidate.manual!==true&&observed.evidence==='explicit-corpse'){
+            if(observed.reported===true)return false;
+            const byNpc=pack?.observedDrops?.[resolver.resolve('npc',npc).canonicalTitle||npc];
+            if(Array.isArray(byNpc)&&byNpc.some(row=>row.instance===observed.instance&&same(resolver,'zone',row.zone,zone)&&
+                row.items?.some(drop=>drop.reports>0&&same(resolver,'item',drop.item,item))))return false;
+        }
         const coverage=cachedContributionCoverage(pack||{},{item,npc,zone,instance:observed.instance},{resolver});
         if(coverage.state==='covered')return false;
         // Unmarked entries leave the visit unclassified. A known

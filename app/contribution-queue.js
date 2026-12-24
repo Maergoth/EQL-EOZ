@@ -290,6 +290,9 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
         if(!existing){if(candidate.relations.length>=100){const index=candidate.relations.findIndex(value=>value.confirmed!==true&&value.edited!==true);if(index<0)return;candidate.relations.splice(index,1);}existing={...normalized,firstAt:at,lastAt:at,evidenceIds:[]};candidate.relations.push(existing);}
         if(at){if(!existing.firstAt||at<existing.firstAt)existing.firstAt=at;if(!existing.lastAt||at>existing.lastAt)existing.lastAt=at;}
         existing.evidenceIds=Array.isArray(existing.evidenceIds)?existing.evidenceIds:[];
+        if(existing.type==='drop-source'&&existing.evidence==='explicit-corpse'&&/^obs-[a-f0-9]{32}$/.test(observation?.input?.reportId)){
+            existing.reportIds=[...new Set([...(existing.reportIds||[]),observation.input.reportId])].slice(-8);
+        }
         if(id&&!existing.evidenceIds.includes(id))existing.evidenceIds=[...existing.evidenceIds,id].slice(-8);
     }
     function add(input,force=false,allowProcessing=true){
@@ -443,6 +446,7 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
         if(event?.type==='item-link'&&(typeof event.item!=='string'||resolver().resolve('item',itemExaltationBaseIdentity(event.item)).membership!=='missing'))return {candidate:null,prompt:null,locationCaptured:null};
         const observation=logContributionObservation(event,context,{now:now()});
         if(!observation)return {candidate:null,prompt:null,locationCaptured:null};
+        if(event.type==='loot'&&context.reportId)observation.input.reportId=context.reportId;
         const at=Date.parse(observation.capturedAt),source=observation.input.logId,zone=event.type==='item-link'?clean(context.zone):observation.input.zone;
         if(armed&&(!spawnEligible(candidates.find(candidate=>candidate.id===armed.candidateId))||armed.source!==source||contributionNameKey(armed.zone)!==contributionNameKey(zone)||!armed.persistent&&now()>armed.expiresAt))armed=null;
         if(lastLog?.source===source&&at<lastLog.at)return {candidate:null,prompt:null,locationCaptured:null};
@@ -582,6 +586,27 @@ export function createContributionQueue({storage=globalThis.localStorage,getPack
         tierZeroReview(id,options={}){return tierZeroVerificationPreview(candidates.find(value=>value.id===id),{...options,now:now()});},
         confirmTierZero(id,options={}){const candidate=candidates.find(value=>value.id===id);if(!candidate)throw Error('This contribution no longer exists.');const patch=confirmTierZeroVerification(candidate,{...options,now:now()});Object.assign(candidate,patch);candidate.planId=null;candidate.status='needs-review';candidate.reasons=contributionReasons(candidate,resolver(),{pack:pack()}).reasons;save();return structuredClone(candidate);},
         add,consume,consumeLog,
+        reportedDrops(ids){
+            if(readBlocked||!Array.isArray(ids)||!ids.length)return false;
+            const delivered=new Set(ids);
+            let changed=false;
+            for(const candidate of candidates){
+                if(candidate.kind!=='item'||protectedDraft(candidate)||isDraftInUse(candidate.id))continue;
+                for(const relation of candidate.relations){
+                    if(relation.type!=='drop-source'||relation.evidence!=='explicit-corpse'||!relation.reportIds?.some(id=>delivered.has(id)))continue;
+                    relation.reported=true;
+                    delete relation.reportIds;
+                    changed=true;
+                }
+            }
+            if(!changed)return false;
+            // This only resolves the drop fact. Missing pages, stats and population
+            // gaps still follow their own checks and article publication flow.
+            workRevision++;
+            const result=reconcile({apply:true,trimHistory:true});
+            if(!result.changed)save();
+            return true;
+        },
         classifyVisit({visitId,decision}){
             if(!/^[a-f0-9]{32}$/.test(visitId)||!['normal','raid'].includes(decision)||visitChoices.get(visitId)===decision)return false;
             visitChoices.set(visitId,decision);

@@ -122,9 +122,19 @@ Amplified checked. Return to +10 and check that the toggle disappears.
 Compare a captured item's original values and the recorded Character totals
 before and after previewing.
 
-## 1.0.27 Contribution review
+## Contribution review
 
-With a synthetic receiver, enter a zone and log a kill and loot. Wait
+With a synthetic receiver advertising all five supplement fields, log a kill
+and explicit loot in an unmarked zone. Wait one upload interval without
+answering. Confirm one report each with unknown instance. Choose **Unsure**,
+restart, reopen **Review saved visits** in Contribute and choose **Raid**.
+Verify a new supplement batch with just the original IDs and the answer.
+Lose the response and retry. The delivered count and quantity must stay
+unchanged. Test a missing zone or loot source with **Add missing report
+details**. Verify only blank fields appear, a partial save leaves the rest
+available, and another account cannot view or answer the question.
+
+With a legacy synthetic receiver, enter a zone and log a kill and loot. Wait
 through an upload interval and restart. Check that both reports wait for
 the answer. Re-enter the zone. Use **Next visit** to choose **Raid** for
 one and **Normal** for the other. Confirm distinct batches and no extra

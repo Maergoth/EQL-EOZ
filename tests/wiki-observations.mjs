@@ -28,6 +28,17 @@ supportsNames=true;await client.observationStatus();await client.submitObservati
 const namedRequest=requests.filter(request=>request.action==='eozobservations'&&request.operation==='submit').at(-1);assert.equal(JSON.parse(namedRequest.batch).events[0].characterName,'Configured Character');
 for(const characterName of [null,'','a'.repeat(121),'C:private','private/path','private\\path','Bad\nName'])await assert.rejects(client.submitObservations({...namedBatch,events:[{...namedBatch.events[0],characterName}]}),error=>error.code==='observations');
 supportsNames=false;await client.observationStatus();await assert.rejects(client.submitObservations(namedBatch),error=>error.code==='observation-capability');await client.submitObservations(batch);
+const answer={...batch,operation:'supplement',events:[{id:batch.events[0].id,instance:'raid',tier:0,zone:'Fixture Valley'}]};
+await assert.rejects(client.submitObservations(answer),error=>error.code==='observation-capability');
+supportsNames=true;alter=x=>x.limits?{...x,limits:{...x.limits,supplementFields:['zone','instance','tier']}}:x;
+await client.observationStatus();
+await client.submitObservations(answer,{expectedUser:account});
+const wire=requests.at(-1);
+assert.equal(wire.operation,'supplement');
+assert.deepEqual(JSON.parse(wire.batch),{...batch,events:answer.events},'The operation is a form field and the batch envelope stays schema 1.');
+for(const extra of [{quantity:3},{tier:-1},{instance:'unknown'},{npc:'Unadvertised'},{sourceKind:'explicit-corpse'}]){
+    await assert.rejects(client.submitObservations({...answer,events:[{...answer.events[0],...extra}]}),error=>error.code==='observations');
+}
 const throttled=new WikiClient({fetchImpl:async()=>new Response('{}',{status:429,headers:{'Retry-After':'600'}})});
 await assert.rejects(throttled.request({action:'eozobservations'}),error=>error.code==='http-429'&&error.retryAfterMs===600000,'HTTP throttling carries Retry-After to the background scheduler');
 const apiThrottled=new WikiClient({fetchImpl:async()=>new Response(JSON.stringify({error:{code:'eoz-rate-limit',info:'Synthetic throttle'}}),{headers:{'Retry-After':'120'}})});

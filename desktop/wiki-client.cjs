@@ -8,7 +8,7 @@ const path = require('node:path');
 const {WikiAttachments}=require('./wiki-attachments.cjs');
 const {CharacterScreenshots}=require('./character-screenshots.cjs');
 const {ContributionHistory}=require('./contribution-history.cjs');
-const {normalizeCharacterName}=require('./drop-observation-storage.cjs');
+const {normalizeCharacterName,validateSupplement,DETAIL_FIELDS}=require('./drop-observation-storage.cjs');
 const PRODUCTION_ORIGIN = 'https://eqlwiki.com';
 const MAX_JSON = 2 * 1024 * 1024, MAX_PAGE = 512 * 1024, MAX_PNG = 12 * 1024 * 1024;
 const MAX_CHARACTER_PAGE = 2 * 1024 * 1024, MAX_CHARACTER_JSON = 8 * 1024 * 1024;
@@ -161,7 +161,10 @@ class WikiClient {
         const data=await this.request({action:'eozobservations',operation:'status',assert:'user',assertuser:status.user.name,token},{post:true});
         const result=data.eozobservations;
         if(result?.schemaVersion!==1||result.account?.id!==status.user.id||result.account?.name!==status.user.name||typeof result.enabled!=='boolean'||typeof result.available!=='boolean')throw new WikiError('observation-ack','The wiki observation capability response was invalid.');
-        this.observationCapability={account:{...status.user},characterNameSupported:result.enabled&&result.available&&Array.isArray(result.limits?.optionalEventFields)&&result.limits.optionalEventFields.includes('characterName')};
+        this.observationCapability={account:{...status.user},
+            instanceSupported:result.enabled&&result.available&&Array.isArray(result.limits?.supplementFields)&&result.limits.supplementFields.includes('instance'),
+            supplementFields:DETAIL_FIELDS.filter(key=>Array.isArray(result.limits?.supplementFields)&&result.limits.supplementFields.includes(key)),
+            characterNameSupported:result.enabled&&result.available&&Array.isArray(result.limits?.optionalEventFields)&&result.limits.optionalEventFields.includes('characterName')};
         return copy(result);
     }
     async submitObservations(batch,{expectedUser=null}={}) {
@@ -170,13 +173,21 @@ class WikiClient {
         if(ids.some(id=>typeof id!=='string'||!/^[A-Za-z0-9_-]{8,120}$/.test(id))||new Set(ids).size!==ids.length)throw new WikiError('observations','Observation IDs must be unique.');
         const named=batch.events.some(event=>Object.hasOwn(event,'characterName'));
         if(named)try{for(const event of batch.events)if(Object.hasOwn(event,'characterName')&&normalizeCharacterName(event.characterName)!==event.characterName)throw Error('name');}catch{throw new WikiError('observations','Invalid public observation character name.');}
-        const json=JSON.stringify(batch);if(Buffer.byteLength(json)>262144)throw new WikiError('observations','The observation batch exceeds 256 KiB.');
-        const catalog=await this.getItemCatalog?.()||{};
+        const {operation='submit',...payload}=batch;
+        if(!['submit','supplement'].includes(operation))throw new WikiError('observations','Invalid observation operation.');
+        if(operation==='supplement'){
+            if(!this.observationCapability?.instanceSupported)throw new WikiError('observation-capability','This wiki cannot currently accept details.');
+            try{for(const event of batch.events)validateSupplement(event,['instance',...this.observationCapability.supplementFields]);}
+            catch{throw new WikiError('observations','Invalid or unsupported observation details.');}
+        }
+        const json=JSON.stringify(payload);if(Buffer.byteLength(json)>262144)throw new WikiError('observations','The observation batch exceeds 256 KiB.');
+        const catalog=batch.events.some(event=>event.npc||event.npcTitle)?await this.getItemCatalog?.()||{}:{};
         for(const event of batch.events)for(const name of new Set([event.npc,event.npcTitle].filter(Boolean)))await this.assertNpcEvidenceAllowed(name,{catalog,code:'observation-pet-review'});
         const status=await this.expectedUser(expectedUser,{requireEdit:false});
+        if(operation==='supplement'&&(!this.observationCapability?.instanceSupported||this.observationCapability.account.id!==status.user.id||this.observationCapability.account.name!==status.user.name))throw new WikiError('observation-capability','This wiki cannot currently accept visit details. Answers will be kept.');
         if(named&&(!this.observationCapability?.characterNameSupported||this.observationCapability.account.id!==status.user.id||this.observationCapability.account.name!==status.user.name))throw new WikiError('observation-capability','The wiki does not currently support public character names. Keep this batch unchanged.');
         const token=await this.csrf(status.user);
-        const data=await this.request({action:'eozobservations',operation:'submit',batch:json,assert:'user',assertuser:status.user.name,token},{post:true}),result=data.eozobservations;
+        const data=await this.request({action:'eozobservations',operation,batch:json,assert:'user',assertuser:status.user.name,token},{post:true}),result=data.eozobservations;
         if(result?.schemaVersion!==1||result.batchId!==batch.batchId||result.account?.id!==status.user.id||result.account?.name!==status.user.name||!['accepted','duplicates','conflicts','rejected'].every(key=>Array.isArray(result[key])))throw new WikiError('observation-ack','The wiki observation receipt did not match this batch/account. Pending events were retained.');
         const acknowledged=[...result.accepted,...result.duplicates,...result.conflicts,...result.rejected.map(entry=>entry?.id)];
         if(acknowledged.length!==ids.length||new Set(acknowledged).size!==ids.length||acknowledged.some(id=>!ids.includes(id))||result.rejected.some(entry=>typeof entry?.code!=='string'))throw new WikiError('observation-ack','The wiki receipt omitted, repeated or added event IDs. Pending events were retained.');

@@ -52,4 +52,25 @@ for(const method of ['recordAutomaticSourceReceipt','recordAutomaticSourceDecisi
     const draft=q.add({kind:'item',name:'Known Blade',zone:'Known Zone',instance:'normal',relations:[{type:'drop-source',name:'Known Mob',zone:'Known Zone',instance:'normal',evidence:'explicit-corpse',item:'Known Blade'}]}),before=[...saved.values()][0];fail=true;
     assert.equal(q[method](method==='recordAutomaticSourceReceipt'?source:{...source,schemaVersion:1,status:'quiet',decision:'covered',datasetVersion:pack.meta.version}),false);assert.deepEqual(q.sourceReceiptKeys(),[]);assert.deepEqual(q.sourceDecisionKeys(),[]);assert.equal(q.snapshot()[0].id,draft.id);assert.equal(q.archived().length,0);assert.equal([...saved.values()][0],before,'Failed receipt/decision persistence preserves the queue and original saved bytes');
 }
+{
+    const complete={...pack,wikiEntities:{...pack.wikiEntities,titles:['Known Blade','Known Zone','Known Mob','Other Mob']}};
+    const queue=createContributionQueue({storage:null,getPack:()=>complete});
+    const loot={type:'loot',source:'Known Mob',item:'Known Blade',sourceEvidence:{kind:'explicit-corpse'}};
+    const context={at:Date.now(),live:true,logId:'fixture',zone:'Known Zone',cursor:20,visitId:'c'.repeat(32),reportId:'obs-'+'a'.repeat(32)};
+    queue.consumeLog(loot,context);
+    assert.equal(queue.snapshot().length,1);
+    assert.equal(queue.reportedDrops(['unrelated']),false);
+    assert(queue.reportedDrops([context.reportId]));
+    assert.equal(queue.snapshot().length,0,'An ACK resolves an unedited source-only prompt.');
+    assert.deepEqual(queue.sourceReceiptKeys(),[],'Data delivery is never an article publication.');
+    queue.consumeLog({...loot,item:'Missing Blade'},{...context,cursor:21});
+    queue.reportedDrops([context.reportId]);
+    assert(queue.snapshot().some(row=>row.reasons.includes('missing-page')),'Article work remains.');
+    const catalog={...pack,observedDrops:{'Known Mob':[{zone:'Known Zone',instance:'normal',items:[{item:'Known Blade',reports:1}]}]}};
+    const other=createContributionQueue({storage:null,getPack:()=>catalog});
+    other.consumeLog(loot,{...context,instance:'normal'});
+    assert.equal(other.snapshot().length,0,'A matching report from a refreshed pack resolves the same source.');
+    other.consumeLog(loot,{...context,instance:'raid',cursor:22});
+    assert.equal(other.snapshot().length,1,'Never suppress an unrelated scope.');
+}
 console.log('Quiet source decisions: bounded retirement, catalog invalidation restoration, legacy projections, protected work and failed-save rollback passed.');
