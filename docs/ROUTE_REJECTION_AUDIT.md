@@ -146,3 +146,26 @@ No new routing defect was established, and collision checks were not relaxed.
 An older application's message alone cannot identify a current failure; a
 repeatable current-version zone/target and redacted rejection status are needed
 to classify any remaining report.
+
+## South Qeynos dock and exits
+
+Both viewers read the same collision triangles from the local archive. The
+initial camera was on the corner of a post narrower than the character. A
+valid step off it could collide with another side of the post. An oblique
+crossing could touch a curb before the center was close to the crossing, and
+a turn exactly on the edge could lose one of the two landing heights.
+
+The shared validator now follows full-height diagonals across a riser, stops
+at vertical seams and limits additional body clearance to a local crossing.
+It checks every side of a small flat platform before treating it as a single
+solid. A turn at an edge retains both heights only when both landings meet
+there. The ordinary support, headroom, climb and center-line checks still run.
+Run `node tests/route-step-clearance.mjs` for synthetic cases in both directions.
+
+In a local rendered test with the real archive and simulated movement, two
+of five arbitrary ground samples yielded routes, including one bounded
+same-level approach. Three landed on a lower lip where the body intersected
+the dock even at rest. Keep the marker there. Moving those three targets onto
+the open deck yielded three exact routes. Also check the two North Qeynos
+exit labels and the boat or translocator from the initial camera and after
+moving onto the deck. This test covers the map viewer only.

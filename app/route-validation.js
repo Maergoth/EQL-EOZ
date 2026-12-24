@@ -152,6 +152,115 @@ function insideCapUnion(point, geometry, capOffsets) {
         offsets.some(offset => strictlyInsideTriangle({ x:point.x + dx, z:point.z + dz }, geometry, offset)));
 }
 
+// A small raised tread may fit entirely within the agent's footprint. The
+// other sides of that same solid can then touch the body during a legal step.
+// Accept only a closed rim of vertical quads joined to one flat, triangulated
+// cap. Never extend the center-line, floor, headroom or climb exceptions.
+function compactTreadWalls(candidates, vertices, step) {
+    const { lowerY, upperY, capOffsets, riserOffsets, center } = step;
+    const key = p => p.x + ',' + p.z;
+    const edge = (a, b) => a < b ? a + '/' + b : b + '/' + a;
+    const local = p => Math.hypot(p.x - center.x, p.z - center.z) <= 2 * NAVIGATION_AGENT_RADIUS;
+    const flat = points => points.every(p => local(p) && Math.abs(p.y - upperY) <= .001);
+    const seed = [...capOffsets].find(i => flat(vertices(i)));
+    if (seed === undefined) return riserOffsets;
+
+    const edges = new Map(), sides = new Map();
+    for (const offset of candidates.offsets) {
+        const points = vertices(offset);
+        if (candidates.index.walkableTriangles.has(offset)) {
+            if (!flat(points)) continue;
+            const keys = points.map(key);
+            for (let i = 0; i < 3; i++) {
+                const id = edge(keys[i], keys[(i + 1) % 3]);
+                if (!edges.has(id)) edges.set(id, []);
+                edges.get(id).push(offset);
+            }
+        } else {
+            if (!points.every(p => local(p) && (Math.abs(p.y - lowerY) <= .001 || Math.abs(p.y - upperY) <= .001))) continue;
+            const ends = [...new Set(points.map(key))];
+            if (ends.length !== 2) continue;
+            const id = edge(...ends);
+            if (!sides.has(id)) sides.set(id, []);
+            sides.get(id).push(offset);
+        }
+    }
+    const cap = new Set([seed]), walls = new Set();
+    for (const offset of cap) {
+        const keys = vertices(offset).map(key);
+        for (let i = 0; i < 3; i++) {
+            const id = edge(keys[i], keys[(i + 1) % 3]);
+            const neighbors = edges.get(id);
+            if (neighbors?.length === 2) {
+                const neighbor = neighbors.find(other => other !== offset);
+                if (neighbor === undefined) return riserOffsets;
+                cap.add(neighbor);
+                continue;
+            }
+            const pair = sides.get(id);
+            if (neighbors?.length !== 1 || pair?.length !== 2) return riserOffsets;
+            // Both triangles must span the full height and share a diagonal.
+            // Bit 1 identifies the end of the edge and bit 0 its elevation.
+            const corner = p => (key(p) === keys[i] ? 0 : 2) + (p.y > (lowerY + upperY) / 2 ? 1 : 0);
+            const corners = pair.map(face => vertices(face).map(corner));
+            const shared = corners[0].filter(value => corners[1].includes(value));
+            if (new Set(corners.flat()).size !== 4 || shared.length !== 2 || (shared[0] ^ shared[1]) !== 3) return riserOffsets;
+            pair.forEach(face => walls.add(face));
+        }
+    }
+    if (![...riserOffsets].every(offset => walls.has(offset))) return riserOffsets;
+    // At a shared vertex the probe may see only one of the two cap
+    // triangles. Only include siblings meeting the same crossing.
+    for (const offset of cap) {
+        if (vertices(offset).some(p => Math.hypot(p.x - center.x, p.z - center.z) <= .001)) capOffsets.add(offset);
+    }
+    return walls;
+}
+
+// At an oblique crossing the swept body touches the riser before the
+// center is a radius from the crossing point. Measure proximity to the
+// actual finite face, using the same square end caps as segmentBodyBlocked.
+function stepBodyRange(path, step, vertices) {
+    const { segmentIndex:index, lowerY, from, to, center } = step;
+    const sign = from.y < to.y ? -1 : 1;
+    const outwardTravel = { x:step.direction.x * sign, z:step.direction.z * sign };
+    const edges = [];
+    for (const offset of step.riserOffsets) {
+        const [a, b, c] = vertices(offset);
+        const end = a.x === b.x && a.z === b.z ? c : b;
+        if (end === b && (c.x !== a.x || c.z !== a.z) && (c.x !== b.x || c.z !== b.z)) continue;
+        const dx = end.x - a.x, dz = end.z - a.z, length = Math.hypot(dx, dz);
+        if (!length) continue;
+        const outward = Math.sign(dx * outwardTravel.z - dz * outwardTravel.x);
+        if (!outward) continue;
+        edges.push(p => {
+            const u = ((p.x - a.x) * dx + (p.z - a.z) * dz) / length;
+            const v = ((p.z - a.z) * dx - (p.x - a.x) * dz) / length * outward;
+            return { v, distance:Math.hypot(v, Math.max(0, -u, u - length)) };
+        });
+    }
+    let limit = index;
+    const pad = NAVIGATION_AGENT_RADIUS * Math.SQRT2 + .02;
+    // A grazing crossing must still make progress away from the face. Cap
+    // that contact to four body widths, even along a very long curb.
+    const maxReach = 8 * NAVIGATION_AGENT_RADIUS;
+    for (let i = index + sign; i >= 1 && i < path.length; i += sign) {
+        const near = path[sign > 0 ? i - 1 : i], far = path[sign > 0 ? i : i - 1];
+        if (Math.abs(near.y - lowerY) > .001 || Math.abs(far.y - lowerY) > .001 ||
+            Math.hypot(near.x - center.x, near.z - center.z) > maxReach ||
+            (far.x - near.x) * outwardTravel.x + (far.z - near.z) * outwardTravel.z < -.001 ||
+            !edges.some(project => {
+                const a = project(near), b = project(far);
+                if (a.v < -.001 || b.v < a.v - .001 || a.distance > pad) return false;
+                const t = b.v > pad ? (pad - a.v) / (b.v - a.v) : 1;
+                const reach = Math.hypot(near.x + t * (far.x - near.x) - center.x, near.z + t * (far.z - near.z) - center.z);
+                return reach <= (b.v > a.v ? maxReach : pad);
+            })) break;
+        limit = i;
+    }
+    return [Math.min(index, limit), Math.max(index, limit)];
+}
+
 // A step needs adjacent supported landings and an actual capped riser. Height
 // alone cannot distinguish a legal stair from a wall or overlapping floors.
 function legalStepTransitions(geometry, path) {
@@ -195,14 +304,14 @@ function legalStepTransitions(geometry, path) {
             const middle = (lowerY + upperY) / 2;
             if (intersectsWallTriangle({ ...entry, y:middle }, { ...exit, y:middle }, geometry, offset, 0)) riserOffsets.add(offset);
         }
-        // A quad's two triangles need not both contain the center-line probe.
-        // Include a sibling only when it shares a full edge with a proven
-        // riser and lies in that same bounded face plane.
-        for (const seed of [...riserOffsets]) {
-            const vertices = offset => [0, 1, 2].map(corner => {
-                const vertex = geometry.indices[offset + corner] * 3;
-                return { x:geometry.positions[vertex], y:geometry.positions[vertex + 1], z:geometry.positions[vertex + 2] };
-            });
+        // A single vertical face can be a triangle fan. Follow full-height
+        // diagonals through that plane, stopping at vertical seams so an
+        // adjacent wall cannot inherit clearance.
+        const vertices = offset => [0, 1, 2].map(corner => {
+            const vertex = geometry.indices[offset + corner] * 3;
+            return { x:geometry.positions[vertex], y:geometry.positions[vertex + 1], z:geometry.positions[vertex + 2] };
+        });
+        for (const seed of riserOffsets) {
             const seedVertices = vertices(seed), [a, b, c] = seedVertices;
             const ab = { x:b.x - a.x, y:b.y - a.y, z:b.z - a.z }, ac = { x:c.x - a.x, y:c.y - a.y, z:c.z - a.z };
             const normal = { x:ab.y * ac.z - ab.z * ac.y, y:ab.z * ac.x - ab.x * ac.z, z:ab.x * ac.y - ab.y * ac.x };
@@ -212,7 +321,12 @@ function legalStepTransitions(geometry, path) {
                 const points = vertices(offset);
                 if (Math.abs(Math.min(...points.map(p => p.y)) - lowerY) > .001 || Math.abs(Math.max(...points.map(p => p.y)) - upperY) > .001) continue;
                 if (points.some(p => Math.abs(normal.x * (p.x - a.x) + normal.y * (p.y - a.y) + normal.z * (p.z - a.z)) > magnitude * .001)) continue;
-                if (points.filter(p => seedVertices.some(q => distance(p, q) < .001)).length >= 2) riserOffsets.add(offset);
+                const shared = points.filter(p => seedVertices.some(q => distance(p, q) < .001));
+                if (shared.length !== 2) continue;
+                const [start, end] = shared;
+                if (Math.abs(start.y - end.y) >= rise - .001 && Math.hypot(start.x - end.x, start.z - end.z) > .001) {
+                    riserOffsets.add(offset);
+                }
             }
         }
         if (riserOffsets.size) {
@@ -232,7 +346,10 @@ function legalStepTransitions(geometry, path) {
                 lastSegment = after;
                 if (Math.hypot(b.x - center.x, b.z - center.z) > NAVIGATION_AGENT_RADIUS + .02) break;
             }
-            steps.push({ from, to, center, lowerY, upperY, riserOffsets, capOffsets, firstSegment, lastSegment, segmentIndex:index, direction:{ x:dx, z:dz } });
+            const step = { from, to, center, lowerY, upperY, riserOffsets, capOffsets, firstSegment, lastSegment, segmentIndex:index, direction:{ x:dx, z:dz } };
+            step.bodyOffsets = compactTreadWalls(candidates, vertices, step);
+            [step.bodyFirst, step.bodyLast] = stepBodyRange(path, step, vertices);
+            steps.push(step);
         }
     }
     for (let index = 0; index + 1 < steps.length; index += 1) {
@@ -268,10 +385,13 @@ function legalStepTransitions(geometry, path) {
 }
 
 function stepClearanceForSegment(from, to, steps, segmentIndex) {
-    const riserOffsets = new Set(), capOffsets = new Set();
+    const riserOffsets = new Set(), capOffsets = new Set(), bodyOffsets = new Set();
     let transition = false;
     const dx = to.x - from.x, dz = to.z - from.z, denominator = dx * dx + dz * dz;
     for (const step of steps) {
+        if (segmentIndex >= step.bodyFirst && segmentIndex <= step.bodyLast) {
+            for (const offset of step.bodyOffsets) bodyOffsets.add(offset);
+        }
         if (segmentIndex < step.firstSegment || segmentIndex > step.lastSegment) continue;
         const parameter = denominator ? Math.max(0, Math.min(1, ((step.center.x - from.x) * dx + (step.center.z - from.z) * dz) / denominator)) : 0;
         const separation = Math.hypot(from.x + dx * parameter - step.center.x, from.z + dz * parameter - step.center.z);
@@ -292,7 +412,7 @@ function stepClearanceForSegment(from, to, steps, segmentIndex) {
             }
         }
     }
-    return { riserOffsets, capOffsets, transition };
+    return { riserOffsets, capOffsets, bodyOffsets, transition };
 }
 
 function hasStepClearance(point, geometry, capOffsets, transition = false) {
@@ -424,7 +544,7 @@ function segmentBodyBlocked(from, to, geometry, clearance = null, radius = NAVIG
         { minimumU:length, maximumU:length + radius, start:to, end:to, slope:0, floorY:to.y }
     ] : [{ minimumU:-radius, maximumU:radius, start:from, end:from, slope:0, floorY:from.y }];
     for (const offset of offsets) {
-        if (clearance?.riserOffsets.has(offset) || clearance?.transition && clearance.capOffsets.has(offset)) continue;
+        if (clearance?.riserOffsets.has(offset) || clearance?.bodyOffsets.has(offset) || clearance?.transition && clearance.capOffsets.has(offset)) continue;
         // Cull stacked floors and nearby cells before constructing the sweep.
         const {positions, indices} = geometry;
         const a = indices[offset] * 3, b = indices[offset + 1] * 3, c = indices[offset + 2] * 3;
@@ -565,12 +685,34 @@ export function projectRouteToGeometry(request, path) {
         const parameters = [...surfaceEdgeParameters(from, to, geometry)];
         const boundaryPoints = new Map();
         const pointAt = t => ({ x:from.x + (to.x - from.x) * t, y:from.y + (to.y - from.y) * t, z:from.z + (to.z - from.z) * t });
+        const nearest = point => surfaceYs(point, geometry, true, 1e-7)
+            .sort((a, b) => Math.abs(a - point.y) - Math.abs(b - point.y))[0];
+        // A funnel corner can land exactly on a step. Neither segment then
+        // has an interior edge cut. Keep both heights at that same corner
+        // only when the two landings meet there and bracket the turn.
+        const previous = path[segmentIndex - 2];
+        if (previous && planarLength > .005 && !matchingDrop(previous, from, geometry.offMeshConnections || [])) {
+            const levels = surfaceYs(from, geometry, true, 1e-7);
+            const incoming = Math.hypot(previous.x - from.x, previous.z - from.z);
+            if (levels.length > 1 && incoming > .005) {
+                const t = .005 / incoming;
+                const before = { x:from.x + (previous.x - from.x) * t, y:from.y, z:from.z + (previous.z - from.z) * t };
+                const after = pointAt(.005 / planarLength);
+                const atCorner = y => levels.find(level => Math.abs(level - y) <= .001);
+                const beforeY = atCorner(nearest(before)), afterY = atCorner(nearest(after));
+                const rise = Math.abs(afterY - beforeY);
+                if (rise > .005 && rise <= MAX_NAVIGATION_CLIMB_Z) {
+                    // Preserve the exact XZ and both contact heights. The
+                    // ordinary step proof must still certify the crossing.
+                    projected.at(-1).y = beforeY;
+                    projected.push({ ...from, y:afterY });
+                }
+            }
+        }
         for (const t of [...parameters]) {
             const probe = Math.min(.0001, .001 / Math.max(.001, planarLength), t / 2, (1 - t) / 2);
             const before = pointAt(t - probe);
             const after = pointAt(t + probe);
-            const nearest = point => surfaceYs(point, geometry, true, 1e-7)
-                .sort((a, b) => Math.abs(a - point.y) - Math.abs(b - point.y))[0];
             const beforeY = nearest(before);
             const afterY = nearest(after);
             const continuousRise = Math.hypot(after.x - before.x, after.z - before.z) * Math.sqrt(3);
