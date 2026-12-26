@@ -78,6 +78,98 @@ try{
     assert.equal(await visits.visitDecision(unsigned,other),null);
     assert.equal(await visits.prepareBatch(other,'1.0.27'),null);
     await close(visits);
+    {
+        // New wiki: missing context does not hold back confirmed facts. Exercise a
+        // pre-upgrade held visit and an answer arriving during a lost response.
+        const supports={instanceSupported:true,detailsSupported:true};
+        let sync=await open('supplements');
+        await sync.append([kill,event(2,{visitId:first,quantity:3})]);
+        assert.equal(await sync.prepareBatch(user,'legacy'),null);
+        const original=await sync.prepareBatch(user,'updated',supports);
+        assert.equal(original.events.length,2);
+        assert(original.events.every(row=>row.instance==='unknown'&&!Object.hasOwn(row,'visitId')));
+        assert.equal(sync.status().held,0);
+        const [visit]=await sync.waitingVisits(user);
+        assert.deepEqual(await sync.waitingVisits(other),[]);
+        await sync.decideVisit(visit.id,'normal',user);
+        await close(sync);sync=await open('supplements');
+        assert.deepEqual(await sync.prepareBatch(user,'next',supports),original,'A later decision does not mutate a frozen retry.');
+        await sync.acknowledge(original,user,receipt(original,user,{accepted:[],duplicates:original.events.map(row=>row.id)}));
+        assert.equal(sync.status().acknowledged,2);
+        assert.equal(sync.status().pending,0);
+        assert.equal(sync.status().pendingAnswers,true);
+        assert.equal(await sync.prepareBatch(other,'next',supports),null);
+        assert.equal(await sync.prepareBatch(user,'rollback'),null);
+        const patch=await sync.prepareBatch(user,'updated',supports);
+        assert.equal(patch.operation,'supplement');
+        assert.notEqual(patch.batchId,original.batchId);
+        assert.deepEqual(patch.events,[{id:kill.id,instance:'normal'},{id:event(2).id,instance:'normal'}]);
+        await close(sync);sync=await open('supplements');
+        assert.equal(await sync.prepareBatch(user,'rollback'),null,'A downgraded server never gets a frozen supplement.');
+        assert.deepEqual(await sync.prepareBatch(user,'next',supports),patch);
+        await assert.rejects(sync.acknowledge(patch,user,receipt(patch,other)));
+        await assert.rejects(sync.acknowledge(patch,user,receipt(patch,user,{accepted:[kill.id]})));
+        await sync.acknowledge(patch,user,receipt(patch));
+        assert.equal(sync.status().pendingAnswers,false);
+        assert.equal(sync.status().acknowledged,2,'Answers never increase observation counts.');
+        assert.equal((await sync.append([kill],user)).duplicates,1);
+        await sync.append([event(3,{visitId:second}),event(4,{visitId:second})],user);
+        const unanswered=await sync.prepareBatch(user,'updated',supports);
+        await sync.acknowledge(unanswered,user,receipt(unanswered,user,{accepted:[event(3).id],conflicts:[event(4).id]}));
+        const [later]=await sync.waitingVisits(user);
+        await sync.decideVisit(later.id,'unknown',user);
+        assert.deepEqual(await sync.waitingVisits(user),[]);
+        assert.equal(await sync.prepareBatch(user,'next',supports),null);
+        await close(sync);sync=await open('supplements');
+        const [deferred]=await sync.waitingVisits(user,true);
+        assert(deferred.deferred);
+        await assert.rejects(sync.decideVisit(deferred.id,'raid',other));
+        await sync.decideVisit(deferred.id,'raid',user);
+        const delayed=await sync.prepareBatch(user,'next',supports);
+        assert.deepEqual(delayed.events,[{id:event(3).id,instance:'raid'}],'Rejected or conflicting originals never create answers.');
+        await sync.acknowledge(delayed,user,receipt(delayed,user,{accepted:[],duplicates:[event(3).id]}));
+        assert.equal(sync.status().acknowledged,3);
+        await sync.append([event(5,{visitId:third,zone:'',npc:'',sourceKind:'unknown',server:''})],user);
+        const unsourced=await sync.prepareBatch(user,'updated',supports);
+        await sync.acknowledge(unsourced,user,receipt(unsourced));
+        const [gap]=await sync.missingDetails(user);
+        assert.deepEqual(gap.missing,['zone','npc','server','tier']);
+        assert.deepEqual(await sync.missingDetails(other),[]);
+        for(const fields of [{},{id:gap.id},{npc:' '},{tier:11},{instance:'raid'},{sourceKind:'explicit-corpse'},{characterName:'Private'},{quantity:9}]){
+            await assert.rejects(sync.addDetails(user,gap.id,fields));
+        }
+        await assert.rejects(sync.addDetails(other,gap.id,{tier:0}));
+        await sync.addDetails(user,gap.id,{zone:'Fixture Vale',tier:0});
+        const more=await sync.prepareBatch(user,'updated',supports);
+        assert.deepEqual(more.events,[{id:gap.id,zone:'Fixture Vale',tier:0}]);
+        assert.equal(await sync.prepareBatch(user,'partial',{instanceSupported:true}),null);
+        await sync.decideVisit((await sync.waitingVisits(user))[0].id,'raid',user);
+        await close(sync);sync=await open('supplements');
+        assert.deepEqual(await sync.prepareBatch(user,'updated',supports),more);
+        await sync.acknowledge(more,user,receipt(more));
+        const separate=await sync.prepareBatch(user,'updated',supports);
+        assert.deepEqual(separate.events,[{id:gap.id,instance:'raid'}]);
+        await sync.acknowledge(separate,user,receipt(separate));
+        assert.deepEqual((await sync.missingDetails(user))[0].missing,['npc','server']);
+        await assert.rejects(sync.addDetails(user,gap.id,{tier:1}));
+        await sync.addDetails(user,gap.id,{npc:'Fixture NPC',server:'Fixture'});
+        const finalAnswer=await sync.prepareBatch(user,'updated',supports);
+        await sync.acknowledge(finalAnswer,user,receipt(finalAnswer));
+        assert.equal(sync.status().acknowledged,4);
+        assert.deepEqual(await sync.missingDetails(user),[]);
+        assert.equal(await sync.prepareBatch(user,'updated',supports),null);
+        assert.equal(inspect(sync,db=>db.prepare('SELECT COUNT(*) AS n FROM observation_answers').get().n),0);
+        await sync.append([event(7,{visitId:first})],null);
+        const signedOut=await sync.prepareBatch(user,'updated',supports);
+        assert.equal(signedOut.events[0].instance,'unknown','Signing out during a visit cannot inherit an account decision.');
+        await sync.acknowledge(signedOut,user,receipt(signedOut));
+        const [segment]=await sync.waitingVisits(user);
+        assert.deepEqual(await sync.waitingVisits(other),[]);
+        await sync.decideVisit(segment.id,'raid',user);
+        assert.equal(await sync.visitDecision(first,user),'normal','The signed-in part retains its original decision.');
+        assert.deepEqual((await sync.prepareBatch(user,'updated',supports)).events,[{id:event(7).id,instance:'raid'}]);
+        await close(sync);
+    }
     // Recreate a schema-1 SQLite file with a prepared retry and a second,
     // unprepared report. Neither has enough information to infer a visit.
     const before=await open('pre-visit-storage');

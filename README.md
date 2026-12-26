@@ -536,15 +536,22 @@ Use **Settings → Updates and wiki → Drop observations → Log in to wiki**
 inside EoZ; logging into a separate browser does not sign the app in. Startup
 does not open a login popup. Network failures retain records and retry later.
 
-New reports are grouped by **zone visit**. EoZ recognizes explicit entry
-labels such as `(Raid)`. For an unmarked visit, the first eligible kill or
-loot report brings up **Was this a raid instance?** Use the time to identify
-the visit. **Normal** and **Raid** label all its reports, including later
-kills and loot. **Unsure** lets EoZ send them with the instance marked unknown.
-Leaving the question unanswered keeps them on your computer, even after a
-restart. **Next visit** lets you answer another question first. Once you
-answer, uploads resume automatically when signed in. A new visit to the
-same zone gets its own choice. Large visits may take several batches.
+On a wiki that supports follow-up details, eligible kills and loot sync
+automatically even if you leave **Was this a raid instance?** unanswered.
+**Normal** or **Raid** labels the whole visit, including reports already
+sent. An explicit `(Raid)` entry needs no question. **Unsure** saves the
+question for later. Use **Review saved visits** in **Contribute** or Drop
+observations settings to come back to it. **Next visit** switches questions.
+Each trip has its own answer. Older wikis wait for a choice before uploading
+an unmarked visit. Unsure sends those reports as unknown.
+
+If a delivered report is missing its zone or loot source, open **Contribute →
+Discovery queue → Add missing report details**. Enter only what you know.
+You can also supply a missing server or item tier there. Saving adds those
+details to the original report without counting another kill or drop.
+An NPC name alone cannot establish a corpse drop. Confirmed source-only
+tasks clear automatically. Missing articles, stats and personal edits stay
+in the queue for review.
 
 New reports use base item and zone names. Drops groups The Ruins of Sebilis under Old Sebilis.
 When the log includes Solo or Group, new reports preserve that label.

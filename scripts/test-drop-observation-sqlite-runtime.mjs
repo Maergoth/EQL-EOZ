@@ -70,6 +70,25 @@ async function native({root,temporary,renderer,packaged,expectedVersion,expected
         assert.equal(newest.events.length,100);assert.equal(newest.events[0].id,'runtime-event-1199');assert(Buffer.byteLength(JSON.stringify(newest))<=262144);
         assert.equal(digest(await fs.readFile(legacy.file)),digest(original),'Legacy source remains byte-identical after migration and restart');
         await reopened.close();reopened=null;
+        const answers=path.join(temporary,'answers'),options={instanceSupported:true,detailsSupported:true};
+        reopened=new SQLiteDropObservationStorage({directory:answers,now:()=>now,id});await reopened.initialize();
+        await reopened.append([event(33,{visitId:'a'.repeat(32),zone:''})],user);
+        const facts=await reopened.prepareBatch(user,expectedVersion,options);
+        assert.equal(facts.events[0].instance,'unknown');
+        await reopened.acknowledge(facts,user,receipt(facts));
+        const [gap]=await reopened.missingDetails(user),[visit]=await reopened.waitingVisits(user);
+        await reopened.addDetails(user,gap.id,{zone:'Synthetic Vale',tier:0});
+        await reopened.decideVisit(visit.id,'normal',user);
+        const followUp=await reopened.prepareBatch(user,expectedVersion,options);
+        assert.equal(followUp.operation,'supplement');
+        assert.deepEqual(followUp.events,[{id:gap.id,zone:'Synthetic Vale',tier:0,instance:'normal'}]);
+        await reopened.close();
+        reopened=new SQLiteDropObservationStorage({directory:answers,now:()=>now,id});await reopened.initialize();
+        assert.deepEqual(await reopened.prepareBatch(user,expectedVersion,options),followUp);
+        await reopened.acknowledge(followUp,user,receipt(followUp));
+        assert.equal(reopened.status().acknowledged,1);
+        assert.equal(reopened.status().pendingAnswers,false);
+        await reopened.close();reopened=null;
         console.log(JSON.stringify({ok:true,packaged,version:expectedVersion,electron:process.versions.electron,node:process.versions.node,sqlite:process.versions.sqlite,rendererSandboxed:renderer,mainHeartbeat:beats,legacyBackupVerified:true,immutableBatchVerified:true,accountIsolationVerified:true,restartPending:200,newestFirstVerified:true}));
     }finally{if(heartbeat)clearInterval(heartbeat);await reopened?.close();await store?.close();window?.destroy();clearTimeout(watchdog);}
     app.quit();

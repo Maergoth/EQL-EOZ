@@ -7,6 +7,21 @@ const token=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{8,120}$/.test(value)
 function account(value){if(!object(value)||!Number.isSafeInteger(value.id)||value.id<1||typeof value.name!=='string'||!value.name.trim()||value.name.length>255||/[\u0000-\u001f\u007f]/.test(value.name))throw Error('A named wiki account is required.');return{id:value.id,name:value.name};}
 const sameAccount=(a,b)=>Boolean(a&&b&&a.id===b.id&&a.name===b.name);
 function normalizeCharacterName(value){if(typeof value!=='string'||!value.trim()||Array.from(value).length>120||/[\u0000-\u001f\u007f/\\]|[a-z]:|[\uD800-\uDFFF]/iu.test(value))throw Error('Invalid public observation character name.');return value.trim();}
+const DETAIL_FIELDS=['zone','npc','tier','server'];
+function validateSupplement(event,allowed){
+    if(!object(event)||!token(event.id)||Object.keys(event).length<2)throw Error('Choose a missing detail.');
+    for(const [key,value] of Object.entries(event)){
+        if(key==='id')continue;
+        if(!allowed.includes(key))throw Error('Unsupported observation detail.');
+        if(key==='instance'){
+            if(!['normal','raid'].includes(value))throw Error('Choose Normal or Raid.');
+        }else if(key==='tier'){
+            if(!Number.isInteger(value)||value<0||value>10)throw Error('Tier must be between 0 and 10.');
+        }else if(!DETAIL_FIELDS.includes(key)||typeof value!=='string'||!value.trim()||value!==value.trim()||
+            value.length>(key==='server'?80:230)||/^(unknown$|an? area where\b)|[\u0000-\u001f\u007f<>{}\[\]|\\]|:\/\//i.test(value))throw Error('Invalid observation detail.');
+    }
+    return event;
+}
 function normalizeObservation(value,{now=Date.now()}={}){
     if(!object(value)||Object.keys(value).some(key=>!FIELDS.includes(key))||!token(value.id)||!['kill','loot'].includes(value.kind))throw Error('Invalid observation event.');
     if(typeof value.observedAt!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(value.observedAt))throw Error('Invalid observation time.');
@@ -73,4 +88,4 @@ class DropObservationStorage{
     recordAttempt({success=false,error=null,delayMs=HOUR,retryAfterMs=0}={}){return this.mutate(draft=>{const at=this.now();draft.lastAttemptAt=at;if(success){draft.lastSuccessAt=at;draft.failures=0;draft.lastError=null;draft.nextAttemptAt=at+Math.max(0,delayMs);}else{draft.failures=Math.min(24,draft.failures+1);draft.lastError=typeof error==='string'?error.slice(0,300):'Observation upload is unavailable; pending data was retained.';draft.nextAttemptAt=at+Math.max(Math.min(60,2**Math.min(6,draft.failures-1))*60000,Math.min(24*HOUR,Math.max(0,retryAfterMs)));}return{nextAttemptAt:draft.nextAttemptAt};});}
     async close(){this.accepting=false;await this.chain;}
 }
-module.exports={DropObservationStorage,normalizeObservation,normalizeCharacterName,sameAccount,account,HOUR,MAX_FILE_BYTES,MAX_RECORDS,MAX_RECEIPTS};
+module.exports={DropObservationStorage,normalizeObservation,normalizeCharacterName,sameAccount,account,HOUR,MAX_FILE_BYTES,MAX_RECORDS,MAX_RECEIPTS,DETAIL_FIELDS,validateSupplement};

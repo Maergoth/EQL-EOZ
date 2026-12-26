@@ -107,6 +107,11 @@
 .contribution-sidebar [data-pages]{padding:5px 6px;border-radius:5px}
 .contribution-sidebar [data-pages][aria-pressed=true]{background:var(--panel2);box-shadow:inset 0 0 0 1px var(--line);color:var(--gold2)}
 .contribution-sidebar summary{cursor:pointer}
+.report-gaps{margin:8px 0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);overflow-wrap:anywhere}
+.report-gaps summary{color:var(--gold2);font-weight:600}
+.report-gaps label{display:grid;gap:4px;margin:8px 0}
+.report-gaps input{min-width:0;width:100%}
+.report-gaps [role=status]{color:var(--muted);font-size:.9em}
 
 #contribution-workspace .contribution-filters label.check-control{margin:7px 0;gap:7px;font-size:.9em}.contribution-filter-count{margin-left:auto;color:var(--muted)}
 #contribution-workspace .contribution-manual{margin:8px 0}.contribution-queue-type{color:var(--gold2)!important}

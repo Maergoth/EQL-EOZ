@@ -790,6 +790,27 @@ schema validators and migration contract. This is a separate data API, not artic
 New reports use the base item, the canonical base zone where known and
 `instance: 'unknown'`. The ID still uses the original observed item spelling.
 Previously prepared batches retain their original payloads for exact retry.
+The existing authenticated `operation=status` may advertise
+`limits.supplementFields`. With `instance` support, send confirmed facts
+even for unanswered visits. Without it, retain the legacy choice gate and
+park supplements until the server supports them. Never change the operation
+on a retry. [Wiki API contract and examples](https://github.com/Maergoth/EQLWiki/blob/staging/docs/CLIENT_API.md#adding-missing-details).
+
+SQLite schema 3 adds an operation discriminator and an account-bound answer
+queue. On acknowledgment, retain an event reference for unresolved visits.
+For missing zones or absent loot sources, retain a short local label, time
+and missing field names. The user may also fill a missing server and loot
+tier on those cards. A late answer goes in a fresh `operation=supplement`
+batch with original event IDs. Timeouts retain both the operation and the
+exact payload. Success clears only acknowledged fields. These batches share
+the normal rate budget and never increment the delivered observation count.
+No local visit ID, file path or character name belongs in a supplement.
+
+Run `node tests/wiki-observations.mjs`, `node tests/drop-observation-sqlite.mjs`,
+`node tests/drop-observation-drain.mjs`, `node tests/drop-observation-settings.mjs`
+and `node tests/automatic-source-results.mjs` for both capability paths, late
+answers, account changes, frozen retries and independent article work.
+
 For Sebilis, `zoneTitle` identifies Old Sebilis while `zone` retains the
 logged label. `LogContext` keeps that label through a self `/who` refresh
 or a bounded prefix restore until the current visit changes. The collector

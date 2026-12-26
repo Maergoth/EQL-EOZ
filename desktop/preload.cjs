@@ -116,6 +116,8 @@ contextBridge.exposeInMainWorld('eyeOfZommObservations',{
     status:()=>ipcRenderer.invoke('eye-of-zomm:observations','status'),
     collect:events=>ipcRenderer.invoke('eye-of-zomm:observations','collect',{events}),
     waitingVisits:()=>ipcRenderer.invoke('eye-of-zomm:observations','waiting-visits'),
+    missingDetails:(before=null)=>ipcRenderer.invoke('eye-of-zomm:observations','missing-details',before),
+    addDetails:(id,fields)=>ipcRenderer.invoke('eye-of-zomm:observations','add-details',{id,fields}),
     decideVisit:(id,decision)=>ipcRenderer.invoke('eye-of-zomm:observations','decide-visit',{id,decision}),
     configure:value=>ipcRenderer.invoke('eye-of-zomm:observations','configure',value)
 });

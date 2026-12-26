@@ -19,7 +19,11 @@ try{
         assert(batch.events.length<=100);assert(Buffer.byteLength(JSON.stringify(batch))<=262144);submitted.push(structuredClone(batch));
         if(mode==='offline')throw Error('Synthetic network timeout');
         if(failureCode)throw Object.assign(Error('Synthetic wiki refusal'),{code:failureCode});
-        for(const row of batch.events){assert(!seen.has(row.id),'Confirmed rows are never submitted twice');seen.add(row.id);}return receipt(batch);
+        for(const row of batch.events){
+            if(batch.operation==='supplement'){assert(seen.has(row.id));continue;}
+            assert(!seen.has(row.id),'Confirmed rows are never submitted twice');seen.add(row.id);
+        }
+        return receipt(batch);
     }};
     host=new DropObservationHost({electron:{ipcMain:{handle:(channel,handler)=>handlers.set(channel,handler),removeHandler:channel=>handlers.delete(channel)}},origin:'http://127.0.0.1:1234',getMainWindow:()=>main,stateDir:directory,client,version:'1.0.13',now:()=>now,autoStart:false,isFeatureEnabled:()=>feature,startupAccountReady:startup.ready});
     await host.ready;const invoke=handlers.get(CHANNEL),sender={sender:main.webContents,senderFrame:main.webContents.mainFrame};
@@ -90,6 +94,31 @@ try{
     assert(host.status().nextAttemptAt>=now+minute,'An answer cannot waive the minute floor');
     now=host.status().nextAttemptAt;await host.tick();assert.equal(submitted.length,beforeChoice+1);
     assert(submitted.at(-1).events.every(row=>row.instance==='raid'&&!('visitId' in row)));
+    const legacyStatus=client.observationStatus,delivered=[];
+    main.webContents.send=(_channel,state)=>{if(state.reportedIds)delivered.push(...state.reportedIds);};
+    client.observationStatus=async()=>{
+        const status=await legacyStatus();
+        status.limits.supplementFields=['instance','zone','npc','server','tier'];
+        return status;
+    };
+    const currentVisit='a'.repeat(32);
+    await invoke(sender,'collect',{events:[{...event(98100),visitId:currentVisit},{...event(98101),visitId:currentVisit,zone:''}]});
+    now=host.status().nextAttemptAt;await host.tick();
+    assert.equal(host.status().pending,0,'Negotiating support releases unanswered visits.');
+    assert.deepEqual(delivered,[event(98100).id],'Only confirmed and fully sourced reports can resolve a source task.');
+    assert(submitted.at(-1).events.every(row=>row.instance==='unknown'));
+    const count=host.status().acknowledged;
+    const [gap]=await invoke(sender,'missing-details',null);
+    assert.deepEqual(gap.missing,['zone','tier']);
+    await invoke(sender,'add-details',{id:gap.id,fields:{zone:'Fixture Vale',tier:0}});
+    const [open]=await invoke(sender,'waiting-visits');
+    await invoke(sender,'decide-visit',{id:open.id,decision:'normal'});
+    now=host.status().nextAttemptAt;await host.tick();
+    assert.equal(submitted.at(-1).operation,'supplement');
+    assert.deepEqual(submitted.at(-1).events,[{id:delivered[0],instance:'normal'},{id:gap.id,zone:'Fixture Vale',tier:0,instance:'normal'}]);
+    assert.equal(host.status().acknowledged,count);
+    assert.deepEqual(await invoke(sender,'missing-details',null),[]);
+    assert.deepEqual(await invoke(sender,'waiting-visits'),[]);
     const anotherOwner={id:71,name:'Other Synthetic Observer'};await host.storage.append([event(92000)],anotherOwner);now+=3600000;await host.storage.requestSoon(0,{owner});const wrongAccountCalls=submitted.length;await host.tick();assert.equal(submitted.length,wrongAccountCalls);assert.equal(host.status().pending,1);assert.match(host.status().error,/original account/,'Pending records bound to a different account explain the required sign-in without rebinding');assert.equal(await host.storage.pendingForAccount(anotherOwner),1);
     await host.close();host=null;
     console.log(`Observation drain: 10,052 durable records in 101 bounded batches over ${cycles} simulated minutes; frozen retry/newest-first ordering, startup account gate, offline retry, opt-out, feature stop and paced login passed.`);

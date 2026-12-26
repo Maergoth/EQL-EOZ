@@ -23,10 +23,18 @@ confirmed subset can become a verified automatic contribution. Preserve original
 drafts and manual work when a review expires or fails.
 
 Zone entry with an explicit raid suffix establishes raid context. When
-the entry has no such label, the optional observation queue holds new reports
-by visit. A Normal or Raid answer also scopes matching, unedited local draft
+the entry has no such label, the optional observation queue sends reports
+as unknown when the wiki supports instance supplements. Older servers still
+require a choice. A Normal or Raid answer also scopes matching, unedited local draft
 facts for a fresh check. It cannot change another visit's facts, edit a
-prepared plan or authorize publication. Unsure releases only the reports.
+prepared plan or authorize publication. Unsure saves the question for later.
+
+An accepted or duplicate explicit corpse observation with a zone can resolve
+the matching untouched source task. Exported positive reports for the exact
+item, monster, zone and instance can also resolve that gap on catalog refresh.
+Keep other sources, new-page work, independent verification tasks and protected
+edits. Report delivery cannot generate a page-edit receipt. A separate optional
+form in the sidebar fills missing details using the original observation ID.
 
 During local discovery of a source with unknown instance,
 `contribution-reasons.js` can suppress an already documented ordinary drop
