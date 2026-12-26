@@ -5,6 +5,12 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.1.14 - More reliable paths across steps and curbs
+
+- Find path now handles small platforms, angled curbs and turns at the edge of a step.
+- Routes from the South Qeynos dock now reach both North Qeynos exits and the boat.
+- The viewer still checks walls, headroom and floor support. If the character cannot fit on a ledge, the destination marker stays visible.
+
 ## 1.1.13 - Wiki sync, offline access and saved drafts
 
 - Your existing wiki login now works for direct, verified catalog downloads. Signed-out players keep the public feed. Check Settings → Updates and wiki for your source and local cache status.

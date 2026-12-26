@@ -1,5 +1,7 @@
 # Eye of Zomm implementation status
 
+1.1.14 preserves both floor heights at a step corner and checks body clearance along the crossed face. The shared route validator recognizes closed platforms and triangulated curbs. Walls and unsupported gaps still block a route.
+
 1.1.13 includes direct wiki downloads, encrypted offline catalogs and app updates independent of wiki login. Saved drafts wait for an in-flight local catalog read before making a review snapshot. The existing live proof and change checks still apply.
 
 1.1.12 carries the 1.1.11 download changes and coalesces duplicate map startup requests until the first load settles. An explicit retry is still available afterward.

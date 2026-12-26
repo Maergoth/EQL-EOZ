@@ -1,5 +1,9 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## `v1.1.14` More reliable paths across steps and curbs
+
+- In South Qeynos, use `/loc` at the dock and choose **Find path** for North Qeynos and the boat. Check the remaining distance and direction, then move along the route and repeat `/loc`. Verify that a wall or an unsupported ledge still blocks the line.
+
 ## `v1.1.13` Wiki sync, offline access and saved drafts
 
 - Run the download and map checks below. Reopen a saved monster draft and request a preview as soon as it appears. Check previously published drops in the preview. Changing the draft during the read must still invalidate the review.

@@ -2,6 +2,26 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.14",
+  "title": "More reliable paths across steps and curbs",
+  "changes": [
+    "Find path now handles small platforms, angled curbs and turns at the edge of a step.",
+    "Routes from the South Qeynos dock now reach both North Qeynos exits and the boat."
+  ],
+  "steps": [
+    {
+      "title": "Find a path from the dock",
+      "image": "1.1.14/route",
+      "view": "map",
+      "action": "Open Live Map",
+      "copy": "Type /loc in game, then open Live Map. In South Qeynos, enter “to North Qeynos” under Navigate to and select Find path.",
+      "alt": "The South Qeynos map toolbar shows a route to North Qeynos with 850 units remaining and a turn to the left.",
+      "caption": "Use /loc again as you move to update your directions. If a destination sits on a narrow ledge, try a nearby point on open ground.",
+      "imageSha256": "4cbe2dc33ecf0de3b9b175bc10fb05ad4362fe0cf7822041b031107c0161aae1"
+    }
+  ]
+},
+{
   "version": "1.1.13",
   "title": "Wiki sync, offline access and saved drafts",
   "changes": [

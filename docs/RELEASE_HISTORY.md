@@ -1,5 +1,11 @@
 # Browsable release history
 
+The 1.1.14 Windows Electron capture shows the Live Map controls after a successful route from South Qeynos. It used an isolated profile, a synthetic log, the public catalog and local map files. Outbound traffic and clipboard writes were disabled. Only the controls appear in the image.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.14/route.png` | 1587 × 264 | `4cbe2dc33ecf0de3b9b175bc10fb05ad4362fe0cf7822041b031107c0161aae1` |
+
 The 1.1.13 Windows Electron captures use disposable profiles. The sync panel
 uses the signed public snapshot and a simulated wiki login. The review
 uses a loopback wiki with synthetic pages after restarting the workspace.

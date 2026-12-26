@@ -1,5 +1,7 @@
 # Eye of Zomm contributor handoff
 
+For 1.1.14 run `node tests/route-step-clearance.mjs` and `node tests/recast-corpus.mjs`. The [South Qeynos checks](ROUTE_REJECTION_AUDIT.md#south-qeynos-dock-and-exits) cover the shared validator used by Live Map and the wiki viewer.
+
 For 1.1.13 run `node tests/discovery-review-lease.mjs` and `npm run test:capture-workspace` to cover review during a catalog read and published loot after draft removal. Follow the release signing procedure linked below.
 
 For 1.1.12 verify the single startup request with `node tests/embedded-viewer-startup.mjs` and `npm run test:map-overlay-3d`. For the 1.1.11 changes run `node tests/dataset-handoff.mjs` and follow [the signed release procedure](../server/DOWNLOADS.md) after publishing installers. Keep the public dataset branch and access policy unchanged until a separate migration is approved.
