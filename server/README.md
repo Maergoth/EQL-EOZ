@@ -114,7 +114,13 @@ $HOME/private-cache/mediawiki/eoz-dataset/manifest.json
 $HOME/private-cache/mediawiki/eoz-dataset/eqlwiki-eye-of-zomm-data.json.gz
 ```
 
-Those are the only two generated files needed by the desktop app. If you want to inspect or transfer the initial dataset manually, download those two files. There is no need to download `public_html`, `LocalSettings.php`, database credentials, uploads, or the entire hosting account.
+Those are the only two generated files needed by the desktop app. For GitHub
+publication, use `eoz-sync-github.sh` with the deployed wiki. It renders
+[robots.txt](https://eqlwiki.com/robots.txt) locally and copies the public
+[CLAUDE.md](https://eqlwiki.com/CLAUDE.md) from the wiki root. Both ask agents
+to stop before collecting information for a paywall. Keep this repository's
+[copy](../CLAUDE.md) aligned with the public notice. The signed download and
+pack checksum still cover the same data.
 
 ## One-time GitHub deploy-key setup
 
@@ -152,6 +158,8 @@ That performs a complete rebuild, validates it, compresses it, and force-replace
 ```text
 manifest.json
 eqlwiki-eye-of-zomm-data.json.gz
+robots.txt
+CLAUDE.md
 ```
 
 The force push is intentional and limited to the `dataset` branch. Keeping the branch at one commit prevents repeated binary snapshots from bloating repository history.
