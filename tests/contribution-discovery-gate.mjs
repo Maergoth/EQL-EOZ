@@ -48,11 +48,30 @@ for(const mutate of [gate=>gate.clear(),()=>{pack={...pack,meta:{version:'synthe
     const unrelated={...first,item:'Another Gem'},wrong={...item,relations:[unrelated]},other=createContributionDiscoveryGate({verify:async()=>proof({canonicalTitle:item.name,reasons:['missing-source'],confirmedRelations:[unrelated]}),getPack:()=>pack,now:()=>clock});await other.check(wrong);assert.equal(other.project(wrong),null,'A confirmed fact for another primary item cannot expose this item or borrow its source');other.dispose();
 }
 
+{
+    const zones=[{name:'Raid Vale'},{name:'Plain Vale'}];
+    const mixedPack={...pack,zones,wikiRelationshipCoverage:{'Raid Vale':{kind:'zone',hasRaidHeader:true},'Plain Vale':{kind:'zone',hasRaidHeader:false}}};
+    const item='Mixed Gem',relations=['Raid Vale','Plain Vale','Plain Vale'].map((zone,i)=>({
+        type:'drop-source',name:'Keeper '+i,item,zone,instance:i===2?'raid':'unknown',evidence:'explicit-corpse'
+    }));
+    const draft={...candidate,kind:'item',name:item,title:item,instance:'raid',zone:'Raid Vale',reasons:['missing-source'],relations};
+    let reviewed;
+    const gate=createContributionDiscoveryGate({getPack:()=>mixedPack,now:()=>clock,review:async request=>{
+        reviewed=request.relations;
+        return proof({canonicalTitle:item,reasons:['missing-source'],confirmedRelations:reviewed});
+    }});
+    await gate.check(draft,{interactive:true});
+    assert.deepEqual(reviewed.map(row=>row.instance),['raid','normal','raid'],'A raid choice cannot leak to an ordinary zone or overwrite an explicit label');
+    assert.equal(gate.project(draft).relations.length,3);
+    assert.deepEqual(relations.map(row=>row.instance),['unknown','unknown','raid']);
+    gate.dispose();
+}
+
 const original={FormData:globalThis.FormData,document:globalThis.document,window:globalThis.window,discovery:globalThis.eyeOfZommDiscovery};
 clock=Date.now();
-async function workspace({verify,wikiForPack=()=>({}),manual=false,seed=true,active=true,itemName='',instance='normal',knownLoot=null,openWikiPage=null,onNotice=null}={},run){
+async function workspace({verify,wikiForPack=()=>({}),manual=false,seed=true,active=true,itemName='',instance='normal',knownLoot=null,raidHeader=true,openWikiPage=null,onNotice=null}={},run){
     const dom=new JSDOM('<section class="view '+(active?'is-active':'')+'"><div id="contribution-workspace"></div></section><section class="view"><div id="character-workspace"></div></section><div id="capture-settings"></div>',{url:'http://127.0.0.1/',pretendToBeVisual:true});Object.assign(globalThis,{FormData:dom.window.FormData,document:dom.window.document,window:dom.window});
-    const data=new Map(),storage={getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key)},pack={meta:{version:'synthetic-workspace',sample:false,wikiEntitiesComplete:true},items:[],npcs:[],zones:[{name:'Synthetic Vale'}],wikiEntities:{items:[],npcs:[],zones:['Synthetic Vale'],titles:['Synthetic Vale']}};
+    const data=new Map(),storage={getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key)},pack={meta:{version:'synthetic-workspace',sample:false,wikiEntitiesComplete:true},items:[],npcs:[],zones:[{name:'Synthetic Vale'}],wikiRelationshipCoverage:{'Synthetic Vale':{kind:'zone',schemaVersion:1,hasRaidHeader:raidHeader}},wikiEntities:{items:[],npcs:[],zones:['Synthetic Vale'],titles:['Synthetic Vale']}};
     if(knownLoot){pack.items.push({name:knownLoot.item,dropSources:[]});pack.npcs.push({name:knownLoot.npc,zone:'Synthetic Vale'});}
     const queue=createContributionQueue({storage,getPack:()=>pack}),draft=seed?queue.add(itemName?{kind:'item',name:itemName,zone:candidate.zone,instance,fields:{hp:12}}:{kind:'npc',name:candidate.name,zone:candidate.zone,instance,fields:{level:42},relations:[fact]},manual):null,shows=[],notices=[],navigations=[];
     globalThis.eyeOfZommDiscovery={show:async value=>{shows.push(value);return value;},action:async()=>({})};
@@ -63,6 +82,30 @@ async function workspace({verify,wikiForPack=()=>({}),manual=false,seed=true,act
 }
 await workspace({},async({draft,view,rows,editor,navigations})=>{assert.equal(rows().length,0);assert.equal(editor(),null);view.openContribution(draft.id);assert.equal(editor(),null);assert.deepEqual(navigations,[],'A hidden legacy draft cannot be opened by its stale ID');});
 await workspace({manual:true},async({rows,editor})=>{assert.equal(rows().length,1);assert(editor(),'Manual new-page creation works without live admission API');});
+{
+    let request;
+    const wikiForPack=pack=>{
+        pack.zones.push({name:'Raid Vale',aliases:['Raid Alias']});
+        pack.wikiRelationshipCoverage['Raid Vale']={kind:'zone',hasRaidHeader:true};
+        return {preparePlan:async payload=>{request=payload;return {id:'manual-check',pages:[],blockers:[]};}};
+    };
+    await workspace({manual:true,instance:'unknown',raidHeader:false,wikiForPack},async({dom,editor,data})=>{
+        await tick();
+        dom.window.HTMLElement.prototype.scrollIntoView=()=>{};
+        const choice=()=>editor().querySelector('[data-raid-choice]');
+        const changeZone=zone=>{const input=editor().elements.zone;input.value=zone;input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));};
+        assert(choice().hidden);
+        changeZone('Raid Alias');assert(!choice().hidden);
+        changeZone('Raid');assert(choice().hidden,'A partial zone name cannot enable the raid question');
+        changeZone('Synthetic Vale');assert(choice().hidden);
+        editor().querySelector('[data-field-key="location"] input').value='1, 2, 3';
+        assert(editor().checkValidity());
+        editor().requestSubmit();await tick();
+        assert.equal(request?.candidate.zone,'Synthetic Vale');
+        assert.equal(request?.candidate.instance,'normal','An ordinary section can be previewed without a raid question');
+        assert.equal(JSON.parse(data.get('eql-eye-of-zomm-contributions-v1')).candidates[0].instance,'unknown','Preview placement cannot label a visit');
+    });
+}
 {
     let network=0;
     await workspace({seed:false,knownLoot:{item:'Old Blade',npc:'Test Keeper'},wikiForPack:()=>({reviewDiscovery(){network++;}})},async({dom,rows,editor})=>{
@@ -107,13 +150,20 @@ for(const [instance,expected] of [['normal','missing'],['raid','missing'],['norm
         return {verifyDiscovery:value=>verifier.check(value),reviewDiscovery:value=>review=verifier.check(value,{allowNetwork:true})};
     };
     try{
-        await workspace({seed:false,knownLoot:{item,npc},wikiForPack,openWikiPage:title=>opened.push(title),onNotice:options=>notice=options},async({dom,data,view,editor,notices})=>{
+        await workspace({seed:false,knownLoot:{item,npc},raidHeader:instance==='raid',wikiForPack,openWikiPage:title=>opened.push(title),onNotice:options=>notice=options},async({dom,data,view,editor,notices})=>{
             const at=Date.now(),document=dom.window.document;
             view.consumeLog({type:'loot',item,source:npc,sourceEvidence:{kind:'explicit-corpse'},at},{live:true,at,zone,cursor:1});await tick();
             const saved=()=>JSON.parse(data.get('eql-eye-of-zomm-contributions-v1')).candidates.find(row=>row.kind==='item');
             assert.equal(saved().instance,'unknown');assert.equal(editor(),null);assert.deepEqual(reads,[]);
             const row=document.querySelector('[data-contribution-row-id]');
             assert(row.textContent.includes(npc)&&row.textContent.includes(zone),'Show which relationship is being checked');
+            assert.equal(Boolean(row.querySelector('[data-review-instance="raid"]')),instance==='raid');
+            if(instance==='normal'){
+                assert.equal(row.querySelector('[data-review-gap]').textContent,'Check live wiki');
+                row.querySelector('[data-select-observation]').click();
+                assert(!document.querySelector('[data-observation-details] [data-review-instance="raid"]'));
+                assert.deepEqual(reads,[]);
+            }
             row.querySelector(`[data-review-instance="${instance}"]`).click();await tick();
             assert.equal((await review).state,expected);await tick();
             assert.deepEqual(reads,[item,npc]);assert.deepEqual(opened,[]);
@@ -130,6 +180,7 @@ for(const [instance,expected] of [['normal','missing'],['raid','missing'],['norm
                 notice.onAction();assert.deepEqual(opened,[npc]);return;
             }
             assert.equal(editor().elements.raid.checked,instance==='raid');
+            assert.equal(editor().querySelector('[data-raid-choice]').hidden,instance!=='raid');
             assert(editor().querySelector('[data-source-instance]').textContent.includes(instance==='raid'?'Raid Zone':'Normal Zone'));
             assert.equal(saved().instance,instance);assert.equal(saved().sources[0].instance,'unknown');
             assert.equal(saved().relations.find(fact=>fact.type==='drop-source').instance,'unknown');
@@ -247,7 +298,7 @@ for(const [instance,expected] of [['normal','missing'],['raid','missing'],['norm
         const filter=dom.window.document.querySelector('[data-gap-filter="missing-source"]');filter.checked=false;filter.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
         sourceResult(result);receipt.querySelector('[data-review-unclassified-source]').click();
         assert(editor(),'Explicit review opens the existing manual contribution editor');
-        assert.equal(editor().elements.raid.indeterminate,true);assert.match(editor().querySelector('.contribution-source-row small').textContent,/Instance unconfirmed/);
+        assert.equal(editor().querySelector('[data-raid-choice]').hidden,false);assert.equal(editor().elements.raid.indeterminate,true);assert.match(editor().querySelector('.contribution-source-row small').textContent,/Instance unconfirmed/);
         const saved=JSON.parse(data.get('eql-eye-of-zomm-contributions-v1')).candidates.find(value=>value.name===loot.item);
         assert.equal(saved.manual,true);assert.equal(saved.instance,'unknown');assert.equal(saved.sources[0].instance,'unknown');assert(receipt.hidden);
         editor().elements.raid.checked=true;editor().elements.raid.dispatchEvent(new dom.window.Event('input',{bubbles:true}));

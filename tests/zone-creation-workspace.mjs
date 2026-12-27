@@ -16,7 +16,8 @@ const change=(input,value)=>{assert(input);input.value=value;input.dispatchEvent
 try{
     view.refresh();await tick();
     const form=document.querySelector('[data-candidate-form]');assert.equal(form.dataset.newZone,'true');assert.equal(form.elements.zone.type,'hidden');assert(form.elements.raid.hidden);assert.equal(form.elements.raid.checked,false);
-    assert.equal(field('raidAvailability').required,true);assert.equal(field('raidAvailability').value,'');assert.equal(form.checkValidity(),false,'A new zone requires an explicit raid answer');
+    assert.equal(field('raidAvailability').required,false);assert.equal(field('raidAvailability').value,'unknown');assert(form.checkValidity(),'A new zone needs no raid answer');
+    assert.equal(document.querySelector('[data-zone-raid-option]').open,false);
     for(const key of ZONE_CREATION_FIELD_KEYS)assert.equal(form.querySelectorAll(`[data-field-key="${key}"]`).length,1,key+' has one editor');
     assert.equal(document.querySelector('[data-zone-raid-details]').hidden,true);
     change(form.elements.playerText,'A normal zone overview.');
@@ -38,5 +39,5 @@ try{
     }
     view.openContribution(existing.id);assert.equal(document.querySelector('[data-zone-creation]'),null,'Existing-zone updates retain their existing editor');assert.equal(document.querySelector('[data-candidate-form]').dataset.newZone,undefined);
     const hostile=zoneCreationMarkup({playerText:'</textarea><script>bad()</script>',fields:{}},zoneCreationFields({raidOverview:{value:'<img src=x onerror="bad()">'},notableNPCs:{value:['A <Guardian>']}}));assert.doesNotMatch(hostile,/<script>|<img|<Guardian>/);assert.match(hostile,/&lt;script&gt;/);
-    console.log('Zone creation UI: explicit Yes/No/Unknown, normal and raid details, comma-safe title lists, confirmed preview payload, draft persistence, hidden raid retention and unchanged existing-zone updates passed.');
+    console.log('Zone creation UI: optional Yes/No/Unknown, normal and raid details, comma-safe title lists, confirmed preview payload, draft persistence, hidden raid retention and unchanged existing-zone updates passed.');
 }finally{view.dispose();Object.assign(globalThis,previous);dom.window.close();}

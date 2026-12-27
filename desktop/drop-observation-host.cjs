@@ -17,11 +17,12 @@ function uploadErrorMessage(error){
     return 'Observation upload was not confirmed. Pending observations are retained for retry.';
 }
 class DropObservationHost{
-    constructor({electron,origin,getMainWindow,stateDir,client,version='development',storage,now=Date.now,setIntervalImpl=setInterval,clearIntervalImpl=clearInterval,setTimeoutImpl=setTimeout,clearTimeoutImpl=clearTimeout,autoStart=true,isFeatureEnabled=()=>true,startupAccountReady=Promise.resolve()}={}){
+    constructor({electron,origin,getMainWindow,stateDir,client,version='development',storage,getCatalog=null,now=Date.now,setIntervalImpl=setInterval,clearIntervalImpl=clearInterval,setTimeoutImpl=setTimeout,clearTimeoutImpl=clearTimeout,autoStart=true,isFeatureEnabled=()=>true,startupAccountReady=Promise.resolve()}={}){
         const url=new URL(origin);if(url.origin!==origin||url.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(url.hostname))throw Error('Observation collection requires the local app.');
         if(!client)throw Error('The wiki observation client is required.');
         this.electron=electron;this.origin=origin;this.getMainWindow=getMainWindow;this.client=client;this.version=version;this.now=now;this.storage=storage||new SQLiteDropObservationStorage({directory:stateDir,now});this.clearInterval=clearIntervalImpl;this.owner=null;this.epoch=0;this.closed=false;this.inflight=null;this.error=null;
         this.autoStart=autoStart;this.setTimeout=setTimeoutImpl;this.clearTimeout=clearTimeoutImpl;this.startupPending=true;
+        this.getCatalog=getCatalog;
         this.startedAt=now();
         this.startupAccountReady=Promise.resolve(startupAccountReady).catch(()=>{}).then(()=>{this.startupPending=false;});
         this.characterNameSupported=false;this.capabilityCheck=null;
@@ -47,6 +48,13 @@ class DropObservationHost{
         this.nextTimer=this.setTimeout(()=>{this.nextTimer=null;void this.tick().catch(()=>{});},Math.max(0,due-this.now()));
         this.nextTimer.unref?.();
     }
+    async visitZones(){
+        if(!this.getCatalog)return null;
+        const {visitZoneIndex}=await import('../app/zone-identity.js');
+        // Read the existing local snapshot. A temporarily unavailable catalog
+        // must not lose a report or release a held visit on a guess.
+        try{return visitZoneIndex(await this.getCatalog());}catch{return null;}
+    }
     async handle(event,action,value){if(!this.allowed(event))throw Error('Observation actions are available only in the main app.');await this.ready;if(!this.allowed(event))throw Error('The main app changed before observation collection.');
         if(action==='status'){if(value!==undefined&&value!==null)throw Error('Invalid observation status request.');return this.status();}
         if(action==='configure'){if(!value||typeof value!=='object'||Array.isArray(value)||!Object.keys(value).length||Object.keys(value).some(key=>!['enabled','includeCharacterName'].includes(key)||typeof value[key]!=='boolean'))throw Error('Invalid observation preference.');if(Object.hasOwn(value,'enabled'))this.epoch++;await this.storage.configure(value);if(value.enabled){await this.storage.requestSoon(0,{afterLogin:true,owner:this.owner});this.scheduleNext();}this.error=null;this.publishStatus();return this.status();}
@@ -55,6 +63,14 @@ class DropObservationHost{
             const epoch=this.epoch,current=()=>this.allowed(event)&&this.epoch===epoch&&this.isFeatureEnabled()&&this.storage.status().enabled;
             if(!current())throw Error('Observation collection is paused.');
             if(action==='waiting-visits'){
+                const zones=await this.visitZones();
+                if(!current()||this.getCatalog&&!zones)return [];
+                if(zones&&await this.storage.releaseUnmarked(this.owner,zones)){
+                    if(!current())return [];
+                    await this.storage.requestSoon(0,{owner:this.owner});
+                    this.scheduleNext();this.publishStatus();
+                }
+                if(!current())return [];
                 const visits=await this.storage.waitingVisits(this.owner);
                 return current()?visits:[];
             }
@@ -68,7 +84,10 @@ class DropObservationHost{
         if(action==='collect'){
             if(!this.isFeatureEnabled())return {featureDisabled:true,status:this.status()};if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==1||!Array.isArray(value.events))throw Error('Invalid observation collection.');
             await this.startupAccountReady;if(!this.allowed(event))throw Error('The main app changed before observation collection.');if(!this.isFeatureEnabled())return {featureDisabled:true,status:this.status()};
-            try{const result=await this.storage.append(value.events,this.owner);this.error=null;if(result.stored){await this.storage.requestSoon(UPLOAD_INTERVAL_MS,{owner:this.owner});this.scheduleNext();}if(result.newVisit)this.publishStatus();return{...result,status:this.status()};}catch(error){this.error='Observations could not be saved. Pending observations were preserved.';throw error;}
+            const owner=this.owner,zones=await this.visitZones();
+            if(!this.allowed(event))throw Error('The main app changed before observation collection.');
+            if(!this.isFeatureEnabled())return {featureDisabled:true,status:this.status()};
+            try{const result=await this.storage.append(value.events,owner,zones);this.error=null;if(result.stored){await this.storage.requestSoon(UPLOAD_INTERVAL_MS,{owner});this.scheduleNext();}if(result.newVisit)this.publishStatus();return{...result,status:this.status()};}catch(error){this.error='Observations could not be saved. Pending observations were preserved.';throw error;}
         }
         throw Error('Unknown observation action.');
     }

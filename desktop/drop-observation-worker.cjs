@@ -7,7 +7,7 @@ const object=value=>Boolean(value&&typeof value==='object'&&!Array.isArray(value
 const token=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{8,120}$/.test(value);
 const hash=value=>createHash('sha256').update(typeof value==='string'||Buffer.isBuffer(value)?value:JSON.stringify(value)).digest('hex');
 const parse=value=>JSON.parse(value),json=value=>JSON.stringify(value);
-let db,settings,initialError,isCoinLootName,chain=Promise.resolve();
+let db,settings,initialError,isCoinLootName,zoneHasRaidHeader,chain=Promise.resolve();
 const blankCounts=()=>({pending:0,held:0,pendingWithCharacterName:0,conflicts:0,rejected:0});
 const initial=now=>({schemaVersion:1,enabled:true,includeCharacterName:false,lastAttemptAt:0,lastSuccessAt:0,nextAttemptAt:now,failures:0,acknowledged:0,lastError:null,notBeforeAt:0,budgetOwner:null,counts:blankCounts(),uploadWindowStartedAt:0,uploadWindowBatchIds:[]});
 const getMeta=key=>db.prepare('SELECT value FROM meta WHERE key=?').get(key)?.value??null;
@@ -76,6 +76,7 @@ async function migrate(now){
 async function initialize(now){
     if(db&&settings)return;
     ({isCoinLootName}=await import('../app/loot-currency.js'));
+    ({zoneHasRaidHeader}=await import('../app/zone-identity.js'));
     await fs.mkdir(workerData.directory,{recursive:true});const directory=await fs.lstat(workerData.directory);if(!directory.isDirectory()||directory.isSymbolicLink())throw Error('Unsafe private observation directory.');
     const existing=await safeFile(workerData.file);for(const suffix of ['-wal','-shm'])await safeFile(workerData.file+suffix);
     if(existing?.size){const file=await fs.open(workerData.file,'r');try{const prefix=Buffer.alloc(16);await file.read(prefix,0,16,0);if(prefix.toString('binary')!=='SQLite format 3\0')throw Error('The observation database header is corrupt.');}finally{await file.close();}}
@@ -133,18 +134,45 @@ function claimVisit(id,user){
     db.prepare("UPDATE observation_visits SET owner=? WHERE id=? AND owner=''").run(ownerKey(user),id);
     db.prepare("UPDATE observations SET account_id=?,account_name=? WHERE visit_id=? AND account_id IS NULL AND batch_id IS NULL AND status IN ('held','pending')").run(user.id,user.name,id);
 }
-function visitFor(event,visitId,user){
+function visitFor(event,visitId,user,visitZones){
     if(visitId===undefined)return null; // Pre-visit records have no reliable boundary.
     if(typeof visitId!=='string'||!/^[a-f0-9]{32}$/.test(visitId))throw Error('Invalid observation visit.');
-    const prior=findVisit(visitId,user),decision=event.instance==='unknown'?null:event.instance;
+    const prior=findVisit(visitId,user);
     if(prior){
-        if(decision&&prior.decision!==decision)throw Error('Contradictory observation visit.');
+        if(event.instance!=='unknown'&&prior.decision!==event.instance)throw Error('Contradictory observation visit.');
         if(!prior.owner&&user)claimVisit(prior.id,user);
         return prior;
     }
+    // Leave unmarked reports unclassified. A missing header cannot prove
+    // a normal visit or authorize any automatic contribution to a wiki page.
+    const ask=event.instance==='unknown'&&(!visitZones||zoneHasRaidHeader(visitZones,event.zone));
+    const decision=ask?null:event.instance;
     const id=randomUUID();
     db.prepare('INSERT INTO observation_visits(id,token,owner,zone,first_at,decision) VALUES(?,?,?,?,?,?)').run(id,visitId,ownerKey(user),event.zone,event.observedAt,decision);
     return {id,decision,created:true};
+}
+// Retire old holds (including visits beyond the 50-card window) without
+// rebinding anonymous visits, changing prepared batches or touching answers.
+function releaseUnmarked(owner,visitZones){
+    if(!settings.enabled||!settings.counts.held||!(visitZones instanceof Map)||!visitZones.size)return 0;
+    const user=owner===null?null:account(owner);
+    const page=db.prepare(`SELECT rowid AS cursor,id,zone FROM observation_visits
+        WHERE owner IN ('',?) AND decision IS NULL AND rowid>? ORDER BY rowid LIMIT 100`);
+    const mark=db.prepare("UPDATE observation_visits SET decision='unknown' WHERE id=? AND decision IS NULL");
+    const release=db.prepare("UPDATE observations SET status='pending' WHERE visit_id=? AND status='held' AND batch_id IS NULL");
+    let after=0,total=0;
+    for(;;){
+        const rows=page.all(ownerKey(user),after);
+        if(!rows.length)return total;
+        after=rows.at(-1).cursor;
+        const skipped=rows.filter(row=>!zoneHasRaidHeader(visitZones,row.zone));
+        if(skipped.length)total+=transaction(()=>{
+            let count=0;
+            for(const row of skipped)if(mark.run(row.id).changes)count+=Number(release.run(row.id).changes);
+            settings.counts.held-=count;
+            return count;
+        });
+    }
 }
 function waitingVisits(owner){
     const user=owner===null?null:account(owner);
@@ -245,13 +273,14 @@ async function action(name,value,now){
             for(const {event,visitId} of events){
                 const fingerprint=hash(event),prior=db.prepare('SELECT hash FROM observations WHERE id=? UNION ALL SELECT hash FROM receipts WHERE id=? LIMIT 1').get(event.id,event.id);
                 if(prior){if(prior.hash===fingerprint)duplicates++;else conflicts++;continue;}
-                const visit=visitFor(event,visitId,owner);
+                const visit=visitFor(event,visitId,owner,value.visitZones);
                 if(visit?.created&&visit.decision===null)newVisit=true;
                 if(event.instance==='unknown'&&['normal','raid'].includes(visit?.decision))decisions.set(visitId,visit.decision);
                 insertRecord({event,hash:fingerprint,status:visit?.decision===null?'held':'pending',account:owner,batchId:null,visitId:visit?.id});stored++;
             }
             return {stored,duplicates,conflicts,...(newVisit?{newVisit}:{}),...(decisions.size?{decisions:[...decisions].map(([visitId,decision])=>({visitId,decision}))}:{})};});
     }
+    if(name==='releaseUnmarked')return releaseUnmarked(value.owner,value.visitZones);
     if(name==='waitingVisits')return waitingVisits(value.owner);
     if(name==='visitDecision')return findVisit(value.visitId,account(value.owner))?.decision??null;
     if(name==='decideVisit')return decideVisit(value);

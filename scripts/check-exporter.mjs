@@ -34,6 +34,8 @@ assert(source.includes("$record['zoneScope'] = 'various';"), 'Literal Various sc
 assert.equal(schema.properties.meta.properties.lootSetsVersion.const, 1);
 assert.equal(schema.properties.meta.properties.wikiRelationshipCoverageVersion.const, 1);
 assert.equal(schema.properties.wikiRelationshipCoverage.additionalProperties.$ref, '#/$defs/relationshipCoverage');
+assert.equal(schema.$defs.relationshipCoverage.properties.hasRaidHeader.type, 'boolean');
+assert(!schema.$defs.relationshipCoverage.required.includes('hasRaidHeader'));
 assert(source.includes("'wikiRelationshipCoverage' => (object)$this->wikiRelationshipCoverage"), 'Statless affected-field facts remain in the top-level map.');
 assert(!source.includes('automaticContributionPolicies'),'Whole-page lexical prototypes are absent from the final producer.');
 assert.equal(schema.properties.lootSets.additionalProperties.$ref, '#/$defs/lootSet');
@@ -189,6 +191,8 @@ echo json_encode(['locations'=>$out, 'five'=>$five, 'six'=>$six, 'incomplete'=>$
     'incompleteSet'=>$incompleteSets->catalog($resolve)['Synthetic relic'],
     'domainItems'=>$domainItems, 'domainBounded'=>$domainBounded, 'possibleCatalog'=>$possibleCatalog,
     'literalLeaf'=>EqlNpcLootWikitext::literalSourceLeaf('Synthetic relic','Synthetic relic'),
+    'raidHeaders'=>array_map(static fn ($text) => EqlNpcLootWikitext::contributionCoverage($text, 'zone')['hasRaidHeader'] ?? null,
+        ["== Raid Instance ==", "== Raid Targets ==", "<nowiki>\n== Raid Instance ==\n</nowiki>"]),
     'normalWho'=>EqlNpcLootWikitext::normalZoneWhoAliases('{| class="zoneTopTable"'."\n! Name in /who\n| newzone\n|}"),
     'legacyTarget'=>EqlNpcLootWikitext::globalItemTemplateTarget($legacyHover),
     'legacyTrailing'=>EqlNpcLootWikitext::globalItemTemplateTarget(str_replace('</onlyinclude>', '{{Unknown}}</onlyinclude>', $legacyHover)),
@@ -235,6 +239,7 @@ assert.deepEqual(actual.possibleCatalog['Synthetic relic'], countRecord([], fals
 assert.deepEqual(actual.possibleCatalog['Unaffected relic'], countRecord([]), 'Bounded uncertainty does not poison unrelated exact counts.');
 assert.equal(actual.literalLeaf, true);
 assert.deepEqual(actual.normalWho, ['newzone']);
+assert.deepEqual(actual.raidHeaders, [true, false, false]);
 assert.equal(actual.legacyTarget, 'Synthetic relic', 'Public proof accepts one unconditional static matching item hover.');
 assert.equal(actual.legacyTrailing, null, 'Additional template output cannot prove a single item.');
 assert.equal(actual.legacyDynamic, null, 'Dynamic item hover output remains unverified.');

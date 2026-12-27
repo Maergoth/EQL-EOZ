@@ -40,6 +40,45 @@ export function viewerZoneName(value) {
     return gameZoneAliases.get(cleaned.toLowerCase()) || sebilisZone(cleaned)?.title || cleaned;
 }
 
+// A raid boss or an NPC's alternate loot table cannot establish a zone
+// instance. Older catalogs can still prove a raid section from a zone table.
+const visitIndexes=new WeakMap();
+export function visitZoneIndex(pack){
+    const zones=pack?.zones,coverage=pack?.wikiRelationshipCoverage;
+    if(!Array.isArray(zones)||!zones.length)return null;
+    const cached=visitIndexes.get(zones);
+    if(cached&&cached.coverage===coverage)return cached.index;
+    const index=new Map(),owners=new Map();
+    for(const record of zones){
+        if(!record?.name)continue;
+        const title=record.wikiTitle||record.name;
+        const page=coverage?.[title]??coverage?.[record.name];
+        const raid=page?.kind!=='zone'?null:(typeof page.hasRaidHeader==='boolean'
+            ?page.hasRaidHeader
+            :page.schemaVersion===1&&Array.isArray(page.scopes)&&page.scopes.some(s=>s?.instance==='raid'));
+        for(const alias of [record.name,title,record.viewerName,record.viewerId,...(Array.isArray(record.aliases)?record.aliases:[])]){
+            const key=cleanZoneName(alias).toLowerCase();
+            if(!key)continue;
+            if(owners.has(key)&&owners.get(key)!==title){index.set(key,null);continue;}
+            owners.set(key,title);
+            index.set(key,raid);
+        }
+    }
+    visitIndexes.set(zones,{coverage,index});
+    return index;
+}
+
+// No substring matching. An ambiguous alias must not fall through to a
+// compatibility name. Solo and Group labels still resolve to Old Sebilis.
+export function zoneRaidStatus(index,zone){
+    if(!index)return null;
+    const key=cleanZoneName(zone).toLowerCase();
+    return index.get(index.has(key)?key:viewerZoneName(zone).toLowerCase())??null;
+}
+export function zoneHasRaidHeader(index,zone){
+    return zoneRaidStatus(index,zone)===true;
+}
+
 export function resolveZoneRecord(zones, value, {allowPartial=true}={}) {
     const original = cleanZoneName(value).toLowerCase();
     if (!original) return null;

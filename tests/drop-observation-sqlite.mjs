@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {visitZoneIndex,zoneHasRaidHeader} from '../app/zone-identity.js';
 import {createRequire} from 'node:module';
 import {mkdtemp,mkdir,readFile,writeFile,readdir,stat,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -35,6 +36,58 @@ try{
     assert.equal((await coins.append([event(2,payout)],user)).duplicates,1);
     await close(coins);
     const first='a'.repeat(32),second='b'.repeat(32),marked='c'.repeat(32),third='d'.repeat(32);
+    // Only proof on a zone page may open a visit prompt. Reuse the actual
+    // worker and the host handler for both a saved backlog and new arrivals.
+    {
+        const catalog={zones:[{name:'Synthetic Vale',aliases:['vale','shared']},{name:'Plain',aliases:['shared']},
+            {name:'Old Sebilis',aliases:['sebilis']},{name:'Ancient Town'},{name:'Boss Camp'}],
+            wikiRelationshipCoverage:{
+                'Synthetic Vale':{kind:'zone',hasRaidHeader:true,scopes:[]},
+                Plain:{kind:'zone',hasRaidHeader:false,scopes:[{instance:'raid'}]},
+                'Old Sebilis':{kind:'zone',schemaVersion:1,scopes:[{instance:'raid',field:'unique_items'}]},
+                'Boss Camp':{kind:'npc',hasRaidHeader:true,scopes:[{instance:'raid'}]}
+            },npcs:[{name:'Dragon',zone:'Ancient Town',raidInstance:true}]};
+        const index=visitZoneIndex(catalog);
+        for(const name of ['vale','Synthetic Vale','The Ruins of Sebilis - Group','sebilis'])assert(zoneHasRaidHeader(index,name),name);
+        for(const name of ['Boss Camp','Plain','shared','Ancient Town','Synthetic','Missing',''])assert(!zoneHasRaidHeader(index,name),name);
+        const archive=await open('zone-backlog');
+        const held=Array.from({length:134},(_,i)=>event(1000+i,{visitId:(i+1).toString(16).padStart(32,'0'),zone:i===122?'vale':'Plain'}));
+        for(let i=0;i<held.length;i+=75)await archive.append(held.slice(i,i+75),user);
+        await archive.append([event(50,{visitId:first,zone:'Plain'})],other);
+        await archive.append([event(51,{visitId:second,zone:'Ancient Town'})]);
+        await close(archive);
+        const storage=await open('zone-backlog'),origin='http://127.0.0.1:1234';
+        const sender={mainFrame:{url:origin+'/'},send(){}},ipc={sender,senderFrame:sender.mainFrame};
+        let available=false;
+        const host=new DropObservationHost({electron:{ipcMain:{handle(){}}},origin,storage,now:()=>now,autoStart:false,client:{},
+            getMainWindow:()=>({isDestroyed:()=>false,webContents:sender}),getCatalog:async()=>available?catalog:null});
+        host.owner=user;
+        const waiting=()=>host.handle(ipc,'waiting-visits');
+        assert.deepEqual(await waiting(),[]);
+        assert.equal(storage.status().held,136,'An unavailable catalog must not discard waiting questions');
+        available=true;
+        const choices=await waiting();
+        assert.deepEqual(choices.map(c=>c.zone),['vale']);
+        assert.equal(storage.status().held,2);
+        assert.equal(await storage.visitDecision(first,other),null,'Leave other accounts untouched');
+        assert.equal(await storage.visitDecision(second,user),'unknown','Unmarked reports stay unclassified');
+        assert.equal(await storage.visitDecision(second,other),'unknown','No automatic claim of signed-out visits');
+        await host.handle(ipc,'decide-visit',{id:choices[0].id,decision:'raid'});
+        const fresh=await host.handle(ipc,'collect',{events:[
+            event(201,{visitId:third,zone:'Plain'}),event(202,{visitId:marked,zone:'Boss Camp',instance:'raid'}),
+            event(203,{visitId:'e'.repeat(32),zone:'sebilis'}),event(204,{visitId:'f'.repeat(32),zone:'Unknown location'})
+        ]});
+        assert.equal(fresh.stored,4);
+        assert.deepEqual((await waiting()).map(c=>c.zone),['sebilis']);
+        assert.equal(await storage.visitDecision(marked,user),'raid');
+        assert.equal(await storage.visitDecision(third,user),'unknown');
+        assert.equal(await storage.visitDecision(held[122].visitId,user),'raid');
+        assert.equal((await storage.append([held[0]],user,index)).duplicates,1);
+        const frozen=await storage.prepareBatch(user,'1.1.14');
+        assert.equal(frozen.events[0].instance,'unknown');
+        assert.deepEqual(await storage.prepareBatch(user,'1.1.14'),frozen);
+        await close(storage);
+    }
     let visits=await open('visits');
     const kill=event(1,{kind:'kill',item:'',sourceKind:'kill-line',visitId:first});
     await visits.append([kill,event(2,{visitId:first}),event(3,{visitId:second})],user);

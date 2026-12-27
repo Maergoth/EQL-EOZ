@@ -31,7 +31,8 @@ class SQLiteDropObservationStorage{
     }
     async request(action,value){if(!this.accepting)throw Error('Observation storage has closed.');await this.initialize();if(this.error)throw Error(this.error);return this.send(action,value);}
     configure(value){return this.request('configure',value);}
-    append(events,owner=null){return this.request('append',{events,owner});}
+    append(events,owner=null,visitZones=null){return this.request('append',{events,owner,visitZones});}
+    releaseUnmarked(owner,visitZones){return this.request('releaseUnmarked',{owner,visitZones});}
     waitingVisits(owner=null){return this.request('waitingVisits',{owner});}
     visitDecision(visitId,owner){return this.request('visitDecision',{visitId,owner});}
     decideVisit(id,decision,owner=null){return this.request('decideVisit',{id,decision,owner});}

@@ -1,5 +1,21 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## Raid visits and discovery actions
+
+- Use a disposable profile and synthetic receiver. Enter an ordinary zone, an
+  unknown zone and a zone with a Raid Instance heading. Log a kill in each.
+  Only the last visit should prompt. Verify the first two send as unknown.
+  An explicit `(Raid)` entry should retain its label without a prompt.
+- Open a saved backlog with both kinds of zone. Verify old unanswered
+  ordinary visits leave the queue while earlier answers stay unchanged.
+  Sign out and switch accounts to check that private answers stay separate.
+- Mix zone and item cards at large text size. Click the far-right × several
+  times. Confirm each click dismisses just one task and leaves the permanent
+  ignore list unchanged. Check that ∞× appears to its left for items and NPCs.
+- Switch the zone in a draft between an ordinary zone and one with a raid
+  section. Check the instance choice follows the zone. Preview a new zone
+  with the optional raid section closed, then add a raid section and preview again.
+
 ## `v1.1.14` More reliable paths across steps and curbs
 
 - In South Qeynos, use `/loc` at the dock and choose **Find path** for North Qeynos and the boat. Check the remaining distance and direction, then move along the route and repeat `/loc`. Verify that a wall or an unsupported ledge still blocks the line.

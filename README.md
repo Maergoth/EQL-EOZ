@@ -361,14 +361,15 @@ by name or zone and press **Enter** for the first match. Choose **New pages**,
 Navigating the queue stays local. Choose a live check to verify an observation.
 
 Select a discovery by name to see the item, monster or zone. Choose **Check
-live wiki** to verify a fact. When the log leaves the instance unclear, choose
-**Normal zone** or **Raid instance** for the instance you visited. You can
-switch cards while a check runs. The editor opens for confirmed gaps. A
+live wiki** to verify a fact. If the zone has a raid section and the log
+leaves the instance unclear, choose **Normal zone** or **Raid instance**.
+You can switch cards while a check runs. The editor opens for confirmed gaps. A
 covered observation leaves the list, including matching monster and zone
 cards. An inconclusive check keeps your draft for
 another attempt. If EoZ cannot interpret the source lists, choose **View
 monster** to inspect the loot on the wiki. **Preview** checks the current
-destination before publishing.
+destination before publishing. When creating a zone, expand **Optional raid
+section** to add raid details. Leaving it closed creates only the normal section.
 
 EoZ skips **Illegible Scroll** in Contribute because several quest items
 share that name. The scroll still appears in **Drops**.
@@ -406,8 +407,9 @@ Reopening historical logs does not publish their old observations.
 
 ![Structured item fields with synthetic readings, EoZ 1.0.0](app/assets/whats-new/1.0.0/item-fields.png)
 
-**×** dismisses a task without sending it or canceling a drop report.
-**∞×** ignores its entity until restored in
+**Dismiss ×** is always on the far right. It removes the task without
+sending it or canceling a drop report. For items and monsters, **Ignore ∞×**
+on the left hides future discoveries until you restore the entry in
 **Contribution History**. History lists this device's submissions for the
 current wiki account, including partial/unconfirmed results and saved-page
 links. It does not retry publication. EoZ-created/edited pages carry the
@@ -537,9 +539,12 @@ inside EoZ; logging into a separate browser does not sign the app in. Startup
 does not open a login popup. Network failures retain records and retry later.
 
 New reports are grouped by **zone visit**. EoZ recognizes explicit entry
-labels such as `(Raid)`. For an unmarked visit, the first eligible kill or
-loot report brings up **Was this a raid instance?** Use the time to identify
-the visit. **Normal** and **Raid** label all its reports, including later
+labels such as `(Raid)`. If the local wiki catalog shows a raid section for
+the zone, the first kill or loot report of an unmarked visit asks **Was this
+a raid instance?** Other unmarked visits sync as **unknown**, including old
+unanswered visits for those zones. Earlier answers stay in place.
+
+Use the time to identify the visit. **Normal** and **Raid** label all its reports, including later
 kills and loot. **Unsure** lets EoZ send them with the instance marked unknown.
 Leaving the question unanswered keeps them on your computer, even after a
 restart. **Next visit** lets you answer another question first. Once you

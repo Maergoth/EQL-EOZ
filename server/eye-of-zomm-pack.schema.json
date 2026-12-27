@@ -696,6 +696,10 @@
         "complete": {
           "type": "boolean"
         },
+        "hasRaidHeader": {
+          "type": "boolean",
+          "description": "Zone pages only. An active raid heading exists, even if its tables are empty."
+        },
         "reason": {
           "type": "string",
           "maxLength": 96

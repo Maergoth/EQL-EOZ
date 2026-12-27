@@ -38,8 +38,9 @@ local fingerprint processing and stale-result/disposal guards. An icon paste
 must not trigger the form's general screenshot attachment handler.
 
 The follow-up request removes duplicate Source Zone entry and repeated approval
-checkboxes. Adding a drop source uses the current **Zone** and **Raid Instance**
-above; existing sources retain their own zone/instance. A missing zone focuses
+checkboxes. Adding a drop source uses the current **Zone**. The **Raid Instance**
+choice appears for zones with a raid section and previously marked raid drafts.
+Existing sources retain their own zone and instance. A missing zone focuses
 the existing field instead of creating a second input. Keep source inclusion
 choices and data filters, which select content rather than approve publication.
 

@@ -132,7 +132,8 @@ In 1.0.27, explicit terminal raid labels on zone entry establish raid scope
 and are removed from the display name. These spellings have synthetic test
 coverage. A self `/who` refresh preserves the visit. Difficulty, numeric
 instance IDs, Solo and Group alone leave normal versus raid unknown.
-The first eligible report for an unmarked visit requires a player decision.
+The first eligible report for an unmarked visit prompts only when the local
+zone page has a raid section. Other unmarked reports sync as unknown.
 The native loot writer still requires fresh independent evidence and live
 coverage checks. With report collection on, only Normal permits its ordinary
 source check. Raid and partitioned loot placement require manual review.
