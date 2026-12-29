@@ -1,11 +1,34 @@
 import {UPGRADE_PRIORITIES} from './upgrade-priorities.js';
 
-// Point values are on the same scale across classes (1 HP = 1 point).
-// Each selected class gets one vote, even when only one permits the item.
-export function blendedWeights(classes){
-    const selected=[...new Set(classes)].filter(c=>Object.hasOwn(UPGRADE_PRIORITIES,c));
+// Validate the complete eqlstatweights payload as one revision. Mixing
+// classes or individual stats from different revisions changes rankings.
+const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+const sameFields=(value,template)=>record(value)&&Object.keys(value).length===Object.keys(template).length
+    &&Object.keys(template).every(key=>Object.hasOwn(value,key));
+export function validateStatWeights(raw){
+    if(!sameFields(raw,{schemaVersion:1,revisionId:1,weights:null})||raw.schemaVersion!==1||
+        !Number.isSafeInteger(raw.revisionId)||raw.revisionId<=0||!sameFields(raw.weights,UPGRADE_PRIORITIES))return null;
     const weights={};
-    for(const cls of selected)for(const [key,value] of Object.entries(UPGRADE_PRIORITIES[cls])){
+    for(const [code,template] of Object.entries(UPGRADE_PRIORITIES)){
+        const stats=raw.weights[code];
+        if(!sameFields(stats,template)||stats.ATTACK_SPEED!==stats.HASTE)return null;
+        const row={};
+        for(const key of Object.keys(template)){
+            const value=stats[key];
+            if(!Number.isFinite(value)||value<0||value>10000)return null;
+            row[key]=value;
+        }
+        if(!Object.values(row).some(value=>value>0))return null;
+        weights[code]=Object.freeze(row);
+    }
+    return Object.freeze({revisionId:raw.revisionId,weights:Object.freeze(weights)});
+}
+
+// Each selected class gets one vote, even when only one permits the item.
+export function blendedWeights(classes,priorities=UPGRADE_PRIORITIES){
+    const selected=[...new Set(classes)].filter(c=>Object.hasOwn(priorities,c));
+    const weights={};
+    for(const cls of selected)for(const [key,value] of Object.entries(priorities[cls])){
         if(key!=='ATTACK_SPEED'&&Number.isFinite(value))weights[key]=(weights[key]||0)+value/selected.length;
     }
     return weights;
@@ -80,8 +103,8 @@ export function upgradeChanges(row){
 
 const epsilon=1e-7;
 // Equipment By Class also shows losses so that every comparable row can sort.
-export function rankUpgrades(gear,{locks=[],includeDowngrades=false}={}){
-    const weights=blendedWeights(gear.classes);
+export function rankUpgrades(gear,{locks=[],includeDowngrades=false,priorities=UPGRADE_PRIORITIES}={}){
+    const weights=blendedWeights(gear.classes,priorities);
     const worn=gear.slots.map(slot=>slot.current).filter(Boolean);
     const rows=[],skipped=[],bestWorn=new Set();
     for(const slot of gear.slots){

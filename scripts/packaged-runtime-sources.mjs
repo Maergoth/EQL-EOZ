@@ -164,6 +164,7 @@ export const PACKAGED_RUNTIME_SOURCES = Object.freeze([
     'desktop/dataset-channel.cjs',
     'desktop/update-keys.cjs',
     'desktop/wiki-host.cjs',
+    'desktop/stat-weights.cjs',
     'desktop/share-host.cjs',
     'THIRD_PARTY/OCR/README.md',
     'THIRD_PARTY/OCR/APACHE-2.0.txt',

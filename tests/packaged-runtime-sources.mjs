@@ -8,6 +8,7 @@ import { packagedArchivePaths, PACKAGED_RUNTIME_SOURCES, PACKAGED_RUNTIME_IMAGES
 
 const bootstrapPath = 'app/data/eye-of-zomm-pack.bootstrap.json';
 const requiredModules = [
+    'app/upgrade-scores.js','app/upgrade-priorities.js','app/upgrade-suggestions.js','desktop/stat-weights.cjs',
     'app/spell-loot.js','app/spell-loot-levels.json',
     'app/amplification-preview.js',
     'app/player-tour.js','app/player-tour.css','app/feature-controls.js','desktop/feature-controls.cjs',

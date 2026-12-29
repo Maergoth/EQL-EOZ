@@ -142,6 +142,8 @@ contextBridge.exposeInMainWorld('eyeOfZommWiki', {
     submitPlan:value=>ipcRenderer.invoke('eye-of-zomm:wiki','submit-plan',value),
     getPlan:value=>ipcRenderer.invoke('eye-of-zomm:wiki','get-plan',value),
     liveEntries:()=>ipcRenderer.invoke('eye-of-zomm:wiki','live-entries'),
+    cachedStatWeights:()=>ipcRenderer.invoke('eye-of-zomm:wiki','stat-weights-cache'),
+    refreshStatWeights:()=>ipcRenderer.invoke('eye-of-zomm:wiki','stat-weights-refresh'),
     onLiveEntriesChanged:callback=>subscribe('eye-of-zomm:live-wiki-entries-changed',callback),
     verifyDiscovery:value=>ipcRenderer.invoke('eye-of-zomm:wiki','verify-discovery',value),
     reviewDiscovery:value=>ipcRenderer.invoke('eye-of-zomm:wiki','review-discovery',value),

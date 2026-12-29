@@ -3142,6 +3142,8 @@ const planning = mountPlanningWorkspace({
 });
 const upgrades=mountUpgradeSuggestions($('#upgrade-suggestions'),{
     plans:planning.plans,eraAllowed,itemIconHtml,wikiUrl,
+    cachedWeights:window.eyeOfZommWiki?.cachedStatWeights,
+    refreshWeights:window.eyeOfZommWiki?.refreshStatWeights,
     openBrowser:()=>{
         setView('items');
         $('#item-browser [data-upgrade-open]').focus();

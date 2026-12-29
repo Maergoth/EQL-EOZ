@@ -6,6 +6,7 @@ const {decodeCharacterScreenshot,MAX_SOURCE_BYTES}=require('./character-screensh
 const {ContributionGapVerifier}=require('./contribution-gap-verifier.cjs');
 const {LiveWikiCache}=require('./live-wiki-cache.cjs');
 const {WikiDevice}=require('./wiki-device.cjs');
+const {StatWeights}=require('./stat-weights.cjs');
 const CHANNEL='eye-of-zomm:wiki';
 
 class WikiHost {
@@ -25,6 +26,7 @@ class WikiHost {
         const publicSession=!client&&!devWikiOrigin?electron.session.fromPartition('eye-of-zomm-wiki-public'):null;
         const publicFetch=publicSession?publicSession.fetch.bind(publicSession):globalThis.fetch;
         this.client=client||new WikiClient({session:this.session,device:this.device,publicFetch,version,stateDir,origin:devWikiOrigin||PRODUCTION_ORIGIN,allowLoopbackDevelopment,featureLease,getItemCatalog:this.onItemCatalog,isContributionIgnored,onWikiPageChanged:async title=>{this.discoveryVerifier.clear();this.onPageChanged?.(title);await this.liveCache.invalidate(title);}});
+        this.statWeights=new StatWeights({client:this.client,stateDir});
         this.discoveryVerifier=discoveryVerifier||new ContributionGapVerifier({getPack:this.onBaseCatalog,liveCache:this.liveCache,fetchImpl:client?globalThis.fetch:this.client.publicFetch});
         this.session.setPermissionRequestHandler?.((_contents,_permission,callback)=>callback(false));
         this.session.setPermissionCheckHandler?.(()=>false);
@@ -36,6 +38,13 @@ class WikiHost {
     async handle(event,action,value){
         if(!this.allowed(event))throw new WikiError('sender','Wiki contribution actions are available only in the main app.');
         if(typeof action!=='string')throw new WikiError('action','Invalid wiki action.');
+        if(action==='stat-weights-cache'||action==='stat-weights-refresh'){
+            if(value!==undefined)throw new WikiError('action','Unexpected stat weights arguments.');
+            if(!this.isFeatureEnabled('character')||!this.isFeatureEnabled('items'))return null;
+            const character=this.featureLease('character'),items=this.featureLease('items');
+            const current=()=>this.allowed(event)&&character()&&items();
+            return action==='stat-weights-cache'?this.statWeights.cached():this.statWeights.refresh(current);
+        }
         const family=action.includes('character')?'character':['observation-status','submit-observations'].includes(action)?'dropObservations':['status','live-entries','login','logout'].includes(action)?null:'contributions';
         if(family&&!this.isFeatureEnabled(family))throw new WikiError('feature-disabled','This feature is disabled in Settings.');
         if(!family&&['status','login'].includes(action)&&!['character','contributions','dropObservations'].some(id=>this.isFeatureEnabled(id)))throw new WikiError('feature-disabled','Wiki features are disabled in Settings.');
@@ -79,6 +88,7 @@ class WikiHost {
         }catch(error){if(['prepare-attachment','discard-attachment','character-screenshot','prepare-character-screenshot','remove-character-screenshot'].includes(action)&&typeof error.code==='string'&&/^E[A-Z]+$/.test(error.code))throw new Error('[attachment] The screenshot could not be read or saved. Select it again.');throw new Error(`${error.code?`[${error.code}] `:''}${String(error.message||'The wiki action failed.').slice(0,600)}`);}
     }
     featuresChanged(){
+        if(!this.isFeatureEnabled('character')||!this.isFeatureEnabled('items'))this.statWeights?.cancel();
         if(!['character','contributions','dropObservations'].some(id=>this.isFeatureEnabled(id))){
             this.device?.reset(this.loggingOut||this.disposed);
             if(this.loginWindow&&!this.loginWindow.isDestroyed())this.loginWindow.close();
@@ -230,6 +240,6 @@ class WikiHost {
         void this.publishStatus();
         return status;
     }
-    dispose(){this.disposed=true;this.device.reset(true);clearTimeout(this.liveEntriesTimer);this.liveCache.dispose();this.discoveryVerifier.dispose();this.electron.ipcMain.removeHandler(CHANNEL);this.session.removeListener?.('will-download',this.downloadHandler);if(this.loginWindow&&!this.loginWindow.isDestroyed())this.loginWindow.close();this.loginWindow=null;}
+    dispose(){this.disposed=true;this.statWeights.cancel();this.device.reset(true);clearTimeout(this.liveEntriesTimer);this.liveCache.dispose();this.discoveryVerifier.dispose();this.electron.ipcMain.removeHandler(CHANNEL);this.session.removeListener?.('will-download',this.downloadHandler);if(this.loginWindow&&!this.loginWindow.isDestroyed())this.loginWindow.close();this.loginWindow=null;}
 }
 module.exports={WikiHost,CHANNEL};

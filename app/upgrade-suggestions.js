@@ -5,7 +5,7 @@ import {esc,starMarkup} from './plan-markup.js';
 import {locationLabels} from './player-plans.js';
 import {upgradeGear} from './upgrade-gear.js';
 import {UPGRADE_EVIDENCE,UPGRADE_PRIORITIES} from './upgrade-priorities.js';
-import {rankUpgrades,upgradeChanges,UPGRADE_BANDS} from './upgrade-scores.js';
+import {rankUpgrades,upgradeChanges,UPGRADE_BANDS,validateStatWeights} from './upgrade-scores.js';
 import {createUpgradeSources} from './upgrade-sources.js';
 
 const labels=Object.fromEntries(UPGRADE_BANDS.map(([key,label])=>[key,label]));
@@ -18,12 +18,12 @@ const link=(url,name)=>`<a target="_blank" rel="noopener" href="${esc(url)}">${e
 const percentLabel=row=>row.percent===null?`${signed(row.gain)} pts`:row.percent!==0&&Math.abs(row.percent)<0.1?(row.percent<0?'−<0.1%':'<0.1%'):`${signed(row.percent)}%`;
 const sourceKind=source=>source.raid?'Raid':source.kind==='related'&&source.name!=='Related quests'?'Related quest':({vendor:'Vendor',quest:'Quest',craft:'Craft',reported:'Reported'}[source.kind]||'');
 const emptyFilters=()=>({query:'',slot:'',band:'',sort:'points',owned:false});
-function scoredHelp(classes,weights){
+function scoredHelp(classes,weights,active){
     const {profiles,date,url}=UPGRADE_EVIDENCE;
     const columns=classes.map(code=>`<th scope="col">${esc(code)}</th>`).join('');
-    const stats=Object.keys(weights).filter(k=>weights[k]>0).map(key=>`<tr><th scope="row">${esc(statLabel(key))}</th>
-        ${classes.map(code=>`<td>${number(UPGRADE_PRIORITIES[code]?.[key]||0,2)}</td>`).join('')}
-        <td><strong>${number(weights[key],2)}</strong></td></tr>`).join('');
+    const stats=Object.keys(weights).map(key=>`<tr><th scope="row">${esc(statLabel(key))}</th>
+        ${classes.map(code=>`<td>${number(active.weights[code][key],6)}</td>`).join('')}
+        <td><strong>${number(weights[key],6)}</strong></td></tr>`).join('');
     return `<details class="up-help"><summary>How scoring works</summary>
         <div class="up-help-body"><div>
         <h3>Estimated slot gain</h3>
@@ -34,8 +34,10 @@ function scoredHelp(classes,weights){
         ${UPGRADE_BANDS.slice(0,5).map(([key,label,range])=>`<div data-band="${key}"><strong>${label}</strong> · ${range}</div>`).join('')}
         <p>Orange includes every piece within 5% of the best score for that slot, even if your current gear scores slightly higher. Small differences are estimates. Choose between close options by effects, resists and how easy they are to get.</p>
         <p>By default each item appears once, prioritizing gains over worn gear. Choose All placements to see every slot it can improve.</p>
-        <h3>Player sample</h3>
-        <p>Weights blend class roles with +0 gear from ${esc(profiles)} public ${link(url,'Player List')} profiles sampled ${esc(date)}. Gear reflects availability and class combinations as well as preferences. Your own gear stays local.</p>
+        <h3>Stat weights</h3>
+        <p>${link('https://eqlwiki.com/Stat_weights','EQLWiki stat weights')} · ${active.revisionId?'Revision '+active.revisionId:'Bundled estimates'}</p>
+        ${active.revisionId?'':`<p>The bundled estimates blend class roles with +0 gear from ${esc(profiles)} public ${link(url,'Player List')} profiles sampled ${esc(date)}. Gear reflects availability and class combinations as well as preferences.</p>`}
+        <p>Your gear stays local. New weights take effect when you apply them or reopen suggestions.</p>
         </div><div class="up-table"><table><caption>Points per unit</caption><thead><tr><th>Stat</th>${columns}<th>Blend</th></tr></thead>
         <tbody>${stats}</tbody></table></div></div></details>`;
 }
@@ -119,8 +121,29 @@ export function mountUpgradeSuggestions(root,env){
     const {plans}=env;
     const find=s=>root.querySelector(s);
     let filters=emptyFilters(),page=0,prior=null,packCache=null,sourcesFor=null,ranked,gear,handle,version=-1;
+    let latest={revisionId:0,weights:UPGRADE_PRIORITIES},active=null;
+    // Warm from disk only. Read the wiki once per opening, never during
+    // startup or periodic profile refreshes. Late results cannot reorder rows.
+    async function receiveWeights(load){
+        if(!load)return;
+        try{
+            const next=validateStatWeights(await load());
+            if(next&&next.revisionId>latest.revisionId){
+                latest=next;
+                offerWeights();
+            }
+        }catch{/* The existing revision remains available offline. */}
+    }
+    void receiveWeights(env.cachedWeights);
+    function offerWeights(){
+        const apply=find('[data-up-weights]');
+        if(!apply||!active)return;
+        apply.hidden=active.revisionId===latest.revisionId;
+        apply.textContent='Apply weights · revision '+latest.revisionId;
+    }
     function close(){
         clearTimeout(handle);prior=null;ranked=null;gear=null;version=-1;packCache=null;sourcesFor=null;
+        active=null;
         root.hidden=true;root.replaceChildren();filters=emptyFilters();page=0;
     }
     function results(){
@@ -151,7 +174,7 @@ export function mountUpgradeSuggestions(root,env){
             ${skipped.map(({slot,reason})=>`<div>${esc(slot.label)} · ${esc(slot.unresolved||'')} ${reason}
                 ${reason==='Locked'?`<button type="button" class="text-button" data-plan="lock" data-value="${esc(slot.id)}">Unlock</button>`:''}</div>`).join('')}
             <button type="button" class="text-button" data-up-character>Review equipment</button></details>`:'';
-        find('.up-body').innerHTML=`${scoredHelp(gear.classes,weights)}
+        find('.up-body').innerHTML=`${scoredHelp(gear.classes,weights,active)}
             <div class="up-tools">
             <input type="search" class="search-input" aria-label="Search upgrades" placeholder="Item, monster or zone" value="${esc(filters.query)}" data-up-search>
             <select aria-label="Equipment slot" data-up-slot><option value="">All slots</option>${slots.map(s=>`<option value="${esc(s.id)}">${esc(s.label)}${s.current?' · '+esc(s.current.name):' · Empty'}</option>`).join('')}</select>
@@ -165,7 +188,39 @@ export function mountUpgradeSuggestions(root,env){
             <button class="secondary-button" data-up-page="next" type="button">Next</button></div>`;
         find('[data-up-slot]').value=filters.slot;
         find('[data-up-sort]').value=filters.sort;
+        offerWeights();
         results();
+    }
+    function score(){
+        active??=latest;
+        ranked=rankUpgrades(gear,{locks:plans.get().locks,priorities:active.weights});
+        ranked.rows.forEach((row,id)=>{
+            row.id=id;
+            row.sources=sourcesFor(row.option.item);
+            row.search=[row.option.name,row.slot.label,...row.replaced.map(g=>g.name),
+                ...row.sources.flatMap(s=>[s.name,s.zone,s.kind,s.raid?'raid':''])].join(' ').toLowerCase();
+        });
+        version=plans.revision;
+        layout();
+    }
+    function applyWeights(){
+        if(!ranked||active===latest)return;
+        const scroller=root.closest('.content')||root,top=scroller.scrollTop;
+        const help=find('.up-help').open,skipped=find('.up-skipped')?.open;
+        const identity=details=>{
+            const row=ranked.rows[Number(details.closest('.up-row').dataset.index)];
+            return row.slot.id+'|'+row.option.key;
+        };
+        const expanded=new Set([...root.querySelectorAll('.up-row details[open]')].map(identity));
+        active=latest;
+        score();
+        find('.up-help').open=help;
+        if(skipped&&find('.up-skipped'))find('.up-skipped').open=true;
+        for(const details of root.querySelectorAll('.up-row details')){
+            if(expanded.has(identity(details)))details.open=true;
+        }
+        find('.up-help summary').focus({preventScroll:true});
+        scroller.scrollTop=top;
     }
     function refreshPlans(){
         if(!ranked||version===plans.revision)return;
@@ -194,7 +249,8 @@ export function mountUpgradeSuggestions(root,env){
         root.innerHTML=`<button type="button" class="text-button up-back" data-up-back>‹ Items</button>
             <div class="up-heading"><h1 tabindex="-1">Upgrade Suggestions</h1><span>Estimated gain at +0</span></div>
             <div class="up-profile">${caption.map(c=>`<span>${esc(c)}</span>`).join('')}
-            ${snapshot?'<button type="button" class="text-button" data-up-classes>Change classes</button>':''}</div>
+            ${snapshot?'<button type="button" class="text-button" data-up-classes>Change classes</button>':''}
+            <button type="button" class="text-button" data-up-weights hidden></button></div>
             <div class="up-body" aria-live="off"></div>`;
         const body=find('.up-body');
         const message=(text,action='',name='')=>body.innerHTML=`<div class="up-empty">${esc(text)}
@@ -204,21 +260,14 @@ export function mountUpgradeSuggestions(root,env){
         if(!pack.items?.length)return message('Waiting for the local item catalog.');
         if(!Object.keys(snapshot.equipment||{}).length&&!snapshot.inventoryExport?.importedAt)return message('Import your worn gear or equip a saved item in Character.','character','Open Character');
         message('Comparing base gear…');
+        if(!active)void receiveWeights(env.refreshWeights);
         // Let the panel paint first. No background scanning while browsing
         // other views, and no retained results when characters change.
         handle=setTimeout(()=>{
             try{
                 if(packCache!==pack){sourcesFor=createUpgradeSources(pack);packCache=pack;}
                 gear=upgradeGear({pack,snapshot,classes,level,era,eraAllowed:env.eraAllowed});
-                ranked=rankUpgrades(gear,{locks});
-                ranked.rows.forEach((row,id)=>{
-                    row.id=id;
-                    row.sources=sourcesFor(row.option.item);
-                    row.search=[row.option.name,row.slot.label,...row.replaced.map(g=>g.name),
-                        ...row.sources.flatMap(s=>[s.name,s.zone,s.kind,s.raid?'raid':''])].join(' ').toLowerCase();
-                });
-                version=plans.revision;
-                layout();
+                score();
             }catch(error){
                 console.error('Upgrade comparison failed',error);
                 message('Unable to compare this equipment. Check the import and reopen suggestions.','character','Open Character');
@@ -246,6 +295,7 @@ export function mountUpgradeSuggestions(root,env){
         const button=event.target.closest('button');
         if(!button)return;
         const data=button.dataset;
+        if('upWeights' in data)return applyWeights();
         if('upCharacter' in data)return env.openCharacter();
         if('upClasses' in data)return env.openClasses();
         if('upBack' in data)return env.openBrowser();

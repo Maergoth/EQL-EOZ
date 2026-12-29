@@ -1495,7 +1495,7 @@ async function applyFeatureState(_next,_before,changed){
     if(!featureRegistry.needsLog(_next.features)){servedLogPath='';logContextHistory.reset();}
     if(!['character','contributions','dropObservations'].some(id=>_before.features[id])&&['character','contributions','dropObservations'].some(featureEnabled))void wikiHost?.publishStatus().catch(()=>{});
     if(changed.includes('contributions')&&!featureEnabled('contributions')){automaticLogReader?.reset(true);automaticLootSources?.cancel();discoveryHost?.clear();}
-    if(changed.some(id=>['contributions','character','dropObservations'].includes(id)))wikiHost?.featuresChanged();
+    if(changed.some(id=>['contributions','character','dropObservations','items'].includes(id)))wikiHost?.featuresChanged();
     if(changed.includes('dropObservations'))observationHost?.featuresChanged();
     overlayHost?.featuresChanged();
     if(changed.some(id=>['screenReading','character','contributions'].includes(id))){if(!featureEnabled('screenReading'))discoveryHost?.cancelScreenshot();await captureHost?.featuresChanged();}
