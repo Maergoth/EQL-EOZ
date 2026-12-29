@@ -65,7 +65,10 @@ function baseGear(item){
     const availability=/\bGM[ -]event\b/i.test(item.notes||'')&&!/\bpossibly\b/i.test(item.notes)?'event':
         item.available===false||item.unavailable===true||/^(?:This item )?(?:no longer (?:obtainable|available|drops)|unobtainable)(?:[.!]|$)/i.test(item.notes||'')?'legacy':'';
     const wikiTitle=item.wikiTitle||name;
-    return {item,name,wikiTitle,key:key(wikiTitle),classes,slots,stats,skill,twoHanded,lore,raceRule,requiredLevel,availability};
+    // Catalog rows may repeat the same effect in both representations.
+    const hasEffect=item.hasEffect===true||lines.some(line=>/^(?:[\w -]+ )?Effect\s*:\s*(?!none\b)\S/i.test(line))||
+        details.some(row=>/^(?:[\w -]+ )?Effect$/i.test(row?.label||'')&&/^(?!none\b)\S/i.test(String(row.value||'').trim()));
+    return {item,name,wikiTitle,key:key(wikiTitle),classes,slots,stats,skill,twoHanded,lore,raceRule,requiredLevel,availability,hasEffect};
 }
 
 // Cache catalog facts only. Each comparison reads the active character anew.

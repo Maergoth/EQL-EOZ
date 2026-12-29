@@ -61,8 +61,8 @@ justifies heavily weighting those stats across every build.
    observations at the whole-list mean. Multiply the class's starting
    stat weight by `1 + 0.4 × smoothed signal`, then round to three decimal
    places. The adjustment stays within ±40%. HP remains fixed at one.
-   The weapon ratio coefficient is per full point of damage divided by
-   delay. Attack speed and haste share a single weight.
+   The Damage / delay coefficient prices one rating point in hand slots
+   and one point of damage divided by delay in other active weapon slots. Attack speed and haste share a single weight.
 
 For example, a Warrior gets 5.148 points per AC, 1.700 per magic resist
 and 0.114 per Charisma. A Cleric gets 1.571 per Wisdom and a Wizard gets
@@ -75,9 +75,23 @@ Sum each base stat multiplied by its blended class weight. The local comparison
 also reads unambiguous literal Attack, Accuracy, Avoidance and Haste card fields
 when a catalog lacks structured values. It keeps their role weights where the
 calibration had no measured signal. Only worn haste above the highest retained
-piece earns points. Score weapon damage divided by delay in a weapon slot.
-Include the points of both displaced hands when a swap replaces both pieces.
-The estimates exclude procs, focus and click effects, buffs and stat caps.
+piece earns points. Count each item's listed effects once as a 5% allowance
+on that item's positive score, including worn items. This does not estimate
+spell strength, uptime, stacking, buffs or stat caps.
+
+For Primary and Secondary, compare the complete setup at +0 in the
+selected hand. A two-hander clears the other hand. Use the
+[Dual Wield calculator](https://eqlwiki.com/Skill_Dual_Wield) at the
+character level (50 if unknown) with the highest capped skills across the
+build and optional AA bonuses off. Primary uses twice base damage plus the
+unrounded level bonus divided by delay, times expected primary attacks.
+Secondary uses twice base damage divided by delay, times expected offhand
+attacks and Dual Wield chance. Weapon damage is never counted in Any slots.
+
+For builds with Dual Wield or Double Attack progression, price the combined
+rating at the blended Damage / delay weight and count a hand weapon's other
+stats at 25%. For remaining builds, count rating at 25% and other stats at
+full weight. Shields and other non-weapons keep their normal stat weights.
 
 For a positive worn score, show `100 × (new − worn) / worn`. An 80-point ring
 replaced by a 100-point ring gains 25%. A verified empty slot or a nonpositive

@@ -1,5 +1,11 @@
 # Browsable release history
 
+The 1.1.16 preview uses a synthetic level 50 Rogue, Berserker and Monk profile with two piercing weapons and the public catalog. External requests were blocked. The primary swap shows both hands, combined rating and effect points.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.16/rating.png` | 1320 × 967 | `fa64d4960441a54d97b8108df67c98c0d38dacef7109234c05ae7eb2e2d0fdaf` |
+
 The 1.1.15 Windows Electron preview shows a synthetic Warrior, Cleric and Shaman character comparing an Any slot against the public catalog. It used an isolated profile and synthetic log with external requests blocked. The capture predates the package bump, so the header still reads `v1.1.14-preview`.
 
 | Image | Pixels | SHA-256 |
