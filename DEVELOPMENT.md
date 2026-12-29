@@ -484,6 +484,15 @@ receives live events. `travel-planner.js` uses the directed edges in
 `zone-links.js`. `combat-review.js` derives recaps and alternative groupings.
 See [planning checks and scope](docs/PLAYER_PLANNING.md) before changing them.
 
+Upgrade Suggestions uses the same matched character and local ownership index.
+`upgrade-gear.js` resolves equipped +0 bases and eligible replacements,
+`upgrade-scores.js` scores each swap and `upgrade-sources.js` resolves links.
+`upgrade-suggestions.js` owns the view under Items and reads the aggregate
+`upgrade-priorities.js` tables. Never ship raw Player List responses. See
+[weight calibration](docs/UPGRADE_PRIORITIES.md) before refreshing the tables.
+The optional `acquisitionSources` item field comes from the wiki producer.
+Keep the mirrored producer, parser, schema and exporter checks in sync.
+
 In `app/parser.js`, Drops uses `dropItemIdentity` from `wiki-identity.js` to
 count each loot line once per zone, source and base item. Every history row
 for that key uses the current session counts and matching kills. Quantities

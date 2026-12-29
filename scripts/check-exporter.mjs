@@ -40,6 +40,10 @@ assert(source.includes("'wikiRelationshipCoverage' => (object)$this->wikiRelatio
 assert(!source.includes('automaticContributionPolicies'),'Whole-page lexical prototypes are absent from the final producer.');
 assert.equal(schema.properties.lootSets.additionalProperties.$ref, '#/$defs/lootSet');
 assert.equal(schema.properties.items.items.properties.amplifyNegatives.type,'boolean');
+const acquisitions=schema.properties.items.items.properties.acquisitionSources;
+assert.equal(acquisitions.maxItems,100);
+assert.deepEqual(acquisitions.items.properties.kind.enum,['quest','related','craft','vendor','other']);
+assert(source.includes("$record['acquisitionSources'] = $acquisitionSources"));
 assert(source.includes("EqlNpcLootWikitext::itemAmplifiesNegatives( $text )")&&source.includes("$record['amplifyNegatives'] = true"));
 assert.equal(schema.properties.items.items.properties.contributionCard.$ref, '#/$defs/contributionCard');
 assert.deepEqual(schema.$defs.contributionCard.required, ['schemaVersion', 'complete', 'questContext']);
@@ -90,6 +94,8 @@ foreach ($fixtures as $fixture) { $out[] = $parser->parse($fixture[0]); }
 // Keep the mirrors byte-identical to the wiki layout. Only this isolated
 // harness substitutes the parser dependency; no MediaWiki service is loaded.
 eval(substr(file_get_contents(getenv('EOZ_LOOT_PARSER')), 5));
+$acquisitions = [];
+EqlNpcLootWikitext::itemContributionCard( "{{Itempage|itemname=Synthetic item|statsblock=AC: 2|relatedquests=* [[Quest]] (reward)\n* [[Turn in]]|recipes=* [[Ingredient]]|soldby={{ItemWhereRow|[[Vale]]|[[Seller]]}}}}", null, $acquisitions );
 $collector = file_get_contents(getenv('EOZ_LOOT_COLLECTOR'));
 $collector = str_replace("require_once __DIR__ . '/../extensions/DynamicZoneList/NpcLootWikitext.php';", '', $collector);
 eval(substr($collector, 5));
@@ -193,6 +199,7 @@ echo json_encode(['locations'=>$out, 'five'=>$five, 'six'=>$six, 'incomplete'=>$
     'literalLeaf'=>EqlNpcLootWikitext::literalSourceLeaf('Synthetic relic','Synthetic relic'),
     'raidHeaders'=>array_map(static fn ($text) => EqlNpcLootWikitext::contributionCoverage($text, 'zone')['hasRaidHeader'] ?? null,
         ["== Raid Instance ==", "== Raid Targets ==", "<nowiki>\n== Raid Instance ==\n</nowiki>"]),
+    'acquisitions'=>$acquisitions,
     'normalWho'=>EqlNpcLootWikitext::normalZoneWhoAliases('{| class="zoneTopTable"'."\n! Name in /who\n| newzone\n|}"),
     'legacyTarget'=>EqlNpcLootWikitext::globalItemTemplateTarget($legacyHover),
     'legacyTrailing'=>EqlNpcLootWikitext::globalItemTemplateTarget(str_replace('</onlyinclude>', '{{Unknown}}</onlyinclude>', $legacyHover)),
@@ -239,6 +246,11 @@ assert.deepEqual(actual.possibleCatalog['Synthetic relic'], countRecord([], fals
 assert.deepEqual(actual.possibleCatalog['Unaffected relic'], countRecord([]), 'Bounded uncertainty does not poison unrelated exact counts.');
 assert.equal(actual.literalLeaf, true);
 assert.deepEqual(actual.normalWho, ['newzone']);
+assert.deepEqual(actual.acquisitions,[
+    {kind:'vendor',name:'Seller',wikiTitle:'Seller',zone:'Vale',instance:'normal'},
+    {kind:'quest',name:'Quest',wikiTitle:'Quest'},
+    {kind:'related',name:'Turn in',wikiTitle:'Turn in'}
+]);
 assert.deepEqual(actual.raidHeaders, [true, false, false]);
 assert.equal(actual.legacyTarget, 'Synthetic relic', 'Public proof accepts one unconditional static matching item hover.');
 assert.equal(actual.legacyTrailing, null, 'Additional template output cannot prove a single item.');

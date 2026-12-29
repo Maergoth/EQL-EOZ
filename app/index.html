@@ -7,6 +7,7 @@
 <link rel="icon" type="image/svg+xml" href="./assets/eye-of-zomm.svg">
 <link rel="stylesheet" href="./styles.css">
 <link rel="stylesheet" href="./planning.css">
+    <link rel="stylesheet" href="./upgrade-suggestions.css">
 <link rel="stylesheet" href="./whats-new.css">
 <link rel="stylesheet" href="./player-tour.css">
 <link rel="stylesheet" href="./capture-workspace.css">
@@ -203,10 +204,14 @@
         </section>
 
         <section class="view" data-view-panel="items" data-feature-ui="items" data-feature-ui-hidden>
+            <div id="upgrade-suggestions" hidden></div>
+            <div id="item-browser">
             <div class="section-heading">
                 <div>
                     <span class="eyebrow">LOCAL ITEM DATABASE</span>
-                    <h1>Items</h1>
+                    <div class="upgrade-entry"><h1>Items</h1>
+                        <button type="button" class="secondary-button" data-upgrade-open data-feature-ui="character" data-feature-ui-hidden>Upgrade Suggestions <span aria-hidden="true">↗</span></button>
+                    </div>
                 </div>
                 <div class="filter-row">
                     <input id="item-search" class="search-input" type="search" placeholder="Search items">
@@ -244,6 +249,7 @@
             <div id="item-context" class="item-context" aria-live="polite"></div>
             <div id="item-budget"></div>
             <div id="item-list" class="plan-list"></div>
+            </div>
         </section>
 
         <section class="view" data-view-panel="drops" data-feature-ui="drops" data-feature-ui-hidden>

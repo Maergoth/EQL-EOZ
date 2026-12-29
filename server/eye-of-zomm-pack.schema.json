@@ -245,6 +245,23 @@
           "notes": {
             "type": "string"
           },
+          "acquisitionSources": {
+            "description": "Optional public Itempage references. Only explicitly labeled quest rewards are acquisition claims. Related quests may consume the item.",
+            "type": "array",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "required": ["kind", "name", "wikiTitle"],
+              "properties": {
+                "kind": {"enum": ["quest", "related", "craft", "vendor", "other"]},
+                "name": {"type": "string", "minLength": 1, "maxLength": 240},
+                "wikiTitle": {"type": "string", "minLength": 1, "maxLength": 240},
+                "zone": {"type": "string", "minLength": 1, "maxLength": 240},
+                "instance": {"enum": ["normal", "raid"]}
+              }
+            }
+          },
           "dropSources": {
             "type": "array",
             "items": {

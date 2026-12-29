@@ -56,7 +56,39 @@ and includes a synthetic map outline. It has no real zone geometry.
   and [City of Mist](https://eqlwiki.com/City_of_Mist). Keys, access and
   spell readiness still depend on your character.
 
+## Upgrade Suggestions
+
+Open **Items → Upgrade Suggestions** or use the shortcut above **Equipment sets**
+in **Character**. The existing comparison slider continues to work separately.
+The estimates use +0 stats for every piece and ignore augments, effects and
+the slider. Slot and class filters in the regular item list stay in place
+when you return. The player can switch classes in Settings. Manual classes
+take precedence over the log and the matching saved character.
+
+- Use the name and server match from `player-plans.js`. An incomplete import
+  cannot establish a vacant slot. When a catalog entry is ambiguous and
+  there is no verified base, display the skipped slot and preserve the record.
+- One of the selected classes must be allowed. Check race, required level,
+  era, lore conflicts and locked positions. Ammo and consumables are outside
+  the gear comparison. A two-hander can cost both existing hands. On
+  [Any slots](https://eqlwiki.com/Game_Mechanics#Any_Slots), evaluate passive
+  stats without adding a weapon ratio or displacing hand gear.
+- Every swap stands alone. Show the strongest placement for each item by
+  default. **All placements** includes alternatives such as both rings.
+  A shortlist can show the same item as an option for more than one slot.
+- Show known drop sources with raid context, distinct public reports and
+  confirmed acquisition fields. Label related quests separately. An item
+  with no reliable source still has a link to its article.
+
 ## Local checks
+
+With the same offline catalog as the planning preview, run
+`npm run test:planning -- --upgrades` to check both entry points, searching,
+saving an upgrade, opening sources, owned copies, pagination and large text.
+`npm run preview:planning -- --upgrades` opens the interactive version.
+The focused tests are `node tests/upgrade-gear.mjs`,
+`node tests/upgrade-sources.mjs` and `node tests/upgrade-suggestions.mjs`.
+
 
 `node tests/player-planning.mjs` exercises the underlying rules. With the public
 Kunark sample available locally, the synthetic WAR/CLR/SHM baseline yields

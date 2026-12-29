@@ -1,0 +1,119 @@
+# Upgrade Suggestions stat priorities
+
+Eye of Zomm compares base gear at +0. One point equals one listed HP. Each
+selected class gets one equal vote in the final stat weights. The percentage
+estimates the change in that weighted equipment score. Actual damage,
+survivability and healing can differ.
+
+## Public baseline
+
+On December 29, 2026 the [EQLWiki Player List](https://eqlwiki.com/Player_List)
+returned 25 public profiles with 567 equipped entries. All 25 were three-class
+builds and accounted for 25 different equipment sets. All item titles had
+unique matches in the December 25 EoZ catalog, `wiki-20261225T223436Z`.
+
+We used 490 comparable equipped entries. We excluded 50 Any-slot placements,
+five that did not match the listed class combination, 21 without positive
+modeled stats in the comparison pool (mostly ammunition), and one with fewer
+than three alternatives. Tiers, augments, character stat totals and screenshots
+did not enter the comparison.
+
+| Profiles containing a class | Class codes |
+| ---: | --- |
+| 9 | MNK, SHM |
+| 6 | ENC, PAL, RNG, SHD |
+| 5 | BRD, DRU, NEC |
+| 4 | ROG |
+| 3 | CLR, MAG, WAR |
+| 2 | BER, WIZ |
+| 1 | BST |
+
+These small, overlapping groups cannot isolate exactly what a single class
+values. An item can be worn for a proc, a set of bundled stats, or simply
+because it dropped. For example, Wisdom and Charisma were both common on
+equipment with bonuses to many attributes. Neither observation by itself
+justifies heavily weighting those stats across every build.
+
+## From equipment to weights
+
+1. Start with explicit estimates for each class in
+   [the calibration script](../scripts/analyze-upgrade-priorities.mjs).
+   Frontline classes prioritize armor and stamina, melee classes weapon
+   ratio and haste, and casters mana, mana recovery and their casting
+   attribute. Base resist estimates range from 1.1 to 1.6 points. Attack,
+   accuracy and avoidance had no measurable signal here and retain their
+   estimates. A zero stays zero for that class.
+2. Compare each equipped title with up to 12 other Classic or Kunark items
+   allowed by slot and at least one of the same character's classes.
+   Separate two-handed weapons, other weapons and nonweapons. Ignore
+   artifacts and require at least three alternatives. Choose the closest
+   positive-stat point totals using the mean starting weights across all
+   16 classes. This avoids treating every bonus on expensive gear as a
+   preference over starter gear. This statistical comparison does not test
+   a particular character's race, level, quest access or available loot.
+3. For each stat, scale by its positive catalog 75th percentile and limit
+   each item to ±2 scaled units to contain extreme values. Per profile,
+   sum the worn values as W and the corresponding peer means as P.
+   Calculate `(W − P) / (|W| + |P| + 2)`. The extra two units reduce
+   sensitivity to a single rare bonus. In this snapshot cold and magic
+   resists had positive average signals of 0.225 and 0.140.
+4. For each class, average the signals from its profiles with six additional
+   observations at the whole-list mean. Multiply the class's starting
+   stat weight by `1 + 0.4 × smoothed signal`, then round to three decimal
+   places. The adjustment stays within ±40%. HP remains fixed at one.
+   The weapon ratio coefficient is per full point of damage divided by
+   delay. Attack speed and haste share a single weight.
+
+For example, a Warrior gets 5.148 points per AC, 1.700 per magic resist
+and 0.114 per Charisma. A Cleric gets 1.571 per Wisdom and a Wizard gets
+1.632 per Intelligence. A Warrior, Cleric and Wizard combination averages
+those individual tables for each stat before comparing pieces.
+
+## Comparing a swap
+
+Sum each base stat multiplied by its blended class weight. The local comparison
+also reads unambiguous literal Attack, Accuracy, Avoidance and Haste card fields
+when a catalog lacks structured values. It keeps their role weights where the
+calibration had no measured signal. Only worn haste above the highest retained
+piece earns points. Score weapon damage divided by delay in a weapon slot.
+Include the points of both displaced hands when a swap replaces both pieces.
+The estimates exclude procs, focus and click effects, buffs and stat caps.
+
+For a positive worn score, show `100 × (new − worn) / worn`. An 80-point ring
+replaced by a 100-point ring gains 25%. A verified empty slot or a nonpositive
+baseline shows points because there is no meaningful percentage. Unknown
+bases are skipped. Rank before search and filtering. The highest point gain in
+a slot can be shared by ties. It is a comparison with available catalog
+alternatives, subject to the build and other equipment.
+
+| Estimated gain | Display |
+| --- | --- |
+| Below zero | Excluded |
+| 0% to under 3% | Grey sidegrade |
+| 3% to under 15% | Green upgrade |
+| 15% to under 35% | Blue significant upgrade |
+| 35% or more | Purple extraordinary upgrade |
+| 35% or more and highest gain in the slot | Orange best in slot |
+
+## Refreshing the baseline
+
+The desktop app ships [aggregate weights](../app/upgrade-priorities.js).
+Opening Upgrade Suggestions makes no Player List request. The offline script
+only reads local inputs and prints the regenerated module.
+
+For a reviewed refresh, keep authorized public API responses in a private
+ignored directory under `.local/`. Use the Player List's own
+`action=eqlplayers` JSON response format with `formatversion=2`, following
+its pagination. Name the directory pages `list0.json`, `list1.json`, and so
+on. Keep the corresponding detail responses as `detail0.json`,
+`detail1.json`, and so on in directory order across pages. The script checks
+each snapshot token, revision and identifier for consistency. Use a complete
+EoZ catalog in JSON or gzipped JSON format.
+
+```text
+node scripts/analyze-upgrade-priorities.mjs <catalog> <private-directory> <YYYY-MM-DD>
+```
+
+Check the class counts, excluded entries, era filter, score changes and
+examples before replacing the module. Keep profile responses, names, images
+and individual equipment histories out of source control and releases.

@@ -53,6 +53,10 @@ export function mountPlanningWorkspace(env) {
             const anchor=root.querySelector('[data-character-identity]');
             if(!anchor)return;
             host=document.createElement('div');host.dataset.planSets='';anchor.after(host);
+            const upgrades=document.createElement('button');
+            upgrades.type='button';upgrades.className='secondary-button character-upgrades';
+            upgrades.dataset.upgradeOpen='';upgrades.dataset.featureUi='items';upgrades.dataset.featureUiHidden='';
+            upgrades.textContent='Upgrade Suggestions ↗';host.before(upgrades);
         }
         if(!context || !plans.data.profile || !featureEnabled('character')){host.replaceChildren();delete host._planMarkup;return;}
         const {snapshot,selectedCard}=context;

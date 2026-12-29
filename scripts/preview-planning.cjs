@@ -112,6 +112,42 @@ async function inspect(){
         const h=document.querySelector('[data-view-panel="items"] .eyebrow');
         if(h)h.textContent='LOCAL PREVIEW · ROWAN';});
     await wait(()=>run(()=>document.querySelector('[data-key="ashen band"] .plan-loss'))?.then(Boolean),'equipment comparison');
+    if(process.argv.includes('--upgrades')){
+        await click('#item-browser [data-upgrade-open]');
+        await wait(()=>run(()=>Boolean(document.querySelector('.up-row'))),'upgrade suggestions');
+        await shot('upgrades');
+        if(!check){owner.show();owner.focus();console.log('EOZ_PREVIEW_READY '+dir);return;}
+        const query=term=>run(term=>{
+            const field=document.querySelector('[data-up-search]');
+            field.value=term;field.dispatchEvent(new Event('input',{bubbles:true}));
+        },term);
+        const measure=()=>run(()=>[...document.querySelectorAll('#upgrade-suggestions,.up-row,.up-tools,.up-profile,.up-detail')].every(n=>n.scrollWidth-n.clientWidth<3));
+        await query('Moonstone Signet');
+        await click('.up-row summary');
+        await wait(()=>run(()=>Boolean(document.querySelector('.up-sources'))),'comparison detail');
+        const details=await run(()=>document.querySelector('.up-row').innerText);
+        assert.match(details,/Copper Loop/);assert.match(details,/Vault Keeper/);assert.match(details,/Raid/);
+        assert(await measure());
+        await shot('upgrade-detail');
+        await click('.up-row .plan-star');
+        await wait(()=>run(()=>document.querySelector('.up-row .plan-star').getAttribute('aria-pressed')==='true'),'save an upgrade');
+        await query('Vault Keeper');
+        await click('[data-up-owned]');
+        assert(await run(()=>document.querySelector('.up-results').innerText.includes('Ashen Band')));
+        await click('[data-up-owned]');await query('');
+        await click('[data-up-page="next"]');
+        await wait(()=>run(()=>document.querySelector('.up-count').textContent.startsWith('31')),'next suggestions');
+        owner.setSize(816,740);await sleep(300);
+        await run(()=>document.documentElement.style.setProperty('--ui-font-scale','1.35'));
+        await shot('upgrade-narrow');assert(await measure());
+        await click('.up-help summary');assert(await measure());
+        await click('[data-up-back]');
+        await wait(()=>run(()=>!document.querySelector('#item-browser').hidden),'back to item browser');
+        await click('[data-view="character"]');await click('#character-workspace [data-upgrade-open]');
+        await wait(()=>run(()=>Boolean(document.querySelector('.up-row'))),'character shortcut');
+        assert.deepEqual(errors,[]);
+        console.log('Upgrade suggestions desktop checks passed');app.quit();return;
+    }
     const startTour=async()=>{
         await click('[data-view="overview"]');
         await click('#start-player-tour');

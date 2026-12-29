@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import {JSDOM} from 'jsdom';
+import {upgradeGear} from '../app/upgrade-gear.js';
+import {UPGRADE_PRIORITIES,UPGRADE_EVIDENCE} from '../app/upgrade-priorities.js';
+import {blendedWeights,upgradeBand,rankUpgrades,upgradeChanges} from '../app/upgrade-scores.js';
+import {mountUpgradeSuggestions,filterUpgrades} from '../app/upgrade-suggestions.js';
+
+const close=(a,b)=>assert(Math.abs(a-b)<1e-6,`${a} != ${b}`);
+assert.equal(Object.keys(UPGRADE_PRIORITIES).length,16);
+assert(UPGRADE_EVIDENCE.items>0&&UPGRADE_EVIDENCE.profiles>0);
+for(const [c,stats] of Object.entries(UPGRADE_PRIORITIES)){
+    assert.equal(stats.HP,1,c);assert(stats.AC>0&&stats.RATIO>0);
+    assert(Object.values(stats).every(Number.isFinite));
+}
+const combo=blendedWeights(['CLR','WAR','WAR']);
+close(combo.AC,(UPGRADE_PRIORITIES.WAR.AC+UPGRADE_PRIORITIES.CLR.AC)/2);
+assert.deepEqual(combo,blendedWeights(['WAR','CLR']));
+assert(UPGRADE_PRIORITIES.CLR.WIS>UPGRADE_PRIORITIES.WAR.WIS);
+assert(UPGRADE_PRIORITIES.WIZ.MP>UPGRADE_PRIORITIES.WAR.MP);
+assert.deepEqual([0,2.99,3,14.99,15,34.99,35].map(p=>upgradeBand(p)),['sidegrade','sidegrade','upgrade','upgrade','significant','significant','extraordinary']);
+assert.equal(upgradeBand(34,true),'significant');assert.equal(upgradeBand(35,true),'best');
+
+const item=(name,stats,extra={})=>({name,wikiTitle:name,era:'Classic',classes:['WAR'],slots:['FINGER'],stats,...extra});
+const pack={meta:{version:'sample',currentEra:'Kunark'},npcs:[],zones:[],items:[
+    item('Plain',{HP:100}),item('Better',{HP:103}),item('Equal',{HP:100}),item('Weaker',{HP:80}),
+    item('Strong',{HP:115}),item('Excellent',{HP:135}),item('Best',{HP:140},{classes:['CLR']}),
+    item('Also best',{HP:140}),item('Out of era',{HP:300},{era:'Velious'}),item('Bad class',{HP:301},{classes:['NEC']}),
+    item('Text',{HP:15},{displayLines:['Attack: +30 Haste: 40%','Accuracy: +2.5%','Effect: Lightning Attack: +60']}),
+    item('Haste',{HP:50,HASTE:40},{slots:['HEAD']}),item('Faster',{HP:54,HASTE:41},{slots:['HEAD']}),
+    item('Other haste',{HASTE:35},{slots:['NECK']}),item('Any sword',{DMG:44,DELAY:20,HP:101},{slots:['PRIMARY']}),
+    item('Sword',{DMG:20,DELAY:25},{slots:['PRIMARY']}),item('Shield',{AC:30},{slots:['SECONDARY']}),
+    item('Maul',{DMG:21,DELAY:25},{slots:['PRIMARY'],twoHanded:true}),
+    item('Great Maul',{DMG:50,DELAY:25},{slots:['PRIMARY'],twoHanded:true}),
+    item('A <band>',{HP:105},{dropSources:[{name:'Keeper <svg>',zone:'Test Zone',raidInstance:true}]})
+]};
+const equipment={finger1:'Plain',head:'Haste',neck:'Other haste',primary:'Sword',secondary:'Shield',any1:'Plain'};
+const snapshot={metadata:{classes:['WAR','CLR'],level:50,name:'Tester'},equipment,
+    candidates:[...new Set(Object.values(equipment))].map(id=>({id,name:id+' +11',tier:11,observedStats:{HP:9999},augments:[{}]}))};
+const gear=upgradeGear({pack,snapshot}),ranking=rankUpgrades(gear);
+const find=(name,slot='finger1')=>ranking.rows.find(r=>r.option.name===name&&r.slot.id===slot);
+for(const [name,band] of Object.entries({Better:'upgrade',Equal:'sidegrade',Strong:'significant',Excellent:'extraordinary',Best:'best','Also best':'best'})){
+    const row=find(name);assert.equal(row.band,band,name);assert.equal(row.before.score,100);
+    close(row.percent,row.after.score-100);
+}
+for(const name of ['Weaker','Bad class','Plain','Out of era'])assert(!find(name));
+assert.deepEqual(upgradeChanges(find('Better')).map(c=>[c.key,c.delta,c.points]),[['HP',3,3]]);
+close(find('Faster','head').gain,4+combo.HASTE);
+close(find('Any sword','any1').gain,1);
+assert(!find('Maul','primary'),'A small ratio increase cannot pay for losing the shield');
+const two=find('Great Maul','primary');
+assert.equal(two.replaced.length,2);close(two.before.score,combo.RATIO*0.8+30*combo.AC);
+assert(!rankUpgrades(gear,{locks:['secondary']}).rows.some(r=>r.slot.id==='primary'&&r.option.twoHanded));
+const text=gear.slots.find(s=>s.id==='finger1').options.find(o=>o.name==='Text');
+assert.equal(text.stats.ATK,30);assert.equal(text.stats.ACCURACY,2.5);assert.equal(text.stats.HASTE,40);
+const open=rankUpgrades({classes:['WAR'],slots:[{id:'x',empty:true,options:[text]}]}).rows[0];
+assert.equal(open.percent,null);assert.equal(open.band,'open');
+const zero=rankUpgrades({classes:['WAR'],slots:[{id:'x',current:{stats:{HP:-2}},options:[text]}]}).rows[0];
+assert.equal(zero.percent,null);assert(Number.isFinite(zero.gain));
+
+const rows=ranking.rows.map(r=>({...r,search:r.option.name.toLowerCase()}));
+const filtered=filterUpgrades(rows,{query:'excellent',slot:'finger1'},()=>true);
+assert.equal(filtered.matches[0].band,'extraordinary','A filter must not change the slot winner');
+const each=filterUpgrades(rows,{query:'better',sort:'each'},()=>true);
+assert.deepEqual(each.matches.map(x=>x.slot.id).sort(),['any1','finger1']);
+
+const dom=new JSDOM('<main></main>',{url:'http://localhost/'});
+const root=dom.window.document.querySelector('main'),$=s=>root.querySelector(s);
+const plans={matched:false,id:'one',revision:1,data:{snapshot,profile:'two'},get:()=>({locks:[],stars:[]}),owned:()=>null};
+const view=mountUpgradeSuggestions(root,{plans,itemIconHtml:()=>'',wikiUrl:title=>'https://eqlwiki.com/'+encodeURIComponent(title)});
+const args={pack,profile:{classes:['WAR','CLR']},era:'Classic'};
+const wait=()=>new Promise(done=>setTimeout(done,15));
+view.render(args);await wait();
+assert(root.textContent.includes('matches your active log'));assert(!root.textContent.includes('Plain'));
+plans.matched=true;plans.data.profile='one';
+view.render(args);await wait();
+assert($('.up-row'));assert(!root.querySelector('svg'));
+const search=$('[data-up-search]');
+search.value='keeper test zone';search.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+assert.equal(root.querySelectorAll('.up-row').length,1);
+assert($('.up-row').textContent.includes('A <band>'));
+$('.up-row summary').click();await wait();
+assert($('.up-detail').textContent.includes('Keeper <svg>'));assert(!root.querySelector('svg'));
+view.render(args);assert($('.up-row details').open);
+$('.up-legend [data-band="best"]').click();assert(!$('.up-row'));
+$('.up-legend [data-band="best"]').click();assert($('.up-row'));
+view.render({...args,profile:{classes:['CLR']}});await wait();
+assert(!$('.up-row'),'The class combination changed');
+plans.matched=false;view.render(args);
+assert(!root.textContent.includes('Tester'));assert(!root.textContent.includes('Plain'));
+view.close();assert(root.hidden&&!root.children.length);dom.window.close();
+console.log('Upgrade Suggestions passed. Blends, +0 bases, slot cost, haste, Any slots, bands, ties, filtering, safe markup and profile isolation verified.');
