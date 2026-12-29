@@ -30,10 +30,10 @@ function combatStats(stats,lines){
     const labels={attack:'ATK',atk:'ATK',accuracy:'ACCURACY',avoidance:'AVOIDANCE',haste:'HASTE'};
     const extra=new Map();
     for(const line of lines){
-        if(!/\b(?:attack|atk|accuracy|avoidance|haste):/i.test(line))continue;
-        if(!/^(?:(?:str|sta|agi|dex|wis|int|cha|hp|ac|mana|hp regen|sv (?:magic|cold|disease|fire|poison|void)|attack|atk|accuracy|avoidance|haste):\s*[+-]?\d+(?:\.\d+)?%?(?:\s+|$))+$/i.test(line))continue;
-        for(const [,name,n] of line.matchAll(/\b(attack|atk|accuracy|avoidance|haste):\s*([+-]?\d+(?:\.\d+)?)/gi)){
-            const k=labels[name.toLowerCase()];
+        if(!/\b(?:attack|atk|accuracy|avoidance|haste|sv\.\s*(?:magic|cold|disease|fire|poison)):/i.test(line))continue;
+        if(!/^(?:(?:str|sta|agi|dex|wis|int|cha|hp|ac|mana|hp regen|sv (?:magic|cold|disease|fire|poison|void)|attack|atk|accuracy|avoidance|haste|sv\.\s*(?:magic|cold|disease|fire|poison)):\s*[+-]?\d+(?:\.\d+)?%?(?:\s+|$))+$/i.test(line))continue;
+        for(const [,name,n] of line.matchAll(/\b(attack|atk|accuracy|avoidance|haste|sv\.\s*(?:magic|cold|disease|fire|poison)):\s*([+-]?\d+(?:\.\d+)?)/gi)){
+            const k=labels[name.toLowerCase()]||name.toUpperCase().replace(/^SV\.\s*/,'SV_');
             extra.set(k,extra.has(k)&&extra.get(k)!==Number(n)?null:Number(n));
         }
     }
@@ -114,7 +114,7 @@ function equippedGear(card,index){
 }
 
 export function upgradeGear({pack,snapshot,classes=snapshot?.metadata?.classes,race=snapshot?.metadata?.race,
-    level=snapshot?.metadata?.level,era=pack?.meta?.currentEra,eraAllowed}={}){
+    level=snapshot?.metadata?.level,era=pack?.meta?.currentEra,eraAllowed,emptySlots=[]}={}){
     const index=indexFor(pack),selected=parseCharacterClasses(classes).codes.slice(0,3);
     const currentLevel=Number(level)>0?Number(level):null,currentRace=raceCode(race);
     const limit=eraIndex(era)>=0?eraIndex(era):eraIndex(defaultBrowseEra(pack?.meta?.currentEra));
@@ -133,7 +133,7 @@ export function upgradeGear({pack,snapshot,classes=snapshot?.metadata?.classes,r
         // A retained duplicate (e.g. two matching rings) is a different copy.
         const current=base?{...base,slotId:slot.id}:null;
         if(current)worn.add(current.key);
-        return {...slot,current,equipped:Boolean(id),empty:!id&&verifiedEmpty&&slot.id!=='charm',
+        return {...slot,current,equipped:Boolean(id),empty:!id&&(verifiedEmpty&&slot.id!=='charm'||emptySlots.includes(slot.id)),
             unresolved:id&&!current?card?.name||'Unknown item':'',options:[]};
     });
     const primary=slots.find(slot=>slot.id==='primary'),secondary=slots.find(slot=>slot.id==='secondary');
@@ -142,7 +142,7 @@ export function upgradeGear({pack,snapshot,classes=snapshot?.metadata?.classes,r
         if(!byKind.has(slot.kind))byKind.set(slot.kind,[]);
         byKind.get(slot.kind).push(slot);
     }
-    const seen=new Set();
+    const seen=new Set(),eligible=new Set();
     if(selected.length)for(const gear of index.records){
         const {item,classes,slots:kinds}=gear;
         if(gear.availability||!classes.length||classes.includes('NONE'))continue;
@@ -151,8 +151,9 @@ export function upgradeGear({pack,snapshot,classes=snapshot?.metadata?.classes,r
         if(!Number.isFinite(gear.requiredLevel)||gear.requiredLevel>(currentLevel??0))continue;
         const eraPosition=eraIndex(item.era);
         if(item.era&&(eraPosition<0||eraPosition>limit||eraAllowed&&!eraAllowed(item.era)))continue;
-        if(seen.has(gear.key)||gear.lore&&worn.has(gear.key))continue;
         if(item.consumable||/^Throwing/i.test(gear.skill)||kinds.every(kind=>kind==='AMMO'))continue;
+        if(worn.has(gear.key))eligible.add(gear);
+        if(seen.has(gear.key)||gear.lore&&worn.has(gear.key))continue;
         seen.add(gear.key);
         const targets=kinds.includes('ANY')?slots:[...kinds.flatMap(kind=>byKind.get(kind)||[]),...universal];
         for(const slot of targets){
@@ -169,6 +170,12 @@ export function upgradeGear({pack,snapshot,classes=snapshot?.metadata?.classes,r
             if(other&&!other.current&&!other.empty&&!primary.current?.twoHanded)continue;
             slot.options.push(other?.current?{...gear,displaced:[other.current],displacedSlots:[other.id]}:gear);
         }
+    }
+    // A table may also display the currently worn piece. It can only be
+    // best in slot when this build could select it as a candidate.
+    for(const slot of slots){
+        if(slot.current)slot.currentEligible=eligible.has(index.titles.get(slot.current.wikiTitle))&&
+            (slot.universal||slot.current.slots.includes(slot.kind)||slot.current.slots.includes('ANY'));
     }
     return {slots,classes:selected,race:currentRace,level:currentLevel};
 }

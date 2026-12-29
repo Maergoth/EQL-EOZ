@@ -82,18 +82,23 @@ The estimates exclude procs, focus and click effects, buffs and stat caps.
 For a positive worn score, show `100 × (new − worn) / worn`. An 80-point ring
 replaced by a 100-point ring gains 25%. A verified empty slot or a nonpositive
 baseline shows points because there is no meaningful percentage. Unknown
-bases are skipped. Rank before search and filtering. All items tied for the
-highest point gain in a slot share orange. This takes priority even when the
-best option ties the worn item or fills an empty slot. Eligibility depends
-on the selected build, era and other equipment.
+bases are skipped. Rank before search and filtering. Use a 5% margin for both
+the current item and the best available option. These are separate comparisons.
+
+- Sidegrades range from 95 to 105 points when your worn piece scores 100.
+- Orange takes priority. When the top outcome scores 200, all options with
+  at least 190 points qualify. The best outcome includes keeping your gear.
+  Swaps that retain the offhand keep its value when compared with two-handers.
+- These margins reflect uncertainty in model weights. They are a practical
+  tolerance for comparing gear, without a measured statistical confidence level.
 
 | Estimated gain | Display |
 | --- | --- |
-| Below zero | Excluded |
-| Highest nonnegative point gain in the slot | Orange best in slot |
+| At least 95% of best slot score | Orange best in slot |
 | Other empty-slot options | Grey with points |
-| 0% to under 3% | Grey sidegrade |
-| 3% to under 15% | Green upgrade |
+| Below −5% | Excluded from suggestions |
+| −5% to +5% inclusive | Grey sidegrade |
+| Over 5% to under 15% | Green upgrade |
 | 15% to under 35% | Blue significant upgrade |
 | 35% or more | Purple extraordinary upgrade |
 

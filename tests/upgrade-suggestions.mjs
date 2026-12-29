@@ -17,13 +17,14 @@ close(combo.AC,(UPGRADE_PRIORITIES.WAR.AC+UPGRADE_PRIORITIES.CLR.AC)/2);
 assert.deepEqual(combo,blendedWeights(['WAR','CLR']));
 assert(UPGRADE_PRIORITIES.CLR.WIS>UPGRADE_PRIORITIES.WAR.WIS);
 assert(UPGRADE_PRIORITIES.WIZ.MP>UPGRADE_PRIORITIES.WAR.MP);
-assert.deepEqual([0,2.99,3,14.99,15,34.99,35].map(p=>upgradeBand(p)),['sidegrade','sidegrade','upgrade','upgrade','significant','significant','extraordinary']);
+assert.deepEqual([-5.01,-5,0,5,5.01,14.99,15,34.99,35].map(p=>upgradeBand(p)),['downgrade','sidegrade','sidegrade','sidegrade','upgrade','upgrade','significant','significant','extraordinary']);
 for(const percent of [0,1,3,15,34,35,null])assert.equal(upgradeBand(percent,true),'best');
 
 const item=(name,stats,extra={})=>({name,wikiTitle:name,era:'Classic',classes:['WAR'],slots:['FINGER'],stats,...extra});
 const pack={meta:{version:'sample',currentEra:'Kunark'},npcs:[],zones:[],items:[
+    item('Legacy resists',{HP:103},{displayLines:['SV.Cold: +7 SV. Disease: +5','Effect: SV.Fire: +90']}),
     item('Plain',{HP:100}),item('Better',{HP:103}),item('Equal',{HP:100}),item('Weaker',{HP:80}),
-    item('Strong',{HP:115}),item('Excellent',{HP:135}),item('Best',{HP:140},{classes:['CLR']}),
+    item('Strong',{HP:115}),item('Excellent',{HP:135}),item('Leading',{HP:150}),item('Best',{HP:140},{classes:['CLR']}),
     item('Also best',{HP:140}),item('Out of era',{HP:300},{era:'Velious'}),item('Bad class',{HP:301},{classes:['NEC']}),
     item('Text',{HP:15},{displayLines:['Attack: +30 Haste: 40%','Accuracy: +2.5%','Effect: Lightning Attack: +60']}),
     item('Haste',{HP:50,HASTE:40},{slots:['HEAD']}),item('Faster',{HP:54,HASTE:41},{slots:['HEAD']}),
@@ -37,8 +38,16 @@ const equipment={finger1:'Plain',head:'Haste',neck:'Other haste',primary:'Sword'
 const snapshot={metadata:{classes:['WAR','CLR'],level:50,name:'Tester'},equipment,
     candidates:[...new Set(Object.values(equipment))].map(id=>({id,name:id+' +11',tier:11,observedStats:{HP:9999},augments:[{}]}))};
 const gear=upgradeGear({pack,snapshot}),ranking=rankUpgrades(gear);
+const table=rankUpgrades(gear,{includeDowngrades:true});
+const legacy=table.rows.find(row=>row.option.name==='Legacy resists');
+assert.equal(legacy.option.stats.SV_COLD,7);
+assert.equal(legacy.option.stats.SV_DISEASE,5);
+assert.equal(legacy.option.stats.SV_FIRE,undefined);
+const loss=table.rows.find(row=>row.slot.id==='finger1'&&row.option.name==='Weaker');
+assert.equal(loss.percent,-20);assert.equal(loss.band,'downgrade');assert.equal(loss.best,false);
+assert.deepEqual(table.rows.filter(row=>row.best).map(row=>row.option.name),ranking.rows.filter(row=>row.best).map(row=>row.option.name));
 const find=(name,slot='finger1')=>ranking.rows.find(r=>r.option.name===name&&r.slot.id===slot);
-for(const [name,band] of Object.entries({Better:'upgrade',Equal:'sidegrade',Strong:'significant',Excellent:'extraordinary',Best:'best','Also best':'best'})){
+for(const [name,band] of Object.entries({Better:'sidegrade',Equal:'sidegrade',Strong:'significant',Excellent:'extraordinary',Best:'extraordinary','Also best':'extraordinary',Leading:'best'})){
     const row=find(name);assert.equal(row.band,band,name);assert.equal(row.before.score,100);
     close(row.percent,row.after.score-100);
 }
@@ -56,10 +65,16 @@ const scored=(hp)=>item(String(hp),{HP:hp});
 const rankedSlot=(hp,options)=>rankUpgrades({classes:['WAR'],slots:[{
     id:'x',current:hp===null?null:scored(hp),empty:hp===null,options:options.map(scored)
 }]}).rows.map(r=>[r.percent,r.band]);
-assert.deepEqual(rankedSlot(100,[99,100,100]),[[0,'best'],[0,'best']],'Tied best options can match worn gear');
-assert.deepEqual(rankedSlot(100,[100,101,102]),[[2,'best'],[1,'sidegrade'],[0,'sidegrade']]);
-assert.deepEqual(rankedSlot(100,[99]),[],'A downgrade cannot win a slot');
-assert.deepEqual(rankedSlot(null,[99,100]),[[null,'best'],[null,'open']],'Only the best vacant-slot choice is orange');
+assert.deepEqual(rankedSlot(100,[99,100,100]),[[0,'best'],[0,'best'],[-1,'best']],'Tied best options can match worn gear');
+assert.deepEqual(rankedSlot(100,[100,101,102]),[[2,'best'],[1,'best'],[0,'best']]);
+assert.deepEqual(rankedSlot(100,[94,95,99]),[[-1,'best'],[-5,'best']],'Compare to worn gear when it leads');
+assert.deepEqual(rankedSlot(100,[94,95,105,106,189,190,200]),[[100,'best'],[90,'best'],[89,'extraordinary'],[6,'upgrade'],[5,'sidegrade'],[-5,'sidegrade']]);
+assert.deepEqual(rankedSlot(180,[190,200]).map(row=>row[1]),['best','best'],'Use final score, not gain, for the 5% range');
+const hand=rankUpgrades({classes:['WAR'],slots:[{id:'primary',current:scored(100),options:[
+    scored(110),scored(109),{...scored(200),displaced:[scored(80)]}
+]}]});
+assert.deepEqual(hand.rows.map(row=>row.best),[true,true,false],'A retained offhand counts in the final comparison');
+assert.deepEqual(rankedSlot(null,[99,100]),[[null,'best'],[null,'best']],'The same range applies to empty slots');
 const zero=rankUpgrades({classes:['WAR'],slots:[{id:'x',current:{stats:{HP:-2}},options:[text]}]}).rows[0];
 assert.equal(zero.percent,null);assert.equal(zero.band,'best');assert(Number.isFinite(zero.gain));
 

@@ -15,7 +15,7 @@ const statLabel=key=>({RATIO:'Damage / delay',HASTE:'Haste',BACKSTAB_DMG:'Backst
 const statValue=(n,key,sign=false)=>(sign?signed:number)(n,key==='RATIO'?4:2)+(key==='HASTE'?'%':'');
 const PAGE_SIZE=30;
 const link=(url,name)=>`<a target="_blank" rel="noopener" href="${esc(url)}">${esc(name)}</a>`;
-const percentLabel=row=>row.percent===null?`${signed(row.gain)} pts`:row.percent>0&&row.percent<0.1?'<0.1%':`${signed(row.percent)}%`;
+const percentLabel=row=>row.percent===null?`${signed(row.gain)} pts`:row.percent!==0&&Math.abs(row.percent)<0.1?(row.percent<0?'−<0.1%':'<0.1%'):`${signed(row.percent)}%`;
 const sourceKind=source=>source.raid?'Raid':source.kind==='related'&&source.name!=='Related quests'?'Related quest':({vendor:'Vendor',quest:'Quest',craft:'Craft',reported:'Reported'}[source.kind]||'');
 const emptyFilters=()=>({query:'',slot:'',band:'',sort:'points',owned:false});
 function scoredHelp(classes,weights){
@@ -32,8 +32,8 @@ function scoredHelp(classes,weights){
         <p>Only the strongest worn haste counts. A two-handed swap includes the other hand. Any slots keep passive stats without weapon ratio. Effects, procs, buffs and stat caps are outside this estimate.</p>
         <h3>Color key</h3>
         ${UPGRADE_BANDS.slice(0,5).map(([key,label,range])=>`<div data-band="${key}"><strong>${label}</strong> · ${range}</div>`).join('')}
-        <p>Orange takes priority even for a tie with your gear or an empty slot. The best options through the selected era can share it. Filters do not change the ranking. Each suggestion assumes a single swap.</p>
-        <p>By default each item appears in its strongest placement. Choose All placements to see every slot it can improve.</p>
+        <p>Orange includes every piece within 5% of the best score for that slot, even if your current gear scores slightly higher. Small differences are estimates. Choose between close options by effects, resists and how easy they are to get.</p>
+        <p>By default each item appears once, prioritizing gains over worn gear. Choose All placements to see every slot it can improve.</p>
         <h3>Player sample</h3>
         <p>Weights blend class roles with +0 gear from ${esc(profiles)} public ${link(url,'Player List')} profiles sampled ${esc(date)}. Gear reflects availability and class combinations as well as preferences. Your own gear stays local.</p>
         </div><div class="up-table"><table><caption>Points per unit</caption><thead><tr><th>Stat</th>${columns}<th>Blend</th></tr></thead>
@@ -88,19 +88,22 @@ function rowDetails(row,env){
         <tfoot><tr><th>Score</th><td>${number(before.score)}</td><td>${number(after.score)}</td><td></td><td>${signed(row.gain)}</td></tr></tfoot></table>
         ${row.retained>0&&[option,...replaced].some(g=>g.stats.HASTE||g.stats.ATTACK_SPEED)?`<p>Only haste above the ${number(row.retained)}% you keep adds points.</p>`:''}
         ${effects?'<p>Check effects on the item pages. They are excluded from the score.</p>':''}</div>
-        <div class="up-sources"><h3>Where to find it</h3>
+        <div class="up-sources">${row.best&&row.wornBest?'<p>Your current gear is also within 5% of the best score. Compare effects and resists before swapping.</p>':''}<h3>Where to find it</h3>
         ${sourcesHtml?`<ul>${sourcesHtml}</ul>`:`<p>No confirmed source in this catalog. ${wiki(option.wikiTitle,'Check the item page')}.</p>`}
         ${sources.some(s=>s.kind==='related')?'<p>Related quests can also list turn-ins. Check the reward before starting.</p>':''}
         </div>`;
 }
 
 // Rank first, then filter. A search for one monster cannot turn its best
-// drop orange. By default each item appears once in its best placement.
+// drop orange. Prefer a worn comparison before an open slot.
 export function filterUpgrades(rows,filters,owned){
     const terms=filters.query.toLowerCase().trim().split(/\s+/).filter(Boolean);
     const all=rows.filter(row=>(!filters.slot||filters.slot===row.slot.id)
         &&(!filters.owned||owned(row))&&terms.every(t=>row.search.includes(t)));
-    if(filters.sort==='percent')all.sort((a,b)=>(b.percent??-1)-(a.percent??-1));
+    if(filters.sort==='percent')all.sort((a,b)=>(b.percent??-Infinity)-(a.percent??-Infinity));
+    // Keep populated slots first so an empty Any slot cannot hide every
+    // percentage. Prefer a vacant slot to a small loss on a worn piece.
+    else if(filters.sort==='points')all.sort((a,b)=>Number(a.gain<0)-Number(b.gain<0));
     const key=row=>filters.sort==='slots'?row.slot.id:row.option.key||row.option.name;
     const seen=new Set(),counts=new Map(),matches=[];
     for(const row of all){

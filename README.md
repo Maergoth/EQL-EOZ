@@ -182,14 +182,14 @@ the selected era, slot locks and known equipment restrictions.
 
 Expand a row to see where to get the item and which stats you gain or lose.
 Search by item, monster or zone. **Owned** checks for another copy in your
-inventory or bank. The default shows an item's strongest placement. Choose
+inventory or bank. The default prioritizes gains over worn gear. Choose
 **All placements** to compare every swap or **Best per slot** for a shortlist.
 
-Orange marks the best option for a slot at any gain, including a tie with
-your current gear. Tied winners share orange. The same rule applies to
-empty slots. For other swaps, grey means a sidegrade under 3%, green an upgrade
-from 3%, blue a significant upgrade from 15% and purple an extraordinary
-upgrade from 35%. The percentage measures the gear score for that swap.
+Orange marks all eligible options within 5% of the best score in a slot,
+including close alternatives to what you already wear. For other swaps,
+grey means within 5% of your gear in either direction, green means over
+5%, blue starts at 15% and purple starts at 35%. The signed percentage
+measures the estimated gear score change for that swap.
 Actual combat results can differ. **How scoring works** shows the weights
 for your build and the [public sample behind them](docs/UPGRADE_PRIORITIES.md).
 

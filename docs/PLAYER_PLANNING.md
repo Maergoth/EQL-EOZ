@@ -73,8 +73,10 @@ take precedence over the log and the matching saved character.
   the gear comparison. A two-hander can cost both existing hands. On
   [Any slots](https://eqlwiki.com/Game_Mechanics#Any_Slots), evaluate passive
   stats without adding a weapon ratio or displacing hand gear.
-- Every swap stands alone. Show the strongest placement for each item by
-  default. **All placements** includes alternatives such as both rings.
+- Every swap stands alone. Prioritize gains over worn gear, then vacant
+  slots, then small losses. **All placements** includes both ring positions.
+  Treat ±5% as a sidegrade and mark items within 5% of the highest slot
+  score orange. Apply the best-in-slot range before filtering.
   A shortlist can show the same item as an option for more than one slot.
 - Show known drop sources with raid context, distinct public reports and
   confirmed acquisition fields. Label related quests separately. An item
