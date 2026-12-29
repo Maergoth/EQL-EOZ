@@ -190,7 +190,9 @@ including close alternatives to what you already wear. For other swaps,
 grey means within 5% of your gear in either direction, green means over
 5%, blue starts at 15% and purple starts at 35%. The signed percentage
 measures the estimated gear score change for that swap.
-Actual combat results can differ. **How scoring works** shows the weights
+Weapon swaps compare both hands together. Melee builds prioritize combined
+rating. An item with a listed effect earns a single 5% bonus on its positive
+score. Actual combat results can differ. **How scoring works** shows the weights
 for your build and the [public sample behind them](docs/UPGRADE_PRIORITIES.md).
 
 For Kunark, choose **Kunark** in **Items → Filters → Through era** to include the available

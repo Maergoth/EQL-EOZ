@@ -1,5 +1,7 @@
 # Eye of Zomm implementation status
 
+1.1.16 compares both hands using the skill caps and damage bonus model on Skill Dual Wield. An item with effects gets one 5% allowance on its positive score.
+
 1.1.15 compares +0 equipment against the local catalog and blends the selected classes equally. It validates each shared [Stat weights](https://eqlwiki.com/Stat_weights) revision as a whole and retains the last valid weights or bundled estimates offline. The review queue keeps Dismiss on the right. Only zones with a documented raid section prompt for an unmarked visit.
 
 1.1.14 preserves both floor heights at a step corner and checks body clearance along the crossed face. The shared route validator recognizes closed platforms and triangulated curbs. Walls and unsupported gaps still block a route.

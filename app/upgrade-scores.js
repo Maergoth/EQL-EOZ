@@ -66,45 +66,93 @@ function values(gear,weights,universal){
     return result;
 }
 
-// Only the portion of worn haste above the best retained piece contributes.
-// Score all displaced equipment together, including a sacrificed off hand.
-function pieceScore(items,weights,retainedHaste,universal){
-    const stats={};
-    let bestHaste=retainedHaste;
-    for(const item of items){
-        bestHaste=Math.max(bestHaste,haste(item));
-        for(const [key,value] of Object.entries(values(item,weights,universal)))stats[key]=(stats[key]||0)+value;
+// Skill Dual Wield on EQLWiki. Use capped skills, no optional AA toggles,
+// unrounded damage bonus, and the actual legal hand, never a free swap.
+const skills={
+    // DW growth/cap at 50/final cap, double attack start/cap, triple attack
+    BRD:[5,210,210],BST:[5,210,210],MNK:[7,252,252,15,250,true],
+    WAR:[5,210,240,15,245,true],ROG:[6,210,245,16,240,true],RNG:[5,210,240,20,235,true],
+    BER:[0,0,0,15,250,true],SHD:[0,0,0,20,235],PAL:[0,0,0,20,235]
+};
+export function combatModel(classes,level){
+    const lvl=Math.min(80,Math.max(1,Math.floor(Number(level)||50)));
+    let dual=0,da=0,triple=0,melee=false;
+    for(const cls of classes){
+        if(!Object.hasOwn(skills,cls))continue;
+        melee=true;
+        const [growth,cap,max,start,limit,ta]=skills[cls];
+        dual=Math.max(dual,lvl<=50?Math.min(growth*lvl+5,cap):Math.min(cap+(lvl-50)*5,max));
+        if(lvl>=start)da=Math.max(da,(lvl+Math.min(lvl*5,limit))/500);
+        if(ta&&lvl>=46)triple=100/900;
     }
-    if(bestHaste>retainedHaste&&weights.HASTE)stats.HASTE=bestHaste-retainedHaste;
-    let score=0;
-    for(const [key,value] of Object.entries(stats))score+=weights[key]*value;
-    return {stats,score};
+    return {lvl,melee,primary:1+da+da*triple,secondary:(1+da)*dual/400};
 }
 
-function displaced(slot,option){
-    return [slot.current,...(option.displaced||[])].filter(Boolean);
+export function handRating(model,gear,hand){
+    const {DMG:d,DELAY:t}=gear.stats;
+    if(!(d>0&&t>0))return 0;
+    if(hand==='secondary')return 2*d/t*model.secondary;
+    const {lvl}=model;
+    const bonus=lvl<28?0:(gear.twoHanded?1.1:0.8)*Math.max(lvl,d)*Math.min(t,50)/40*lvl/100;
+    return (2*d+bonus)/t*model.primary;
 }
-function scoreSwap(slot,option,weights,worn){
-    const replaced=displaced(slot,option);
-    const retained=worn.reduce((best,item)=>replaced.includes(item)?best:Math.max(best,haste(item)),0);
-    const before=pieceScore(replaced,weights,retained,slot.universal);
-    const after=pieceScore([option],weights,retained,slot.universal);
+
+function pieceScore(items,weights,retainedHaste,universal,hands){
+    const stats={},points={};
+    let score=0;
+    function add(key,value,amount){
+        stats[key]=(stats[key]||0)+value;
+        points[key]=(points[key]||0)+amount;
+        score+=amount;
+    }
+    const bestHaste=items.reduce((best,item)=>Math.max(best,haste(item)),retainedHaste);
+    const fastest=bestHaste>retainedHaste&&items.find(item=>haste(item)===bestHaste);
+    for(const item of items){
+        const start=score, weapon=hands&&item.stats.DMG>0&&item.stats.DELAY>0;
+        const fields=values(item,weights,universal||weapon);
+        if(item===fastest&&weights.HASTE)fields.HASTE=bestHaste-retainedHaste;
+        for(const [key,value] of Object.entries(fields)){
+            add(key,value,weights[key]*value*(weapon&&hands.model.melee?0.25:1));
+        }
+        if(weapon&&weights.RATIO){
+            const rating=handRating(hands.model,item,item.slotId||hands.target);
+            add('HAND_RATING',rating,rating*weights.RATIO*(hands.model.melee?1:0.25));
+        }
+        // One allowance per item, including worn items. No stacking by spell count.
+        if(item.hasEffect&&score>start){
+            const allowance=(score-start)*0.05;
+            add('EFFECT',allowance,allowance);
+        }
+    }
+    return {stats,points,score};
+}
+
+function scoreSwap(slot,option,weights,worn,model){
+    const replaced=[slot.current,...(option.displaced||[])].filter(Boolean);
+    const hands=slot.id==='primary'||slot.id==='secondary'?{model,target:slot.id}:null;
+    // Compare complete hand setups. A retained offhand contributes equally to
+    // both sides of a 1H swap, and disappears when switching to a 2H weapon.
+    const beforeItems=hands?[...new Set([...worn.filter(g=>g.slotId==='primary'||g.slotId==='secondary'),...replaced])]:replaced;
+    const afterItems=hands?[...beforeItems.filter(g=>!replaced.includes(g)),option]:[option];
+    const retained=worn.reduce((best,item)=>beforeItems.includes(item)?best:Math.max(best,haste(item)),0);
+    const before=pieceScore(beforeItems,weights,retained,slot.universal,hands);
+    const after=pieceScore(afterItems,weights,retained,slot.universal,hands);
     const gain=after.score-before.score;
     return {before,after,gain,retained,replaced};
 }
 
-export function upgradeChanges(row){
-    const {before,after,weights}=row;
+export function upgradeChanges({before,after}){
     return [...new Set([...Object.keys(before.stats),...Object.keys(after.stats)])].map(key=>{
         const from=before.stats[key]||0,to=after.stats[key]||0;
-        return {key,from,to,delta:to-from,points:(to-from)*weights[key]};
-    }).filter(s=>s.delta!==0).sort((a,b)=>Math.abs(b.points)-Math.abs(a.points)||a.key.localeCompare(b.key));
+        return {key,from,to,delta:to-from,points:(after.points[key]||0)-(before.points[key]||0)};
+    }).filter(s=>s.delta!==0||Math.abs(s.points)>epsilon).sort((a,b)=>Math.abs(b.points)-Math.abs(a.points)||a.key.localeCompare(b.key));
 }
 
 const epsilon=1e-7;
 // Equipment By Class also shows losses so that every comparable row can sort.
 export function rankUpgrades(gear,{locks=[],includeDowngrades=false,priorities=UPGRADE_PRIORITIES}={}){
     const weights=blendedWeights(gear.classes,priorities);
+    const model=combatModel(gear.classes,gear.level);
     const worn=gear.slots.map(slot=>slot.current).filter(Boolean);
     const rows=[],skipped=[],bestWorn=new Set();
     for(const slot of gear.slots){
@@ -116,12 +164,12 @@ export function rankUpgrades(gear,{locks=[],includeDowngrades=false,priorities=U
         let best=0,baseline=0;
         for(const option of slot.options){
             if(option.displacedSlots?.some(id=>locks.includes(id)))continue;
-            const swap=scoreSwap(slot,option,weights,worn);
+            const swap=scoreSwap(slot,option,weights,worn,model);
             // Compare outcomes against the same equipment. A one-handed
             // alternative retains the offhand a two-handed swap displaces.
             baseline=Math.max(baseline,swap.before.score);
             const open=!swap.replaced.length;
-            let percent=swap.before.score>epsilon?100*(Math.abs(swap.gain)<epsilon?0:swap.gain)/swap.before.score:null;
+            let percent=!open&&swap.before.score>epsilon?100*(Math.abs(swap.gain)<epsilon?0:swap.gain)/swap.before.score:null;
             if(percent!==null&&Math.abs(Math.abs(percent)-TOLERANCE)<epsilon)percent=Math.sign(percent)*TOLERANCE;
             if(!includeDowngrades&&(swap.after.score<=0&&swap.gain<=epsilon||
                 (swap.gain < -epsilon&&(percent===null||percent < -TOLERANCE))))continue;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import {upgradeGear} from '../app/upgrade-gear.js';
 import {UPGRADE_PRIORITIES,UPGRADE_EVIDENCE} from '../app/upgrade-priorities.js';
-import {blendedWeights,upgradeBand,rankUpgrades,upgradeChanges} from '../app/upgrade-scores.js';
+import {combatModel,handRating,blendedWeights,upgradeBand,rankUpgrades,upgradeChanges} from '../app/upgrade-scores.js';
 import {mountUpgradeSuggestions,filterUpgrades} from '../app/upgrade-suggestions.js';
 
 const close=(a,b)=>assert(Math.abs(a-b)<1e-6,`${a} != ${b}`);
@@ -55,9 +55,34 @@ for(const name of ['Weaker','Bad class','Plain','Out of era'])assert(!find(name)
 assert.deepEqual(upgradeChanges(find('Better')).map(c=>[c.key,c.delta,c.points]),[['HP',3,3]]);
 close(find('Faster','head').gain,4+combo.HASTE);
 close(find('Any sword','any1').gain,1);
-assert(!find('Maul','primary'),'A small ratio increase cannot pay for losing the shield');
+assert(table.rows.find(r=>r.slot.id==='primary'&&r.option.name==='Maul').after.stats.HAND_RATING>0);
 const two=find('Great Maul','primary');
-assert.equal(two.replaced.length,2);close(two.before.score,combo.RATIO*0.8+30*combo.AC);
+assert.equal(two.replaced.length,2);const model=combatModel(['WAR','CLR'],50);
+close(two.before.score,combo.RATIO*(40+12.5)/25*model.primary+30*combo.AC);
+close(two.after.score,combo.RATIO*(100+17.1875)/25*model.primary);
+const melee=combatModel(['BER','MNK','ROG'],50),rounds=1+0.6+0.6/9;
+close(melee.primary,rounds);close(melee.secondary,1.6*252/400);
+const club={twoHanded:true,stats:{DMG:45,DELAY:52}};
+close(handRating(melee,club,'primary'),(90+34.375)/52*rounds);
+close(handRating(melee,club,'secondary'),90/52*melee.secondary);
+close(handRating(combatModel(['BER'],50),club,'secondary'),0);
+close(handRating(combatModel(['WIZ'],27),club,'primary'),90/52);
+const pair=upgradeGear({pack:{items:[
+    item('Main',{DMG:12,DELAY:19},{slots:['PRIMARY']}),
+    item('Off',{DMG:13,DELAY:27},{slots:['SECONDARY']}),
+    item('Alternative',{DMG:14,DELAY:19},{slots:['PRIMARY']}),
+    item('Two hands',club.stats,{slots:['PRIMARY'],twoHanded:true,displayLines:['Combat Effect: Strike','Effect: Lift']}),
+    item('Plain hands',club.stats,{slots:['PRIMARY'],twoHanded:true})
+]},snapshot:{metadata:{classes:['WAR','MNK','ROG'],level:50},equipment:{primary:'a',secondary:'b'},
+    candidates:[{id:'a',name:'Main'},{id:'b',name:'Off'}]}});
+const weapons=rankUpgrades(pair,{includeDowngrades:true}).rows.filter(r=>r.slot.id==='primary');
+const effect=weapons.find(r=>r.option.name==='Two hands'),plain=weapons.find(r=>r.option.name==='Plain hands');
+close(effect.before.stats.HAND_RATING,(24+9.5)/19*rounds+26/27*melee.secondary);
+close(weapons.find(r=>r.option.name==='Alternative').after.stats.HAND_RATING,(28+9.5)/19*rounds+26/27*melee.secondary);
+close(effect.after.score,plain.after.score*1.05);
+close(effect.gain,upgradeChanges(effect).reduce((sum,r)=>sum+r.points,0));
+assert.equal(effect.replaced.length,2);
+assert(Math.abs(effect.after.stats.HAND_RATING-plain.after.stats.HAND_RATING)<1e-6);
 assert(!rankUpgrades(gear,{locks:['secondary']}).rows.some(r=>r.slot.id==='primary'&&r.option.twoHanded));
 const text=gear.slots.find(s=>s.id==='finger1').options.find(o=>o.name==='Text');
 assert.equal(text.stats.ATK,30);assert.equal(text.stats.ACCURACY,2.5);assert.equal(text.stats.HASTE,40);

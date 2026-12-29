@@ -2,6 +2,26 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.16",
+  "title": "Weapon comparisons across both hands",
+  "changes": [
+    "Weapon swaps now compare both hands using the wiki’s Dual Wield calculator model. Melee builds put weapon rating first.",
+    "Each item with one or more listed effects gets a single 5% bonus on its positive score."
+  ],
+  "steps": [
+    {
+      "title": "Compare a two-hander with your current pair",
+      "image": "1.1.16/rating",
+      "view": "items",
+      "action": "Open Items",
+      "copy": "Open Upgrade Suggestions, choose Primary and expand a two-handed weapon. Combined rating accounts for the offhand you give up.",
+      "alt": "Kerasian Axe of Ire replaces Thornstinger and Serpent’s Tooth. Combined rating rises from 3.9093 to 4.2466.",
+      "caption": "Each item earns its own effect bonus. Check its wiki page for the actual spell.",
+      "imageSha256": "fa64d4960441a54d97b8108df67c98c0d38dacef7109234c05ae7eb2e2d0fdaf"
+    }
+  ]
+},
+{
   "version": "1.1.15",
   "title": "Upgrade Suggestions for your class combination",
   "changes": [

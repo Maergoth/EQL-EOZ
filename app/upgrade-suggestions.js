@@ -11,8 +11,8 @@ import {createUpgradeSources} from './upgrade-sources.js';
 const labels=Object.fromEntries(UPGRADE_BANDS.map(([key,label])=>[key,label]));
 const number=(n,digits=1)=>n.toLocaleString(undefined,{maximumFractionDigits:digits});
 const signed=(n,digits=1)=>(n>0?'+':'')+number(n,digits);
-const statLabel=key=>({RATIO:'Damage / delay',HASTE:'Haste',BACKSTAB_DMG:'Backstab',ATK:'Attack'}[key]||characterStatLabel(key));
-const statValue=(n,key,sign=false)=>(sign?signed:number)(n,key==='RATIO'?4:2)+(key==='HASTE'?'%':'');
+const statLabel=key=>({HAND_RATING:'Combined rating',EFFECT:'Effect bonus',RATIO:'Damage / delay',HASTE:'Haste',BACKSTAB_DMG:'Backstab',ATK:'Attack'}[key]||characterStatLabel(key));
+const statValue=(n,key,sign=false)=>(sign?signed:number)(n,key==='RATIO'||key==='HAND_RATING'?4:2)+(key==='HASTE'?'%':'');
 const PAGE_SIZE=30;
 const link=(url,name)=>`<a target="_blank" rel="noopener" href="${esc(url)}">${esc(name)}</a>`;
 const percentLabel=row=>row.percent===null?`${signed(row.gain)} pts`:row.percent!==0&&Math.abs(row.percent)<0.1?(row.percent<0?'−<0.1%':'<0.1%'):`${signed(row.percent)}%`;
@@ -29,7 +29,8 @@ function scoredHelp(classes,weights,active){
         <h3>Estimated slot gain</h3>
         <p>Both sides use +0 stats without augments. Your classes count equally. Each stat earns the average points shown here.</p>
         <p>Gain is the difference divided by the score of the gear being replaced. A 100-point item replacing an 80-point item scores +25%. Empty slots and scores at or below zero show points instead.</p>
-        <p>Only the strongest worn haste counts. A two-handed swap includes the other hand. Any slots keep passive stats without weapon ratio. Effects, procs, buffs and stat caps are outside this estimate.</p>
+        <p>Both hands count together. A two-hander replaces both weapons. The ${link('https://eqlwiki.com/Skill_Dual_Wield','Dual Wield calculator')} model uses your level (50 if missing), capped skills and no optional AA bonuses. Melee builds give weapon stats other than rating a quarter of their normal weight. Caster builds give rating a quarter weight.</p>
+        <p>Each item with an effect gets one 5% bonus on its positive score. Only the strongest worn haste counts. Any slots keep passive stats without weapon rating.</p>
         <h3>Color key</h3>
         ${UPGRADE_BANDS.slice(0,5).map(([key,label,range])=>`<div data-band="${key}"><strong>${label}</strong> · ${range}</div>`).join('')}
         <p>Orange includes every piece within 5% of the best score for that slot, even if your current gear scores slightly higher. Small differences are estimates. Choose between close options by effects, resists and how easy they are to get.</p>
@@ -83,13 +84,13 @@ function rowDetails(row,env){
         return `<li>${wiki(s.wikiTitle||option.wikiTitle,s.name)}${s.zone?' · '+wiki(s.zoneTitle||s.zone,s.zone):''}
             ${badge.length?`<small>${esc(badge.join(' · '))}</small>`:''}</li>`;
     }).join('');
-    const effects=[option,...replaced].some(g=>g.item?.displayLines?.some(line=>/effect:|skill mod/i.test(line))||g.item?.details?.some(d=>/effect|skill mod/i.test(d.label)));
+    const effects=before.stats.EFFECT||after.stats.EFFECT;
     return `<div class="up-table"><h3>${replaced.map(gearLink).join(' + ')||'Empty slot'} → ${gearLink(option)}</h3>
         <table><thead><tr><th>Base stat</th><th>Worn</th><th>New</th><th>Change</th><th>Points</th></tr></thead>
         <tbody>${rows||'<tr><td colspan="5">Same scored stats at +0</td></tr>'}</tbody>
         <tfoot><tr><th>Score</th><td>${number(before.score)}</td><td>${number(after.score)}</td><td></td><td>${signed(row.gain)}</td></tr></tfoot></table>
         ${row.retained>0&&[option,...replaced].some(g=>g.stats.HASTE||g.stats.ATTACK_SPEED)?`<p>Only haste above the ${number(row.retained)}% you keep adds points.</p>`:''}
-        ${effects?'<p>Check effects on the item pages. They are excluded from the score.</p>':''}</div>
+        ${effects?'<p>Each item with an effect earns 5% once. Check the item page for what the effect does.</p>':''}</div>
         <div class="up-sources">${row.best&&row.wornBest?'<p>Your current gear is also within 5% of the best score. Compare effects and resists before swapping.</p>':''}<h3>Where to find it</h3>
         ${sourcesHtml?`<ul>${sourcesHtml}</ul>`:`<p>No confirmed source in this catalog. ${wiki(option.wikiTitle,'Check the item page')}.</p>`}
         ${sources.some(s=>s.kind==='related')?'<p>Related quests can also list turn-ins. Check the reward before starting.</p>':''}

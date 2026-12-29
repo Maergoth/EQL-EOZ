@@ -1,5 +1,9 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## `v1.1.16` Weapon rating
+
+Compare a one-handed pair with a two-hander, expand the suggestion and check the rating against Skill Dual Wield with optional abilities off. Confirm secondary lock blocks the swap and that a second effect adds no further bonus.
+
 ## `v1.1.15` Upgrade Suggestions for your class combination
 
 - Import equipment in **Character** and open **Upgrade Suggestions** from both Character and Items. Check the selected classes. Change the Items tier and confirm that both sides of the suggestion still show +0. Expand a row and check the stat changes, source links and star.
