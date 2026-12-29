@@ -1,5 +1,7 @@
 # Eye of Zomm — Product and UX Vision
 
+In 1.1.15 players can compare gear from Items or Character. Show the replacement, gain and source together. Expand a suggestion to explain the tradeoffs. Grey covers ±5% of the worn score. Orange takes priority within 5% of the best slot score, so players can choose among close alternatives.
+
 In 1.1.14 Find path handles corners and diagonal steps on the way from the South Qeynos dock. If a destination has no safe approach, keep the marker visible.
 
 In 1.1.13 a player can start a draft preview as soon as it appears. A pending local catalog read completes before the preview starts. Switching drafts or editing the form cancels the old request.

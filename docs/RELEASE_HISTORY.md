@@ -1,5 +1,11 @@
 # Browsable release history
 
+The 1.1.15 Windows Electron preview shows a synthetic Warrior, Cleric and Shaman character comparing an Any slot against the public catalog. It used an isolated profile and synthetic log with external requests blocked. The capture predates the package bump, so the header still reads `v1.1.14-preview`.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.15/upgrades.png` | 1320 × 967 | `dfb877e6a8bb3a31165c8bf7b31c0fd9e93bfeac6a2cca9717832064e92287ea` |
+
 The 1.1.14 Windows Electron capture shows the Live Map controls after a successful route from South Qeynos. It used an isolated profile, a synthetic log, the public catalog and local map files. Outbound traffic and clipboard writes were disabled. Only the controls appear in the image.
 
 | Image | Pixels | SHA-256 |

@@ -1,5 +1,7 @@
 # Eye of Zomm contributor handoff
 
+For 1.1.15 run `node tests/upgrade-gear.mjs`, `node tests/upgrade-suggestions.mjs`, `node tests/upgrade-sources.mjs` and `node tests/contribution-queue-controls.mjs`. Compare the [scoring rules](UPGRADE_PRIORITIES.md) with Equipment By Class on the wiki. After both packages publish, follow the [signed updater procedure](../server/DOWNLOADS.md).
+
 For 1.1.14 run `node tests/route-step-clearance.mjs` and `node tests/recast-corpus.mjs`. The [South Qeynos checks](ROUTE_REJECTION_AUDIT.md#south-qeynos-dock-and-exits) cover the shared validator used by Live Map and the wiki viewer.
 
 For 1.1.13 run `node tests/discovery-review-lease.mjs` and `npm run test:capture-workspace` to cover review during a catalog read and published loot after draft removal. Follow the release signing procedure linked below.

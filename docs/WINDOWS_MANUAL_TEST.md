@@ -1,5 +1,12 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## `v1.1.15` Upgrade Suggestions for your class combination
+
+- Import equipment in **Character** and open **Upgrade Suggestions** from both Character and Items. Check the selected classes. Change the Items tier and confirm that both sides of the suggestion still show +0. Expand a row and check the stat changes, source links and star.
+- Compare nearby choices. Grey covers ±5% of the worn score. Orange takes priority within 5% of the top score. Searching for a single zone must preserve these grades.
+- Open **How scoring works** and check the Stat weights link and revision. With a simulated wiki response, check that a valid update takes effect when applied or on reopening. A malformed response or offline restart should preserve the last valid table. A fresh offline profile should use bundled estimates.
+- Use synthetic visits with and without a documented raid section. Only the former should prompt for an unmarked visit. Check that **Dismiss** stays on the right across consecutive review rows with and without **Ignore**.
+
 ## Raid visits and discovery actions
 
 - Use a disposable profile and synthetic receiver. Enter an ordinary zone, an
