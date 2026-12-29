@@ -185,12 +185,13 @@ Search by item, monster or zone. **Owned** checks for another copy in your
 inventory or bank. The default shows an item's strongest placement. Choose
 **All placements** to compare every swap or **Best per slot** for a shortlist.
 
-Grey means a sidegrade under 3%, green an upgrade from 3%, blue a significant
-upgrade from 15% and purple an extraordinary upgrade from 35%. Orange marks
-a purple result with the highest estimated point gain in its slot. The
-percentage measures the gear score for that swap. Actual combat results can
-differ. **How scoring works** shows the weights for your build and the
-[public sample behind them](docs/UPGRADE_PRIORITIES.md).
+Orange marks the best option for a slot at any gain, including a tie with
+your current gear. Tied winners share orange. The same rule applies to
+empty slots. For other swaps, grey means a sidegrade under 3%, green an upgrade
+from 3%, blue a significant upgrade from 15% and purple an extraordinary
+upgrade from 35%. The percentage measures the gear score for that swap.
+Actual combat results can differ. **How scoring works** shows the weights
+for your build and the [public sample behind them](docs/UPGRADE_PRIORITIES.md).
 
 For Kunark, choose **Kunark** in **Items → Filters → Through era** to include the available
 Kunark catalog entries. Updates preserve your saved era choice.

@@ -12,7 +12,7 @@ export function blendedWeights(classes){
 }
 
 export const UPGRADE_BANDS=[
-    ['best','Best in slot','Highest estimated gain in this slot, at least 35%'],
+    ['best','Best in slot','Highest estimated point gain in this slot, regardless of percentage'],
     ['extraordinary','Extraordinary','35% or more'],
     ['significant','Significant','15% to under 35%'],
     ['upgrade','Upgrade','3% to under 15%'],
@@ -20,8 +20,10 @@ export const UPGRADE_BANDS=[
     ['open','Empty slot','No worn item to compare']
 ];
 
-export function upgradeBand(percent,best=false){
-    if(percent>=35)return best?'best':'extraordinary';
+export function upgradeBand(percent,best=false,open=false){
+    if(best)return 'best';
+    if(open)return 'open';
+    if(percent>=35)return 'extraordinary';
     if(percent>=15)return 'significant';
     if(percent===null||percent>=3)return 'upgrade';
     return 'sidegrade';
@@ -97,7 +99,7 @@ export function rankUpgrades(gear,{locks=[]}={}){
         // Evaluate ties and best-in-slot before any presentation filters.
         for(const row of options){
             row.best=row.gain>=best-epsilon;
-            row.band=row.open?'open':upgradeBand(row.percent,row.best);
+            row.band=upgradeBand(row.percent,row.best,row.open);
             rows.push(row);
         }
     }

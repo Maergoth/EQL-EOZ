@@ -18,7 +18,7 @@ assert.deepEqual(combo,blendedWeights(['WAR','CLR']));
 assert(UPGRADE_PRIORITIES.CLR.WIS>UPGRADE_PRIORITIES.WAR.WIS);
 assert(UPGRADE_PRIORITIES.WIZ.MP>UPGRADE_PRIORITIES.WAR.MP);
 assert.deepEqual([0,2.99,3,14.99,15,34.99,35].map(p=>upgradeBand(p)),['sidegrade','sidegrade','upgrade','upgrade','significant','significant','extraordinary']);
-assert.equal(upgradeBand(34,true),'significant');assert.equal(upgradeBand(35,true),'best');
+for(const percent of [0,1,3,15,34,35,null])assert.equal(upgradeBand(percent,true),'best');
 
 const item=(name,stats,extra={})=>({name,wikiTitle:name,era:'Classic',classes:['WAR'],slots:['FINGER'],stats,...extra});
 const pack={meta:{version:'sample',currentEra:'Kunark'},npcs:[],zones:[],items:[
@@ -52,10 +52,16 @@ assert.equal(two.replaced.length,2);close(two.before.score,combo.RATIO*0.8+30*co
 assert(!rankUpgrades(gear,{locks:['secondary']}).rows.some(r=>r.slot.id==='primary'&&r.option.twoHanded));
 const text=gear.slots.find(s=>s.id==='finger1').options.find(o=>o.name==='Text');
 assert.equal(text.stats.ATK,30);assert.equal(text.stats.ACCURACY,2.5);assert.equal(text.stats.HASTE,40);
-const open=rankUpgrades({classes:['WAR'],slots:[{id:'x',empty:true,options:[text]}]}).rows[0];
-assert.equal(open.percent,null);assert.equal(open.band,'open');
+const scored=(hp)=>item(String(hp),{HP:hp});
+const rankedSlot=(hp,options)=>rankUpgrades({classes:['WAR'],slots:[{
+    id:'x',current:hp===null?null:scored(hp),empty:hp===null,options:options.map(scored)
+}]}).rows.map(r=>[r.percent,r.band]);
+assert.deepEqual(rankedSlot(100,[99,100,100]),[[0,'best'],[0,'best']],'Tied best options can match worn gear');
+assert.deepEqual(rankedSlot(100,[100,101,102]),[[2,'best'],[1,'sidegrade'],[0,'sidegrade']]);
+assert.deepEqual(rankedSlot(100,[99]),[],'A downgrade cannot win a slot');
+assert.deepEqual(rankedSlot(null,[99,100]),[[null,'best'],[null,'open']],'Only the best vacant-slot choice is orange');
 const zero=rankUpgrades({classes:['WAR'],slots:[{id:'x',current:{stats:{HP:-2}},options:[text]}]}).rows[0];
-assert.equal(zero.percent,null);assert(Number.isFinite(zero.gain));
+assert.equal(zero.percent,null);assert.equal(zero.band,'best');assert(Number.isFinite(zero.gain));
 
 const rows=ranking.rows.map(r=>({...r,search:r.option.name.toLowerCase()}));
 const filtered=filterUpgrades(rows,{query:'excellent',slot:'finger1'},()=>true);

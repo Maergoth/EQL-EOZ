@@ -82,18 +82,20 @@ The estimates exclude procs, focus and click effects, buffs and stat caps.
 For a positive worn score, show `100 × (new − worn) / worn`. An 80-point ring
 replaced by a 100-point ring gains 25%. A verified empty slot or a nonpositive
 baseline shows points because there is no meaningful percentage. Unknown
-bases are skipped. Rank before search and filtering. The highest point gain in
-a slot can be shared by ties. It is a comparison with available catalog
-alternatives, subject to the build and other equipment.
+bases are skipped. Rank before search and filtering. All items tied for the
+highest point gain in a slot share orange. This takes priority even when the
+best option ties the worn item or fills an empty slot. Eligibility depends
+on the selected build, era and other equipment.
 
 | Estimated gain | Display |
 | --- | --- |
 | Below zero | Excluded |
+| Highest nonnegative point gain in the slot | Orange best in slot |
+| Other empty-slot options | Grey with points |
 | 0% to under 3% | Grey sidegrade |
 | 3% to under 15% | Green upgrade |
 | 15% to under 35% | Blue significant upgrade |
 | 35% or more | Purple extraordinary upgrade |
-| 35% or more and highest gain in the slot | Orange best in slot |
 
 ## Refreshing the baseline
 

@@ -32,7 +32,7 @@ function scoredHelp(classes,weights){
         <p>Only the strongest worn haste counts. A two-handed swap includes the other hand. Any slots keep passive stats without weapon ratio. Effects, procs, buffs and stat caps are outside this estimate.</p>
         <h3>Color key</h3>
         ${UPGRADE_BANDS.slice(0,5).map(([key,label,range])=>`<div data-band="${key}"><strong>${label}</strong> · ${range}</div>`).join('')}
-        <p>Orange marks the largest point gain for that slot through the selected era, before filters. Ties can share it. Each suggestion assumes a single swap.</p>
+        <p>Orange takes priority even for a tie with your gear or an empty slot. The best options through the selected era can share it. Filters do not change the ranking. Each suggestion assumes a single swap.</p>
         <p>By default each item appears in its strongest placement. Choose All placements to see every slot it can improve.</p>
         <h3>Player sample</h3>
         <p>Weights blend class roles with +0 gear from ${esc(profiles)} public ${link(url,'Player List')} profiles sampled ${esc(date)}. Gear reflects availability and class combinations as well as preferences. Your own gear stays local.</p>
