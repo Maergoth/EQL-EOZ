@@ -137,6 +137,12 @@ assert(!rankUpgrades(gear,{locks:['secondary']}).rows.some(r=>r.slot.id==='prima
 const text=gear.slots.find(s=>s.id==='finger1').options.find(o=>o.name==='Text');
 assert.equal(text.stats.ATK,30);assert.equal(text.stats.ACCURACY,2.5);assert.equal(text.stats.HASTE,40);
 const scored=(hp)=>item(String(hp),{HP:hp});
+const [inactive]=rankUpgrades({classes:['ROG'],slots:[{id:'range',
+    current:item('Bow',{DMG:10,DELAY:30}),options:[item('Other bow',{DMG:25,DELAY:30})]
+}]},{includeDowngrades:true}).rows;
+assert.equal(inactive.gain,0);
+assert.equal(inactive.percent,null);
+assert.equal(inactive.band,'sidegrade');
 const rankedSlot=(hp,options)=>rankUpgrades({classes:['WAR'],slots:[{
     id:'x',current:hp===null?null:scored(hp),empty:hp===null,options:options.map(scored)
 }]}).rows.map(r=>[r.percent,r.band]);
