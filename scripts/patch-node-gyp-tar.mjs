@@ -31,7 +31,7 @@ const after=`              async input => {
 const digest=value=>createHash('sha256').update(value).digest('hex');
 
 export function patchInstallSource(source,{nodeGypVersion,tarVersion}){
-    if(nodeGypVersion!=='12.4.0'||tarVersion!=='8.1.5')throw Error('Review the node-gyp/tar compatibility patch before changing either pinned version.');
+    if(nodeGypVersion!=='12.4.0'||tarVersion!=='8.2.3')throw Error('Review the node-gyp/tar compatibility patch before changing either pinned version.');
     const normalized=source.replaceAll('\r\n','\n');
     if(normalized.includes(after)){
         if(digest(normalized.replace(after,before))!==originalHash)throw Error('The patched node-gyp source differs from its reviewed upstream bytes.');
@@ -55,5 +55,5 @@ export function patchNodeGypTar(){
 }
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-    console.log(patchNodeGypTar()?'Applied reviewed node-gyp 12.4.0 / tar 8.1.5 download compatibility patch.':'Reviewed node-gyp / tar compatibility patch is already applied.');
+    console.log(patchNodeGypTar()?'Applied reviewed node-gyp 12.4.0 / tar 8.2.3 download compatibility patch.':'Reviewed node-gyp / tar compatibility patch is already applied.');
 }
