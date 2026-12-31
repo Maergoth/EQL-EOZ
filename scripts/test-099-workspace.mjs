@@ -59,8 +59,11 @@ async function run({root,temporary,screenshots}){
         // Actual Chromium number input: incomplete exponent text becomes an
         // empty value with badInput=true. Reloading must retain a blocked
         // draft, rather than recover and publish the previous HP 143.
-        window.showInactive();await execute(()=>{const input=document.querySelector('[data-item-stat-field="hp"]');input.focus();input.select();});
-        window.webContents.sendInputEvent({type:'char',keyCode:'1'});window.webContents.sendInputEvent({type:'char',keyCode:'e'});
+        // Send real character input to this isolated renderer even without OS focus.
+        window.webContents.debugger.attach('1.3');
+        await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
+        await execute(()=>{const input=document.querySelector('[data-item-stat-field="hp"]');input.focus();input.select();});
+        for(const text of ['1','e'])await window.webContents.debugger.sendCommand('Input.dispatchKeyEvent',{type:'char',text});
         await wait(()=>execute(()=>document.querySelector('[data-item-stat-field="hp"]').validity.badInput),'actual incomplete numeric input');
         await execute(()=>fixture.workspace.openContribution(fixture.itemId));
         assert.equal(await execute(()=>document.querySelector('[data-item-stat-field="hp"]').value),'','A remount never restores the prior number');
@@ -183,7 +186,16 @@ async function run({root,temporary,screenshots}){
         await execute(()=>{const node=document.querySelector('[data-gap-filter="missing-source"]');node.checked=true;node.dispatchEvent(new Event('change',{bubbles:true}));});
         assert.equal(await execute(()=>Boolean(document.querySelector('[data-candidate-id="'+fixture.sourceId+'"]'))),true);
         await shot('contribution-filtered-queue','.contribution-layout');
-        await execute(()=>{document.getElementById('contribution-workspace').style.display='none';document.getElementById('character-workspace').style.display='grid';const button=document.querySelector('[data-edit-card]');button.dispatchEvent(new FocusEvent('focusin',{bubbles:true}));});
+        // The workspace switch can scroll the document, which closes tooltips.
+        // Settle that layout before giving the card keyboard focus.
+        await execute(async()=>{
+            document.getElementById('contribution-workspace').style.display='none';
+            document.getElementById('character-workspace').style.display='grid';
+            const button=document.querySelector('[data-edit-card]');
+            button.scrollIntoView({block:'center',behavior:'instant'});
+            await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+            button.focus({preventScroll:true});
+        });
         assert.equal(await execute(()=>document.querySelector('.character-item-tooltip').hidden),false);assert.match(await execute(()=>document.querySelector('.character-item-tooltip').textContent),/Synthetic Rampage/);
         const totalBefore=await execute(()=>document.querySelector('[data-character-stat-summary]').textContent);assert.match(totalBefore,/4[,]?321/);
         await execute(()=>{const slider=document.querySelector('.character-item-tooltip [data-card-tier]');slider.focus();slider.value='3';slider.dispatchEvent(new Event('input',{bubbles:true}));});
@@ -195,8 +207,6 @@ async function run({root,temporary,screenshots}){
         // CDP drives Chromium's real hit testing/:hover independently of an OS
         // window being visible. CI's hidden Windows process and Linux Xvfb use
         // the same pointer path as screenshot mode; no synthetic DOM mouse event.
-        window.webContents.debugger.attach('1.3');
-        await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
         const move=async point=>window.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:point.x,y:point.y});
         await execute(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
         await move({x:1,y:1});

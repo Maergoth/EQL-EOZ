@@ -1,5 +1,13 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## `v1.1.17` Class weights
+
+Open Upgrade Suggestions with Warrior, Cleric and Monk. In How scoring works,
+check that the Blend column shows three quarters of the Cleric Wisdom weight,
+half its mana weight and three quarters of its mana regeneration weight.
+Reverse the class order and check for identical scores. Compare the current
+release preview with 1.1.16 in What's new.
+
 ## `v1.1.16` Weapon rating
 
 Compare a one-handed pair with a two-hander, expand the suggestion and check the rating against Skill Dual Wield with optional abilities off. Confirm secondary lock blocks the swap and that a second effect adds no further bonus.

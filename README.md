@@ -190,6 +190,9 @@ including close alternatives to what you already wear. For other swaps,
 grey means within 5% of your gear in either direction, green means over
 5%, blue starts at 15% and purple starts at 35%. The signed percentage
 measures the estimated gear score change for that swap.
+For each stat, the highest class weight contributes 75%, the second 15%
+and the third 10%. Flat mana averages the two highest weights, including
+zeros. Missing classes count as zero. Mana regeneration uses the usual rule.
 Weapon swaps compare both hands together. Melee builds prioritize combined
 rating. An item with a listed effect earns a single 5% bonus on its positive
 score. Actual combat results can differ. **How scoring works** shows the weights

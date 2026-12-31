@@ -1,5 +1,7 @@
 # Eye of Zomm implementation status
 
+1.1.17 weights each stat by the strongest three priorities (75%, 15%, 10%). Flat mana averages the top two. The bundled table also includes the caster adjustments from Stat weights revision 224965.
+
 1.1.16 compares both hands using the skill caps and damage bonus model on Skill Dual Wield. An item with effects gets one 5% allowance on its positive score.
 
 1.1.15 compares +0 equipment against the local catalog and blends the selected classes equally. It validates each shared [Stat weights](https://eqlwiki.com/Stat_weights) revision as a whole and retains the last valid weights or bundled estimates offline. The review queue keeps Dismiss on the right. Only zones with a documented raid section prompt for an unmarked visit.

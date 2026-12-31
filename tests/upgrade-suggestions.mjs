@@ -13,7 +13,22 @@ for(const [c,stats] of Object.entries(UPGRADE_PRIORITIES)){
     assert(Object.values(stats).every(Number.isFinite));
 }
 const combo=blendedWeights(['CLR','WAR','WAR']);
-close(combo.AC,(UPGRADE_PRIORITIES.WAR.AC+UPGRADE_PRIORITIES.CLR.AC)/2);
+close(combo.AC,UPGRADE_PRIORITIES.WAR.AC*0.75+UPGRADE_PRIORITIES.CLR.AC*0.15);
+const sample={
+    WAR:{HP:1,STR:4,WIS:0,INT:0,MP:0,MANA_REGEN:0,HASTE:10,ATTACK_SPEED:10},
+    ROG:{HP:1,STR:4,WIS:0,INT:0,MP:0,MANA_REGEN:0,HASTE:1,ATTACK_SPEED:1},
+    CLR:{HP:1,STR:0,WIS:4,INT:0,MP:2,MANA_REGEN:20,HASTE:2,ATTACK_SPEED:2},
+    WIZ:{HP:1,STR:0,WIS:0,INT:4,MP:3,MANA_REGEN:30,HASTE:0,ATTACK_SPEED:0},
+    MAG:{HP:1,STR:0,WIS:0,INT:4,MP:1,MANA_REGEN:10,HASTE:0,ATTACK_SPEED:0}
+};
+const three=blendedWeights(['CLR','WAR','ROG'],sample);
+assert.deepEqual(three,{HP:1,STR:3.6,WIS:3,INT:0,MP:1,MANA_REGEN:15,HASTE:7.9});
+assert.deepEqual(three,blendedWeights(['?','ROG','CLR','ROG','WAR'],sample));
+assert.equal(blendedWeights(['CLR'],sample).WIS,3);
+assert.equal(blendedWeights(['WAR','ROG'],sample).MP,0);
+assert.equal(blendedWeights(['CLR','WIZ','MAG'],sample).MP,2.5);
+assert.equal(blendedWeights(['CLR','WIZ','MAG'],sample).MANA_REGEN,26.5);
+assert.deepEqual(blendedWeights([],sample),{});
 assert.deepEqual(combo,blendedWeights(['WAR','CLR']));
 assert(UPGRADE_PRIORITIES.CLR.WIS>UPGRADE_PRIORITIES.WAR.WIS);
 assert(UPGRADE_PRIORITIES.WIZ.MP>UPGRADE_PRIORITIES.WAR.MP);
@@ -48,13 +63,15 @@ assert.equal(loss.percent,-20);assert.equal(loss.band,'downgrade');assert.equal(
 assert.deepEqual(table.rows.filter(row=>row.best).map(row=>row.option.name),ranking.rows.filter(row=>row.best).map(row=>row.option.name));
 const find=(name,slot='finger1')=>ranking.rows.find(r=>r.option.name===name&&r.slot.id===slot);
 for(const [name,band] of Object.entries({Better:'sidegrade',Equal:'sidegrade',Strong:'significant',Excellent:'extraordinary',Best:'extraordinary','Also best':'extraordinary',Leading:'best'})){
-    const row=find(name);assert.equal(row.band,band,name);assert.equal(row.before.score,100);
-    close(row.percent,row.after.score-100);
+    const row=find(name);assert.equal(row.band,band,name);assert.equal(row.before.score,100*combo.HP);
+    close(row.percent,100*(row.after.score/row.before.score-1));
 }
 for(const name of ['Weaker','Bad class','Plain','Out of era'])assert(!find(name));
-assert.deepEqual(upgradeChanges(find('Better')).map(c=>[c.key,c.delta,c.points]),[['HP',3,3]]);
-close(find('Faster','head').gain,4+combo.HASTE);
-close(find('Any sword','any1').gain,1);
+const changed=upgradeChanges(find('Better'));
+assert.deepEqual(changed.map(c=>[c.key,c.delta]),[['HP',3]]);
+close(changed[0].points,3*combo.HP);
+close(find('Faster','head').gain,4*combo.HP+combo.HASTE);
+close(find('Any sword','any1').gain,combo.HP);
 assert(table.rows.find(r=>r.slot.id==='primary'&&r.option.name==='Maul').after.stats.HAND_RATING>0);
 const two=find('Great Maul','primary');
 assert.equal(two.replaced.length,2);const model=combatModel(['WAR','CLR'],50);
@@ -120,6 +137,8 @@ assert(root.textContent.includes('matches your active log'));assert(!root.textCo
 plans.matched=true;plans.data.profile='one';
 view.render(args);await wait();
 assert($('.up-row'));assert(!root.querySelector('svg'));
+assert($('.up-help').textContent.includes('75%, 90% or 100%'));
+assert($('.up-help').textContent.includes('Mana averages the two highest weights'));
 const search=$('[data-up-search]');
 search.value='keeper test zone';search.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
 assert.equal(root.querySelectorAll('.up-row').length,1);

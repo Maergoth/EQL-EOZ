@@ -24,12 +24,16 @@ export function validateStatWeights(raw){
     return Object.freeze({revisionId:raw.revisionId,weights:Object.freeze(weights)});
 }
 
-// Each selected class gets one vote, even when only one permits the item.
+// Rank each stat independently so class order never changes a recommendation.
+// Equal weights reach 75%, 90%, then 100%. A token weight contributes only
+// its own share. Only flat mana uses the top-two pool estimate.
 export function blendedWeights(classes,priorities=UPGRADE_PRIORITIES){
-    const selected=[...new Set(classes)].filter(c=>Object.hasOwn(priorities,c));
+    const rows=[...new Set(classes)].filter(c=>Object.hasOwn(priorities,c)).map(c=>priorities[c]);
     const weights={};
-    for(const cls of selected)for(const [key,value] of Object.entries(priorities[cls])){
-        if(key!=='ATTACK_SPEED'&&Number.isFinite(value))weights[key]=(weights[key]||0)+value/selected.length;
+    for(const key of new Set(rows.flatMap(row=>Object.keys(row)))){
+        if(key==='ATTACK_SPEED')continue;
+        const [first=0,second=0,third=0]=rows.map(row=>row[key]).filter(Number.isFinite).sort((a,b)=>b-a);
+        weights[key]=key==='MP'?(first+second)/2:(75*first+15*second+10*third)/100;
     }
     return weights;
 }

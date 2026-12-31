@@ -27,7 +27,8 @@ function scoredHelp(classes,weights,active){
     return `<details class="up-help"><summary>How scoring works</summary>
         <div class="up-help-body"><div>
         <h3>Estimated slot gain</h3>
-        <p>Both sides use +0 stats without augments. Your classes count equally. Each stat earns the average points shown here.</p>
+        <p>Both sides use +0 stats without augments. For each stat, the highest class weight contributes 75%, the next 15% and the third 10%. Equal weights give 75%, 90% or 100%.</p>
+        <p>Mana averages the two highest weights. Missing weights count as zero. Mana regeneration follows the usual 75/90/100 rule.</p>
         <p>Gain is the difference divided by the score of the gear being replaced. A 100-point item replacing an 80-point item scores +25%. Empty slots and scores at or below zero show points instead.</p>
         <p>Both hands count together. A two-hander replaces both weapons. The ${link('https://eqlwiki.com/Skill_Dual_Wield','Dual Wield calculator')} model uses your level (50 if missing), capped skills and no optional AA bonuses. Melee builds give weapon stats other than rating a quarter of their normal weight. Caster builds give rating a quarter weight.</p>
         <p>Each item with an effect gets one 5% bonus on its positive score. Only the strongest worn haste counts. Any slots keep passive stats without weapon rating.</p>
