@@ -1,7 +1,7 @@
 # Upgrade Suggestions stat priorities
 
-Eye of Zomm compares base gear at +0. One point equals one listed HP. Each
-selected class gets one equal vote in the final stat weights. The percentage
+Eye of Zomm compares base gear at +0. One listed HP earns one point
+with three classes and the default weights. The percentage
 estimates the change in that weighted equipment score. Actual damage,
 survivability and healing can differ.
 
@@ -64,10 +64,24 @@ justifies heavily weighting those stats across every build.
    The Damage / delay coefficient prices one rating point in hand slots
    and one point of damage divided by delay in other active weapon slots. Attack speed and haste share a single weight.
 
-For example, a Warrior gets 5.148 points per AC, 1.700 per magic resist
-and 0.114 per Charisma. A Cleric gets 1.571 per Wisdom and a Wizard gets
-1.632 per Intelligence. A Warrior, Cleric and Wizard combination averages
-those individual tables for each stat before comparing pieces.
+## Combining classes
+
+For each stat, sort the weights of distinct selected classes from highest to
+lowest, filling missing positions with zero. Multiply by 75%, 15% and 10%
+respectively and add the results. One, two or three equal positive weights
+therefore give 75%, 90% or 100% of that weight. A smaller secondary weight
+contributes in proportion to its value. The rule is an estimate for comparing
+gear. Equipment choices alone cannot establish exact combat effectiveness.
+
+For flat mana (MP), average the two highest weights, including zeros. This
+approximates the [multiclass mana pool](https://eqlwiki.com/Game_Mechanics#Multiclass_HP_and_Mana)
+using stat priorities. It does not calculate the character's actual mana.
+Intelligence, Wisdom and mana regeneration use the usual 75/90/100 rule.
+For Warrior, Cleric and Monk with the bundled values, only Cleric contributes
+Wisdom (1.571 × 0.75 = 1.17825) and mana (0.987 ÷ 2 = 0.4935).
+
+The bundled table includes the pure caster STR, DEX and AGI edits from
+Stat weights revision 224965. Preserve reviewed edits when recalibrating.
 
 ## Comparing a swap
 

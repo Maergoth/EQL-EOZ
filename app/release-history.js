@@ -2,6 +2,26 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.17",
+  "title": "Gear scores for mixed classes",
+  "changes": [
+    "One class can make a stat valuable. For equal weights, one class gives 75%, two give 90% and three give 100%. Your class order makes no difference.",
+    "Mana uses the average of the two highest class weights. A single mana user contributes half its weight. Mana regeneration follows the usual 75/90/100 rule."
+  ],
+  "steps": [
+    {
+      "title": "See how your classes contribute",
+      "image": "1.1.17/weights",
+      "view": "items",
+      "action": "Open Items",
+      "copy": "Open Upgrade Suggestions and expand How scoring works. Compare each class with the Blend column to see the points for your build.",
+      "alt": "Warrior, Cleric and Monk weights. Only Cleric contributes Wisdom and mana. Their combined weights are 1.17825 for Wisdom and 0.4935 for mana.",
+      "caption": "The highest weight contributes 75%, the next 15% and the third 10%. Mana uses the two highest weights equally.",
+      "imageSha256": "5590d12141f4911e552074f0c98027dd6eb9a6efd405fa510bfd99b710021d47"
+    }
+  ]
+},
+{
   "version": "1.1.16",
   "title": "Weapon comparisons across both hands",
   "changes": [

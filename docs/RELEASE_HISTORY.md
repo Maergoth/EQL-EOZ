@@ -1,5 +1,11 @@
 # Browsable release history
 
+The 1.1.17 Windows Electron preview uses an isolated synthetic level 50 Warrior, Cleric and Monk profile. With external requests blocked, the scoring panel shows 1.17825 Wisdom and 0.4935 mana per point. Only the Cleric contributes those stats.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.17/weights.png` | 1320 × 967 | `5590d12141f4911e552074f0c98027dd6eb9a6efd405fa510bfd99b710021d47` |
+
 The 1.1.16 preview uses a synthetic level 50 Rogue, Berserker and Monk profile with two piercing weapons and the public catalog. External requests were blocked. The primary swap shows both hands, combined rating and effect points.
 
 | Image | Pixels | SHA-256 |
