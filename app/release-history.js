@@ -5,7 +5,7 @@ export const RELEASE_HISTORY = freeze([
   "version": "1.1.18",
   "title": "Weapon ratings by slot",
   "changes": [
-    "Weapon rating counts in Primary and Secondary. For example, Fang of the Wolf keeps its accuracy when worn as an earring and earns no points for damage there.",
+    "Weapon rating and weapon backstab damage count in Primary and Secondary. Fang of the Wolf earns no damage points when worn as an earring.",
     "Only builds that include Ranger score damage divided by delay in Range. The rule applies to both the equipped item and its replacement."
   ],
   "steps": [

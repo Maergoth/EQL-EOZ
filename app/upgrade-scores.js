@@ -62,9 +62,11 @@ export function upgradeBand(percent,best=false,open=false){
 
 const haste=gear=>Math.max(0,gear?.stats.HASTE??gear?.stats.ATTACK_SPEED??0);
 const isHand=id=>id==='primary'||id==='secondary';
-function values(gear,weights,ranged){
+function values(gear,weights,hands,ranged){
     const {stats}=gear, result={};
     for(const [key,value] of Object.entries(stats)){
+        // A piercing weapon's backstab value belongs to the weapon attack.
+        if(!hands&&key==='BACKSTAB_DMG'&&stats.DMG>0)continue;
         if(key!=='HASTE'&&key!=='RATIO'&&Number.isFinite(weights[key])&&weights[key]&&value&&Number.isFinite(value))result[key]=value;
     }
     if(ranged&&stats.DMG>0&&stats.DELAY>0&&weights.RATIO)result.RATIO=stats.DMG/stats.DELAY;
@@ -116,7 +118,7 @@ function pieceScore(items,weights,retainedHaste,slot,model){
     const fastest=bestHaste>retainedHaste&&items.find(item=>haste(item)===bestHaste);
     for(const item of items){
         const start=score, weapon=hands&&item.stats.DMG>0&&item.stats.DELAY>0;
-        const fields=values(item,weights,ranged);
+        const fields=values(item,weights,hands,ranged);
         if(item===fastest&&weights.HASTE)fields.HASTE=bestHaste-retainedHaste;
         for(const [key,value] of Object.entries(fields)){
             add(key,value,weights[key]*value*(weapon&&model.melee?0.25:1));

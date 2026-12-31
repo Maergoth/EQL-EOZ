@@ -103,7 +103,8 @@ unrounded level bonus divided by delay, times expected primary attacks.
 Secondary uses twice base damage divided by delay, times expected offhand
 attacks and Dual Wield chance. Only a build with Ranger earns the blended
 damage / delay weight for a weapon in Range. All other placements, including
-an ear or an Any slot, ignore weapon damage. Use the slot being compared for
+an ear or an Any slot, ignore weapon damage. A weapon's backstab value
+only contributes in a hand. Use the slot being compared for
 both the equipped and proposed item, even when they fit multiple slots.
 
 For builds with Dual Wield or Double Attack progression, price the combined

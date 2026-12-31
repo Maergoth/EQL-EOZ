@@ -89,8 +89,8 @@ close(handRating(combatModel(['WIZ'],27),club,'primary'),90/52);
 // Its damage must follow the chosen placement on both sides of a swap.
 const multiSlot={slots:['EAR','PRIMARY','SECONDARY','RANGE'],classes:['ALL']};
 const placements={items:[
-    item('Current',{DMG:5,DELAY:25,HP:100},multiSlot),
-    item('Fang',{DMG:10,DELAY:26,HP:90},multiSlot),
+    item('Current',{DMG:5,DELAY:25,BACKSTAB_DMG:5,HP:100},multiSlot),
+    item('Fang',{DMG:10,DELAY:26,BACKSTAB_DMG:10,HP:90},multiSlot),
     item('Plain',{HP:120},multiSlot)
 ]};
 function swaps(classes,id){
@@ -104,6 +104,7 @@ for(const classes of [['BER','MNK','ROG'],['WAR','RNG','ROG'],['RNG']]){
         assert(fang,id);
         if(id==='primary'||id==='secondary'){
             assert(fang.before.stats.HAND_RATING>0&&fang.after.stats.HAND_RATING>0);
+            if(classes.includes('ROG'))assert.equal(fang.after.stats.BACKSTAB_DMG,10);
         }else if(id==='range'&&classes.includes('RNG')){
             close(fang.before.stats.RATIO,5/25);
             close(fang.after.stats.RATIO,10/26);
