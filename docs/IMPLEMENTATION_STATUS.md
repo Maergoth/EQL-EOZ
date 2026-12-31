@@ -1,5 +1,7 @@
 # Eye of Zomm implementation status
 
+1.1.18 scores damage in Primary and Secondary, plus Range for Ranger builds. The shared scorer checks both sides of the swap and the worn item's best-in-slot eligibility.
+
 1.1.17 weights each stat by the strongest three priorities (75%, 15%, 10%). Flat mana averages the top two. The bundled table also includes the caster adjustments from Stat weights revision 224965.
 
 1.1.16 compares both hands using the skill caps and damage bonus model on Skill Dual Wield. An item with effects gets one 5% allowance on its positive score.

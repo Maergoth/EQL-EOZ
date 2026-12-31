@@ -1,5 +1,7 @@
 # Eye of Zomm contributor handoff
 
+For 1.1.18 run `node tests/upgrade-suggestions.mjs` and sync the wiki scoring bundle. Compare the same item in a hand, an ear and Range with and without Ranger. See [installer dependency checks](../DEVELOPMENT.md#build-tool-archive-compatibility).
+
 For 1.1.17 check class order and the mana exception with `node tests/upgrade-suggestions.mjs`. Refresh the wiki bundle from the same source and check the public Stat weights article. For 1.1.16 verify the Primary and Secondary combined rating against the wiki calculator with both optional abilities off. For 1.1.15 run `node tests/upgrade-gear.mjs`, `node tests/upgrade-suggestions.mjs`, `node tests/upgrade-sources.mjs` and `node tests/contribution-queue-controls.mjs`. Compare the [scoring rules](UPGRADE_PRIORITIES.md) with Equipment By Class on the wiki. After both packages publish, follow the [signed updater procedure](../server/DOWNLOADS.md).
 
 For 1.1.14 run `node tests/route-step-clearance.mjs` and `node tests/recast-corpus.mjs`. The [South Qeynos checks](ROUTE_REJECTION_AUDIT.md#south-qeynos-dock-and-exits) cover the shared validator used by Live Map and the wiki viewer.

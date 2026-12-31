@@ -1,5 +1,7 @@
 # Eye of Zomm — Product and UX Vision
 
+In 1.1.18 the comparison explains the score for the selected slot. The same item can contribute weapon rating in a hand and only passive stats and effects in an ear. Range counts weapon damage only for builds with Ranger.
+
 In 1.1.17 the Blend column shows the combined score for each stat regardless of class order. How scoring works explains the 75/90/100 rule and the separate mana calculation.
 
 In 1.1.16 the combined hand rating and effects appear in the existing score breakdown. In 1.1.15 players can compare gear from Items or Character. Show the replacement, gain and source together. Expand a suggestion to explain the tradeoffs. Grey covers ±5% of the worn score. Orange takes priority within 5% of the best slot score, so players can choose among close alternatives.

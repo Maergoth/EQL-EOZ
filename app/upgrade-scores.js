@@ -61,12 +61,13 @@ export function upgradeBand(percent,best=false,open=false){
 }
 
 const haste=gear=>Math.max(0,gear?.stats.HASTE??gear?.stats.ATTACK_SPEED??0);
-function values(gear,weights,universal){
+const isHand=id=>id==='primary'||id==='secondary';
+function values(gear,weights,ranged){
     const {stats}=gear, result={};
     for(const [key,value] of Object.entries(stats)){
         if(key!=='HASTE'&&key!=='RATIO'&&Number.isFinite(weights[key])&&weights[key]&&value&&Number.isFinite(value))result[key]=value;
     }
-    if(!universal&&stats.DMG>0&&stats.DELAY>0&&weights.RATIO)result.RATIO=stats.DMG/stats.DELAY;
+    if(ranged&&stats.DMG>0&&stats.DELAY>0&&weights.RATIO)result.RATIO=stats.DMG/stats.DELAY;
     return result;
 }
 
@@ -89,7 +90,7 @@ export function combatModel(classes,level){
         if(lvl>=start)da=Math.max(da,(lvl+Math.min(lvl*5,limit))/500);
         if(ta&&lvl>=46)triple=100/900;
     }
-    return {lvl,melee,primary:1+da+da*triple,secondary:(1+da)*dual/400};
+    return {lvl,melee,ranger:classes.includes('RNG'),primary:1+da+da*triple,secondary:(1+da)*dual/400};
 }
 
 export function handRating(model,gear,hand){
@@ -101,7 +102,9 @@ export function handRating(model,gear,hand){
     return (2*d+bonus)/t*model.primary;
 }
 
-function pieceScore(items,weights,retainedHaste,universal,hands){
+function pieceScore(items,weights,retainedHaste,slot,model){
+    // A multi-slot weapon only earns damage points where it can be used to attack.
+    const hands=isHand(slot.id),ranged=slot.id==='range'&&model.ranger;
     const stats={},points={};
     let score=0;
     function add(key,value,amount){
@@ -113,14 +116,14 @@ function pieceScore(items,weights,retainedHaste,universal,hands){
     const fastest=bestHaste>retainedHaste&&items.find(item=>haste(item)===bestHaste);
     for(const item of items){
         const start=score, weapon=hands&&item.stats.DMG>0&&item.stats.DELAY>0;
-        const fields=values(item,weights,universal||weapon);
+        const fields=values(item,weights,ranged);
         if(item===fastest&&weights.HASTE)fields.HASTE=bestHaste-retainedHaste;
         for(const [key,value] of Object.entries(fields)){
-            add(key,value,weights[key]*value*(weapon&&hands.model.melee?0.25:1));
+            add(key,value,weights[key]*value*(weapon&&model.melee?0.25:1));
         }
         if(weapon&&weights.RATIO){
-            const rating=handRating(hands.model,item,item.slotId||hands.target);
-            add('HAND_RATING',rating,rating*weights.RATIO*(hands.model.melee?1:0.25));
+            const rating=handRating(model,item,item.slotId||slot.id);
+            add('HAND_RATING',rating,rating*weights.RATIO*(model.melee?1:0.25));
         }
         // One allowance per item, including worn items. No stacking by spell count.
         if(item.hasEffect&&score>start){
@@ -133,14 +136,14 @@ function pieceScore(items,weights,retainedHaste,universal,hands){
 
 function scoreSwap(slot,option,weights,worn,model){
     const replaced=[slot.current,...(option.displaced||[])].filter(Boolean);
-    const hands=slot.id==='primary'||slot.id==='secondary'?{model,target:slot.id}:null;
+    const hands=isHand(slot.id);
     // Compare complete hand setups. A retained offhand contributes equally to
     // both sides of a 1H swap, and disappears when switching to a 2H weapon.
-    const beforeItems=hands?[...new Set([...worn.filter(g=>g.slotId==='primary'||g.slotId==='secondary'),...replaced])]:replaced;
+    const beforeItems=hands?[...new Set([...worn.filter(g=>isHand(g.slotId)),...replaced])]:replaced;
     const afterItems=hands?[...beforeItems.filter(g=>!replaced.includes(g)),option]:[option];
     const retained=worn.reduce((best,item)=>beforeItems.includes(item)?best:Math.max(best,haste(item)),0);
-    const before=pieceScore(beforeItems,weights,retained,slot.universal,hands);
-    const after=pieceScore(afterItems,weights,retained,slot.universal,hands);
+    const before=pieceScore(beforeItems,weights,retained,slot,model);
+    const after=pieceScore(afterItems,weights,retained,slot,model);
     const gain=after.score-before.score;
     return {before,after,gain,retained,replaced};
 }
@@ -185,7 +188,7 @@ export function rankUpgrades(gear,{locks=[],includeDowngrades=false,priorities=U
         // the change from the worn piece is. Never promote a filtered result.
         if(!slot.options.length&&slot.currentEligible){
             const retained=worn.reduce((n,item)=>item===slot.current?n:Math.max(n,haste(item)),0);
-            baseline=pieceScore([slot.current],weights,retained,slot.universal).score;
+            baseline=pieceScore([slot.current],weights,retained,slot,model).score;
         }
         const top=baseline+best;
         const qualifies=gain=>top>epsilon&&best-gain<=top*TOLERANCE/100+epsilon;

@@ -1,5 +1,12 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## `v1.1.18` Weapon ratings by slot
+
+Compare Range with Rogue / Berserker / Monk, then substitute Ranger for Monk.
+Expand a bow swap with different damage ratios. Check that only the Ranger
+build lists damage / delay. Check that a weapon in an ear keeps its passive
+stats and that swapping weapons in either hand still shows combined rating.
+
 ## `v1.1.17` Class weights
 
 Open Upgrade Suggestions with Warrior, Cleric and Monk. In How scoring works,

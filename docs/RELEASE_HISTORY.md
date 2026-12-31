@@ -1,5 +1,14 @@
 # Browsable release history
 
+The 1.1.18 Windows Electron preview uses the public catalog and an isolated
+level 50 Rogue, Berserker and Monk profile with external requests blocked.
+Expanding Drolvarg Warbow against Bow of the Underfoot shows six stat
+changes and the effect allowance. Neither bow contributes damage points.
+
+| Image | Pixels | SHA-256 |
+| --- | --- | --- |
+| `1.1.18/range.png` | 1320 × 967 | `1a708f1feb9eea2efa5d1f8048393def16a3c2d01c1f1d4460df1586bd3053d5` |
+
 The 1.1.17 Windows Electron preview uses an isolated synthetic level 50 Warrior, Cleric and Monk profile. With external requests blocked, the scoring panel shows 1.17825 Wisdom and 0.4935 mana per point. Only the Cleric contributes those stats.
 
 | Image | Pixels | SHA-256 |

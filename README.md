@@ -194,7 +194,9 @@ For each stat, the highest class weight contributes 75%, the second 15%
 and the third 10%. Flat mana averages the two highest weights, including
 zeros. Missing classes count as zero. Mana regeneration uses the usual rule.
 Weapon swaps compare both hands together. Melee builds prioritize combined
-rating. An item with a listed effect earns a single 5% bonus on its positive
+rating. Only builds with Ranger score damage divided by delay in Range.
+Weapons worn as jewelry or in Any slots keep their passive stats.
+An item with a listed effect earns a single 5% bonus on its positive
 score. Actual combat results can differ. **How scoring works** shows the weights
 for your build and the [public sample behind them](docs/UPGRADE_PRIORITIES.md).
 

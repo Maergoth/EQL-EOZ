@@ -62,7 +62,8 @@ justifies heavily weighting those stats across every build.
    stat weight by `1 + 0.4 × smoothed signal`, then round to three decimal
    places. The adjustment stays within ±40%. HP remains fixed at one.
    The Damage / delay coefficient prices one rating point in hand slots
-   and one point of damage divided by delay in other active weapon slots. Attack speed and haste share a single weight.
+   and one point of damage divided by delay in Range for builds that include
+   Ranger. Attack speed and haste share a single weight.
 
 ## Combining classes
 
@@ -100,7 +101,10 @@ character level (50 if unknown) with the highest capped skills across the
 build and optional AA bonuses off. Primary uses twice base damage plus the
 unrounded level bonus divided by delay, times expected primary attacks.
 Secondary uses twice base damage divided by delay, times expected offhand
-attacks and Dual Wield chance. Weapon damage is never counted in Any slots.
+attacks and Dual Wield chance. Only a build with Ranger earns the blended
+damage / delay weight for a weapon in Range. All other placements, including
+an ear or an Any slot, ignore weapon damage. Use the slot being compared for
+both the equipped and proposed item, even when they fit multiple slots.
 
 For builds with Dual Wield or Double Attack progression, price the combined
 rating at the blended Damage / delay weight and count a hand weapon's other

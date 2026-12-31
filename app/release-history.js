@@ -2,6 +2,26 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.18",
+  "title": "Weapon ratings by slot",
+  "changes": [
+    "Weapon rating counts in Primary and Secondary. For example, Fang of the Wolf keeps its accuracy when worn as an earring and earns no points for damage there.",
+    "Only builds that include Ranger score damage divided by delay in Range. The rule applies to both the equipped item and its replacement."
+  ],
+  "steps": [
+    {
+      "title": "Check the points behind a swap",
+      "image": "1.1.18/range",
+      "view": "items",
+      "action": "Open Items",
+      "copy": "In Upgrade Suggestions, choose Range and expand an item. Compare the Worn and New columns to see which stats change your score.",
+      "alt": "A Rogue, Berserker and Monk build comparing Bow of the Underfoot with Drolvarg Warbow. Only passive stats and the effect bonus contribute points.",
+      "caption": "With no Ranger in this build, both bows are scored on their stats and effects alone.",
+      "imageSha256": "1a708f1feb9eea2efa5d1f8048393def16a3c2d01c1f1d4460df1586bd3053d5"
+    }
+  ]
+},
+{
   "version": "1.1.17",
   "title": "Gear scores for mixed classes",
   "changes": [
