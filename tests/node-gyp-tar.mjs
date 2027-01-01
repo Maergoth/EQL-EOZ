@@ -11,12 +11,12 @@ import {patchInstallSource,patchNodeGypTar} from '../scripts/patch-node-gyp-tar.
 
 const require=createRequire(import.meta.url),gypMetadata=require.resolve('node-gyp/package.json'),gypRequire=createRequire(gypMetadata);
 const tar=gypRequire('tar'),metadata=gypRequire('tar/package.json');
-assert.equal(metadata.version,'8.1.5');assert.equal(patchNodeGypTar(),false,'The npm install hook is idempotent');
+assert.equal(metadata.version,'8.2.3');assert.equal(patchNodeGypTar(),false,'The npm install hook is idempotent');
 const source=await readFile(path.join(path.dirname(gypMetadata),'lib/install.js'),'utf8');
-assert.equal(patchInstallSource(source,{nodeGypVersion:'12.4.0',tarVersion:'8.1.5'}),source);
-assert.throws(()=>patchInstallSource(source+'\n// unreviewed change',{nodeGypVersion:'12.4.0',tarVersion:'8.1.5'}),/reviewed upstream bytes/);
-assert.throws(()=>patchInstallSource(source,{nodeGypVersion:'12.5.0',tarVersion:'8.1.5'}),/pinned version/);
-assert.throws(()=>patchInstallSource(source,{nodeGypVersion:'12.4.0',tarVersion:'8.2.0'}),/pinned version/);
+assert.equal(patchInstallSource(source,{nodeGypVersion:'12.4.0',tarVersion:'8.2.3'}),source);
+assert.throws(()=>patchInstallSource(source+'\n// unreviewed change',{nodeGypVersion:'12.4.0',tarVersion:'8.2.3'}),/reviewed upstream bytes/);
+assert.throws(()=>patchInstallSource(source,{nodeGypVersion:'12.5.0',tarVersion:'8.2.3'}),/pinned version/);
+assert.throws(()=>patchInstallSource(source,{nodeGypVersion:'12.4.0',tarVersion:'8.1.5'}),/pinned version/);
 
 const temporary=await mkdtemp(path.join(os.tmpdir(),'eoz-gyp-tar-'));
 try{
@@ -77,7 +77,7 @@ try{
     // Exercise the actual pinned builder's file-based tar.create call, stubbing
     // only its external compressor after it has created the intermediate file.
     const builderRequire=createRequire(require.resolve('app-builder-lib/package.json'));
-    assert.equal(builderRequire('tar/package.json').version,'8.1.5');
+    assert.equal(builderRequire('tar/package.json').version,'8.2.3');
     const builderPath=builderRequire.resolve('./out/targets/archive.js'),archiveRequire=createRequire(builderPath),builderSource=await readFile(builderPath,'utf8');
     const builderModule={exports:{}},builderTar=path.join(temporary,'builder.tar'),outFile=path.join(temporary,'synthetic.tar.gz');let compressorCalls=0;
     vm.runInNewContext(`(function(require,module,exports){${builderSource}\n})`,{process}, {filename:builderPath})(name=>name==='builder-util'?{

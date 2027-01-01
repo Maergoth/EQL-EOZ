@@ -84,6 +84,39 @@ close(handRating(melee,club,'primary'),(90+34.375)/52*rounds);
 close(handRating(melee,club,'secondary'),90/52*melee.secondary);
 close(handRating(combatModel(['BER'],50),club,'secondary'),0);
 close(handRating(combatModel(['WIZ'],27),club,'primary'),90/52);
+
+// The same base item can be an earring, a hand weapon or a ranged weapon.
+// Its damage must follow the chosen placement on both sides of a swap.
+const multiSlot={slots:['EAR','PRIMARY','SECONDARY','RANGE'],classes:['ALL']};
+const placements={items:[
+    item('Current',{DMG:5,DELAY:25,BACKSTAB_DMG:5,HP:100},multiSlot),
+    item('Fang',{DMG:10,DELAY:26,BACKSTAB_DMG:10,HP:90},multiSlot),
+    item('Plain',{HP:120},multiSlot)
+]};
+function swaps(classes,id){
+    const equipped={equipment:{[id]:'worn'},candidates:[{id:'worn',name:'Current'}]};
+    const choices=upgradeGear({pack:placements,snapshot:equipped,classes});
+    return rankUpgrades(choices,{includeDowngrades:true}).rows.filter(r=>r.slot.id===id);
+}
+for(const classes of [['BER','MNK','ROG'],['WAR','RNG','ROG'],['RNG']]){
+    for(const id of ['ear1','ear2','any1','range','primary','secondary']){
+        const options=swaps(classes,id),fang=options.find(row=>row.option.name==='Fang');
+        assert(fang,id);
+        if(id==='primary'||id==='secondary'){
+            assert(fang.before.stats.HAND_RATING>0&&fang.after.stats.HAND_RATING>0);
+            if(classes.includes('ROG'))assert.equal(fang.after.stats.BACKSTAB_DMG,10);
+        }else if(id==='range'&&classes.includes('RNG')){
+            close(fang.before.stats.RATIO,5/25);
+            close(fang.after.stats.RATIO,10/26);
+            close(fang.gain,(10/26-5/25)*fang.weights.RATIO-10*fang.weights.HP);
+        }else{
+            close(fang.percent,-10);
+            assert.deepEqual(upgradeChanges(fang).map(change=>change.key),['HP']);
+            assert.equal(options.find(row=>row.best).option.name,'Plain');
+            assert.equal(fang.best,false);
+        }
+    }
+}
 const pair=upgradeGear({pack:{items:[
     item('Main',{DMG:12,DELAY:19},{slots:['PRIMARY']}),
     item('Off',{DMG:13,DELAY:27},{slots:['SECONDARY']}),
@@ -104,6 +137,12 @@ assert(!rankUpgrades(gear,{locks:['secondary']}).rows.some(r=>r.slot.id==='prima
 const text=gear.slots.find(s=>s.id==='finger1').options.find(o=>o.name==='Text');
 assert.equal(text.stats.ATK,30);assert.equal(text.stats.ACCURACY,2.5);assert.equal(text.stats.HASTE,40);
 const scored=(hp)=>item(String(hp),{HP:hp});
+const [inactive]=rankUpgrades({classes:['ROG'],slots:[{id:'range',
+    current:item('Bow',{DMG:10,DELAY:30}),options:[item('Other bow',{DMG:25,DELAY:30})]
+}]},{includeDowngrades:true}).rows;
+assert.equal(inactive.gain,0);
+assert.equal(inactive.percent,null);
+assert.equal(inactive.band,'sidegrade');
 const rankedSlot=(hp,options)=>rankUpgrades({classes:['WAR'],slots:[{
     id:'x',current:hp===null?null:scored(hp),empty:hp===null,options:options.map(scored)
 }]}).rows.map(r=>[r.percent,r.band]);
@@ -139,6 +178,7 @@ view.render(args);await wait();
 assert($('.up-row'));assert(!root.querySelector('svg'));
 assert($('.up-help').textContent.includes('75%, 90% or 100%'));
 assert($('.up-help').textContent.includes('Mana averages the two highest weights'));
+assert($('.up-help').textContent.includes('only if your classes include Ranger'));
 const search=$('[data-up-search]');
 search.value='keeper test zone';search.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
 assert.equal(root.querySelectorAll('.up-row').length,1);

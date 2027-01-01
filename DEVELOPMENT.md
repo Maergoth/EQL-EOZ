@@ -67,11 +67,19 @@ loading. Check `npm ls plist parse5 --all`, `npm run audit:deps` and both
 platform builds before removing that override. See the [parse5 advisory](https://github.com/advisories/GHSA-wp8c-jm64-5g84)
 and [plist advisory](https://github.com/advisories/GHSA-rwwr-mcmf-whxp).
 
-The lockfile updates `cross-spawn` to 7.1.2 and `ws` to 8.23.1 within their
-existing parent ranges. Scoped overrides use `tar` 8.1.5 for
-`app-builder-lib` 26.15.3 and `node-gyp` 12.4.0, retaining the pinned Electron
-and builder versions. These address the current high/critical dependency
-advisories; the normal `npm run audit:deps` severity policy is unchanged.
+The packaging overrides keep Electron and electron-builder pinned. Under
+`app-builder-lib` 26.15.3, only the 9.x and 10.x `minimatch` requests move to
+11.0.33. The older callers keep their callable 3.x and 5.x APIs. The builder
+uses `semver` 7.8.6 and the lockfile keeps older consumers on the patched
+5.7.3 and 6.3.2 lines. Both the builder and `node-gyp` 12.4.0 use `tar` 8.2.3.
+See the [minimatch](https://github.com/advisories/GHSA-c859-jr93-m5j4),
+[semver](https://github.com/advisories/GHSA-rfgr-cjwv-66j6) and
+[tar](https://github.com/advisories/GHSA-q375-c72j-q2hj) advisories.
+
+After changing these pins, run `npm ci`, `npm ls minimatch semver tar --all`
+and `npm audit --audit-level=low`. Run `node tests/release-assets.mjs` for
+the actual installer file filters and `node tests/node-gyp-tar.mjs` for
+archive compatibility. Build and check both platforms before release.
 
 Tar 8 replaces writable extraction streams with an `input` iterator.
 `npm ci` runs `scripts/patch-node-gyp-tar.mjs` after installation to adapt only
@@ -84,7 +92,7 @@ Builder's file-based archive operations use tar 8's retained command API.
 synthetic streamed/gzipped headers, trailing padding, filtering, checksum and
 stream failures, cleanup and builder file creation/extraction.
 
-Remove the two scoped overrides, postinstall hook and compatibility patch when
+Remove the two tar overrides, postinstall hook and compatibility patch when
 both upstream parents support a patched tar version directly. Review the new
 dependency graph, run the compatibility fixture and normal source/platform
 packaging checks, and keep the audit gate enabled. See the official

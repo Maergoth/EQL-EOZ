@@ -31,7 +31,8 @@ function scoredHelp(classes,weights,active){
         <p>Mana averages the two highest weights. Missing weights count as zero. Mana regeneration follows the usual 75/90/100 rule.</p>
         <p>Gain is the difference divided by the score of the gear being replaced. A 100-point item replacing an 80-point item scores +25%. Empty slots and scores at or below zero show points instead.</p>
         <p>Both hands count together. A two-hander replaces both weapons. The ${link('https://eqlwiki.com/Skill_Dual_Wield','Dual Wield calculator')} model uses your level (50 if missing), capped skills and no optional AA bonuses. Melee builds give weapon stats other than rating a quarter of their normal weight. Caster builds give rating a quarter weight.</p>
-        <p>Each item with an effect gets one 5% bonus on its positive score. Only the strongest worn haste counts. Any slots keep passive stats without weapon rating.</p>
+        <p>Weapon rating counts in Primary and Secondary. In Range, damage divided by delay counts only if your classes include Ranger. A weapon worn as jewelry or in an Any slot keeps its passive stats.</p>
+        <p>Each item with an effect gets one 5% bonus on its positive score. Only the strongest worn haste counts.</p>
         <h3>Color key</h3>
         ${UPGRADE_BANDS.slice(0,5).map(([key,label,range])=>`<div data-band="${key}"><strong>${label}</strong> · ${range}</div>`).join('')}
         <p>Orange includes every piece within 5% of the best score for that slot, even if your current gear scores slightly higher. Small differences are estimates. Choose between close options by effects, resists and how easy they are to get.</p>

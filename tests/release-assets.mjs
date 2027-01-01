@@ -5,8 +5,30 @@ import { join, dirname, resolve, basename } from 'node:path';
 import { releaseAssetNames, releaseDownloadNotes, writeReleaseChecksums, verifyReleaseChecksums } from '../scripts/release-assets.mjs';
 import { Arch, getArtifactArchName } from 'builder-util/out/arch.js';
 import { expandMacro } from 'app-builder-lib/out/util/macroExpander.js';
+import { getMainFileMatchers, getFileMatchers } from 'app-builder-lib/out/fileMatcher.js';
 
 const pkg=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
+// Exercise the builder's actual glob filters, including partial directory
+// matches and its default exclusions, when changing minimatch versions.
+const config=pkg.build, root=resolve('.'), out=join(root,config.directories.output);
+const info={config,projectDir:root,buildResourcesDir:config.directories.buildResources,debugLogger:{isEnabled:false}};
+const identity=value=>value;
+function checkSelection(matcher,dirs,files,excluded){
+    const filter=matcher.createFilter();
+    for(const [paths,isDirectory,expected] of [[dirs,true,true],[files,false,true],[excluded,false,false]]){
+        for(const file of paths)assert.equal(filter(join(matcher.from,file),{isDirectory:()=>isDirectory}),expected,file);
+    }
+}
+for(const platform of [config.win,config.linux]){
+    const [main]=getMainFileMatchers(root,out,identity,platform,{info},out,false);
+    checkSelection(main,['app','app/data','desktop'],['app/data/eye-of-zomm-pack.bootstrap.json','desktop/main.cjs','LICENSE'],
+        ['.local/profile.json','tests/release-assets.mjs','app/.gitignore','app/vendor/helper.d.ts']);
+    const [resources]=getFileMatchers(config,'extraResources',out,{
+        defaultSrc:root,globalOutDir:out,customBuildOptions:platform,macroExpander:identity
+    });
+    checkSelection(resources,['ocr-runtime'],['ocr-runtime/eng.traineddata'],['other/eng.traineddata']);
+}
+
 // Exercise the pinned builder's real macro expansion: Linux ${arch} means
 // x86_64 for AppImage and amd64 for deb, while our updater contract uses x64.
 const builtNames=['AppImage','deb'].map(ext=>expandMacro(pkg.build.linux.artifactName,getArtifactArchName(Arch.x64,ext),pkg,{ext}));
