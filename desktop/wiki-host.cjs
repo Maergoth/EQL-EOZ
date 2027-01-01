@@ -1,6 +1,7 @@
 'use strict';
 const path=require('node:path');
 const {WikiClient,WikiError,PRODUCTION_ORIGIN,validatePNG}=require('./wiki-client.cjs');
+const {WikiTodo}=require('./wiki-todo.cjs');
 const {readBoundedFile}=require('./wiki-attachments.cjs');
 const {decodeCharacterScreenshot,MAX_SOURCE_BYTES}=require('./character-screenshot-image.cjs');
 const {ContributionGapVerifier}=require('./contribution-gap-verifier.cjs');
@@ -27,6 +28,7 @@ class WikiHost {
         const publicFetch=publicSession?publicSession.fetch.bind(publicSession):globalThis.fetch;
         this.client=client||new WikiClient({session:this.session,device:this.device,publicFetch,version,stateDir,origin:devWikiOrigin||PRODUCTION_ORIGIN,allowLoopbackDevelopment,featureLease,getItemCatalog:this.onItemCatalog,isContributionIgnored,onWikiPageChanged:async title=>{this.discoveryVerifier.clear();this.onPageChanged?.(title);await this.liveCache.invalidate(title);}});
         this.statWeights=new StatWeights({client:this.client,stateDir});
+        this.todos=new WikiTodo(this.client);
         this.discoveryVerifier=discoveryVerifier||new ContributionGapVerifier({getPack:this.onBaseCatalog,liveCache:this.liveCache,fetchImpl:client?globalThis.fetch:this.client.publicFetch});
         this.session.setPermissionRequestHandler?.((_contents,_permission,callback)=>callback(false));
         this.session.setPermissionCheckHandler?.(()=>false);
@@ -38,6 +40,10 @@ class WikiHost {
     async handle(event,action,value){
         if(!this.allowed(event))throw new WikiError('sender','Wiki contribution actions are available only in the main app.');
         if(typeof action!=='string')throw new WikiError('action','Invalid wiki action.');
+        if(action==='todo'){
+            const enabled=()=>['character','contributions','dropObservations'].some(id=>this.isFeatureEnabled(id));
+            return this.todos.run(value,()=>this.allowed(event)&&!this.loggingOut&&enabled());
+        }
         if(action==='stat-weights-cache'||action==='stat-weights-refresh'){
             if(value!==undefined)throw new WikiError('action','Unexpected stat weights arguments.');
             if(!this.isFeatureEnabled('character')||!this.isFeatureEnabled('items'))return null;

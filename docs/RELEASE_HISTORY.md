@@ -1,5 +1,7 @@
 # Browsable release history
 
+The 1.1.19 Windows Electron preview uses the public catalog, an isolated profile and synthetic tasks. The 1320 × 967 capture `1.1.19/list.png` has SHA-256 `6856dd143b9829b9e7343ffca51de9aaa0d86b9eb544455eda8bc6b8d1d43d98`.
+
 The 1.1.18 Windows Electron preview uses the public catalog and an isolated
 level 50 Rogue, Berserker and Monk profile with external requests blocked.
 Expanding Drolvarg Warbow against Bow of the Underfoot shows six stat

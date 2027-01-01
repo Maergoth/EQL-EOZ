@@ -257,6 +257,7 @@ dom.window.close();
 // camp are all active. Only those owners are replaced with recording stubs.
 const noOp=()=>{}, stopped=[];
 const runtime={
+    todos:{invalidate:noOp},
     features:normalizeFeatures({}),normalizeFeatures,needsCatalog,needsLog,featureForView,mapFeatureEpoch:0,
     featureEnabled:id=>featureEnabled(runtime.features,id),
     $:()=>({dataset:{view:'overview'}}),$$:()=>[],

@@ -6,6 +6,7 @@
   ["tests/upgrade-gear.mjs"],
   ["tests/upgrade-sources.mjs"],
   ["tests/upgrade-suggestions.mjs"],
+  ["tests/todo.mjs"],
   ["tests/stat-weights.mjs"],
   ["--check","scripts/analyze-upgrade-priorities.mjs"],
   ["tests/route-refresh.mjs"],

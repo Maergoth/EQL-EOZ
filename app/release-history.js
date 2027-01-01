@@ -2,6 +2,26 @@
 const freeze = value => { if(value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 export const RELEASE_HISTORY = freeze([
 {
+  "version": "1.1.19",
+  "title": "Your to-do list in game",
+  "changes": [
+    "Track quests, items and reminders on this device or use the same list as your signed-in wiki account.",
+    "Open the optional To-do overlay to check things off while playing. Linked players can review their published equipment and open a slot on the wiki."
+  ],
+  "steps": [
+    {
+      "title": "Plan your next run",
+      "image": "1.1.19/list",
+      "view": "todo",
+      "action": "Open to-do list",
+      "copy": "Find an item or quest and choose Track. Use Show overlay when you want the list on screen in game.",
+      "alt": "Two tracked items with their drop sources, a reminder and the Whistling Fists Quest on a local list.",
+      "caption": "Gear from Upgrade Suggestions keeps the comparison you saw when you added it.",
+      "imageSha256": "6856dd143b9829b9e7343ffca51de9aaa0d86b9eb544455eda8bc6b8d1d43d98"
+    }
+  ]
+},
+{
   "version": "1.1.18",
   "title": "Weapon ratings by slot",
   "changes": [

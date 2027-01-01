@@ -94,6 +94,7 @@ function rowDetails(row,env){
         ${row.retained>0&&[option,...replaced].some(g=>g.stats.HASTE||g.stats.ATTACK_SPEED)?`<p>Only haste above the ${number(row.retained)}% you keep adds points.</p>`:''}
         ${effects?'<p>Each item with an effect earns 5% once. Check the item page for what the effect does.</p>':''}</div>
         <div class="up-sources">${row.best&&row.wornBest?'<p>Your current gear is also within 5% of the best score. Compare effects and resists before swapping.</p>':''}<h3>Where to find it</h3>
+        ${env.track?'<button type="button" class="secondary-button" data-up-track>+ Add to to-do list</button>':''}
         ${sourcesHtml?`<ul>${sourcesHtml}</ul>`:`<p>No confirmed source in this catalog. ${wiki(option.wikiTitle,'Check the item page')}.</p>`}
         ${sources.some(s=>s.kind==='related')?'<p>Related quests can also list turn-ins. Check the reward before starting.</p>':''}
         </div>`;
@@ -298,6 +299,15 @@ export function mountUpgradeSuggestions(root,env){
         const button=event.target.closest('button');
         if(!button)return;
         const data=button.dataset;
+        if('upTrack' in data&&env.track){
+            const row=ranked.rows[Number(button.closest('.up-row').dataset.index)];
+            button.disabled=true;
+            void env.track(row,prior.snapshot?.metadata?.name||'').then(saved=>{
+                button.disabled=!!saved;
+                if(saved)button.textContent='✓ On to-do list';
+            });
+            return;
+        }
         if('upWeights' in data)return applyWeights();
         if('upCharacter' in data)return env.openCharacter();
         if('upClasses' in data)return env.openClasses();

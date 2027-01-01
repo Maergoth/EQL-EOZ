@@ -1,0 +1,43 @@
+.todo-heading,.todo-actions,.todo-add,.todo-tabs,.todo-line,.todo-pagination,.todo-overlay-bar,.todo-overlay-rows label{display:flex;align-items:center;gap:12px}
+#todo-workspace{max-width:1120px;margin:0 auto}
+#todo-workspace [hidden]{display:none!important}
+.todo-heading,.todo-overlay-bar{justify-content:space-between;flex-wrap:wrap}
+.todo-heading h1{margin:4px 0;color:var(--gold,#efd081)}
+.todo-actions{gap:7px;flex-wrap:wrap}
+.todo-sync,.todo-description,.todo-empty,.todo-pagination,.todo-noted{color:var(--muted,#aebccc);font-size:.88em}
+.todo-sync{margin:6px 0 18px}
+.todo-tabs{gap:20px;border-bottom:1px solid var(--line-soft,#273142);margin-bottom:16px}
+.todo-tabs button{color:#b3bfd0;cursor:pointer;font:inherit;font-weight:650;padding:6px 0 12px;background:none;border:none;border-bottom:2px solid transparent}
+.todo-tabs button[aria-pressed=true]{color:var(--gold,#f4d787);border-color:currentColor}
+.todo-tabs{flex-wrap:wrap}
+.todo-edit{font-weight:600;font-size:.85em;color:#edcd82;text-decoration:none}
+.todo-edit:hover{text-decoration:underline}
+.todo-loadout{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 24px;margin-top:12px}
+.todo-loadout .todo-copy small{margin:0 0 2px}
+.todo-add input,.todo-find{flex:1;width:100%;min-width:0;min-height:38px;color:inherit;background:#080d16;border:1px solid #3b485d;border-radius:7px;padding:8px 12px;font:inherit}
+.todo-description{margin-top:12px}
+.todo-rows{margin-top:14px}
+.todo-line{border-top:1px solid var(--line-soft,#293349);padding:12px 0}
+.todo-line input,.todo-overlay-rows input{width:17px;height:17px;margin:0;accent-color:var(--gold,#e8cc6b);cursor:pointer}
+.todo-line img,.todo-art{flex:0 0 38px;text-align:center;border:1px solid #564832;background:#101521;border-radius:5px;line-height:38px}
+.todo-copy{flex:1;min-width:0;overflow-wrap:anywhere}
+.todo-copy strong a{color:#e1eafa}
+.todo-copy a,.todo-copy summary{text-decoration:none;cursor:pointer}
+.todo-copy a:hover{text-decoration:underline}
+.todo-line.is-complete strong{text-decoration:line-through;color:#8c9fb6}
+.todo-line.is-complete{opacity:.72}
+.todo-copy small,.todo-from{font-size:.86em;color:#adbdd2;line-height:1.45;margin-top:3px}
+.todo-copy small{display:block}
+.todo-from a{color:#a8ceff}
+.todo-from summary{color:#e3c67c}
+.todo-pagination{justify-content:center;margin-top:15px}
+.todo-empty{padding:42px 10px;text-align:center}
+.todo-delta{font-variant-numeric:tabular-nums;color:#bbc8da}
+.todo-delta.green{color:#7adf9d}.todo-delta.blue{color:#7abafe}.todo-delta.purple{color:#d49eff}.todo-delta.best,.todo-overlay-rows b.best{color:#ffb25f}.todo-delta.loss{color:#d5a197}
+.todo-overlay-bar{position:sticky;top:0;gap:5px;padding:3px 0 6px;font-size:.86em;background:rgba(12,17,24,.97)}
+.todo-overlay-rows label{border-top:1px solid #ffffff22;padding:8px 1px;gap:8px;cursor:pointer}
+.todo-overlay-rows span{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}
+.todo-overlay-rows small{display:block;font-weight:400;color:#b8ccdf;margin-top:2px}
+.todo-overlay-rows b{color:#c9dafa}
+body[data-panel=todo] .overlay-shell:not(.is-locked) .overlay-header{cursor:move}
+@media(max-width:660px){.todo-line{gap:7px}.todo-rows{font-size:.9em}.todo-tabs{gap:12px}.todo-heading h1{font-size:1.55rem}.todo-line button{font-size:.9em;padding:6px}.todo-delta{font-size:.9em}}

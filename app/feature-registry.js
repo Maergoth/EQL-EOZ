@@ -9,7 +9,7 @@ export const FEATURE_CATALOG = Object.freeze([
     {id:'triggers',label:'Triggers and timers',description:'Log triggers, countdowns, alerts and the Timers overlay.',views:['timers'],panels:['timers']},
     {id:'contributions',label:'Wiki contributions',description:'Discoveries, contribution drafts and automatic or reviewed wiki publishing.',views:['contribute'],panels:[]},
     {id:'character',label:'Character',description:'Private inventories, Character statistics and sharing.',views:['character'],panels:[]},
-    {id:'overlays',label:'Overlay windows',description:'All independent native overlay windows.',views:[],panels:[]},
+    {id:'overlays',label:'Overlay windows',description:'All independent native overlay windows.',views:[],panels:['todo']},
     {id:'screenReading',label:'Screen reading',description:'Allow the separate Screen Reading consent control to enable local OCR.',views:[],panels:[]},
     {id:'dropObservations',label:'Drop observations',description:'Allow the separate collection preference to collect and sync observations.',views:[],panels:[]}
 ].map(value=>Object.freeze({...value,views:Object.freeze(value.views),panels:Object.freeze(value.panels)})));
