@@ -38,8 +38,10 @@ function globalOverlayMode(panels = {}) {
 }
 function boundsArea(bounds,displays){let best=null,largest=0;for(const display of displays){const area=display.workArea;if(!area)continue;const overlap=Math.max(0,Math.min(bounds.x+bounds.width,area.x+area.width)-Math.max(bounds.x,area.x))*Math.max(0,Math.min(bounds.y+bounds.height,area.y+area.height)-Math.max(bounds.y,area.y));if(overlap>largest){largest=overlap;best=area;}}return best;}
 const displayKey=area=>area?JSON.stringify([area.x,area.y,area.width,area.height]):null;
-function fittedDocks(panels,relations,{includeHidden=false}={}){
-    const geometry=includeHidden?panels.map(panel=>({...panel,visible:true})):panels;
+function fittedDocks(panels,relations,{includeHidden=false,todoOptedIn=false}={}){
+    // A globally hidden group restores together. An unrequested private
+    // window has no footprint, even if its default bounds overlap a dock.
+    const geometry=includeHidden?panels.map(panel=>({...panel,visible:panel.id!=='todo'||todoOptedIn})):panels;
     const fitted=normalizeOverlayDocks(geometry,relations);
     for(const [id,relation]of Object.entries(fitted)){
         const owner=geometry.find(panel=>panel.id===id),target=geometry.find(panel=>panel.id===relation.targetId);
@@ -108,7 +110,7 @@ function normalizePreferences(raw, displays) {
         if(id==='todo')panels[id].optedIn=saved.optedIn===true||saved.visible===true;
     });
     const geometry=PANEL_IDS.map(id=>{const workArea=boundsArea(panels[id].bounds,displays);return{id,bounds:panels[id].bounds,visible:panels[id].visible,displayId:displayKey(workArea),workArea};});
-    const docks=fittedDocks(geometry,Object.fromEntries(PANEL_IDS.flatMap(id=>raw?.panels?.[id]?.dock?[[id,raw.panels[id].dock]]:[])),{includeHidden:!geometry.some(panel=>panel.visible)});
+    const docks=fittedDocks(geometry,Object.fromEntries(PANEL_IDS.flatMap(id=>raw?.panels?.[id]?.dock?[[id,raw.panels[id].dock]]:[])),{includeHidden:!geometry.some(panel=>panel.visible),todoOptedIn:panels.todo.optedIn});
     for(const [id,dock]of Object.entries(docks))panels[id].dock=dock;
     return { schemaVersion:1, appearance:normalizeAppearance(raw?.appearance), panels };
 }
@@ -472,7 +474,13 @@ class OverlayHost {
         }
         this.scheduleSave();return{ok:true,bounds:clone(prefs.bounds)};
     }
-    pruneDocks({includeHidden=false}={}){const panels=this.dockingPanels(),relations=fittedDocks(panels,Object.fromEntries(PANEL_IDS.flatMap(id=>this.preferences.panels[id].dock?[[id,this.preferences.panels[id].dock]]:[])),{includeHidden});for(const id of PANEL_IDS){if(relations[id])this.preferences.panels[id].dock=relations[id];else delete this.preferences.panels[id].dock;}return relations;}
+    pruneDocks({includeHidden=false}={}){
+        const {panels}=this.preferences;
+        const relations=fittedDocks(this.dockingPanels(),Object.fromEntries(PANEL_IDS.flatMap(id=>panels[id].dock?[[id,panels[id].dock]]:[])),
+            {includeHidden,todoOptedIn:panels.todo.optedIn});
+        for(const id of PANEL_IDS){if(relations[id])panels[id].dock=relations[id];else delete panels[id].dock;}
+        return relations;
+    }
     updateDocking(id,bounds,{snap=true,maintain=false}={}){
         if(this.dockingSync||this.docksSuspended)return;
         const original=this.dockingPanels(),panels=original.map(panel=>({...panel,bounds:clone(panel.bounds)})),owner=panels.find(panel=>panel.id===id);

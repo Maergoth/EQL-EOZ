@@ -505,6 +505,28 @@ test('reset positions applies the same four-corner defaults and restores editing
     }
 }, { saved:{ panels:{ parse:{ visible:true, bounds:{ x:300, y:300, width:700, height:600 } } } } }));
 
+test('an unopened list does not displace the docked timers during hide, restore or restart',()=>fixture(async({host,screen})=>{
+    const dock={targetId:'parse',edge:'below'};
+    const panels={parse:{bounds:{x:100,y:80,width:420,height:260}},
+        timers:{bounds:{x:100,y:340,width:420,height:100},dock},
+        map:{bounds:{x:520,y:80,width:300,height:260},dock:{targetId:'parse',edge:'right'}},
+        intel:{bounds:{x:520,y:340,width:300,height:200},dock:{targetId:'map',edge:'below'}}};
+    for(const height of [700,720,768,1040]){
+        screen.displays=[display(0,0,1280,height)];
+        const initial=normalizePreferences({panels},screen.displays);
+        assert.deepEqual(initial.panels.timers.dock,dock);
+        host.preferences=initial;
+        await host.control('show-all');
+        await host.control('hide-all');
+        assert.deepEqual(host.getState().panels.timers.dock,dock);
+        await host.control('cycle-all');
+        assert.deepEqual(host.getState().panels.timers.dock,dock);
+        assert.equal(host.windows.has('todo'),false);
+    }
+    const linked=normalizePreferences({panels:{parse:panels.parse,todo:{...panels.timers,optedIn:true,bounds:{...panels.timers.bounds,height:160}}}},screen.displays);
+    assert.deepEqual(linked.panels.todo.dock,dock);
+}));
+
 test('private list overlay requires an explicit opt-in and bounded commands',()=>fixture(async({host})=>{
     await host.control('show-all');
     assert.equal(host.windows.has('todo'),false);
