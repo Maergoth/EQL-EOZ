@@ -1,5 +1,9 @@
 # Eye of Zomm Windows/game-client acceptance test
 
+## `v1.1.19` Private list
+
+On a disposable profile, check that the hotkey leaves the list hidden. Track a quest, upgrade and reminder, opt into Show overlay, complete one and reopen the app. Check the local list stays separate after login. With a test account, compare wiki progress, switch characters, open a slot for review and cancel. Confirm a logout clears account rows.
+
 ## `v1.1.18` Weapon ratings by slot
 
 Compare Range with Rogue / Berserker / Monk, then substitute Ranger for Monk.

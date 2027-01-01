@@ -163,7 +163,12 @@ try {
             const cycleHeader=async expected=>{
                 await until(async()=>execute(owner,()=>!document.querySelector('#open-native-overlays').disabled),'global cycle button ready');
                 await execute(owner,()=>document.querySelector('#open-native-overlays').click());
-                await until(async()=>{const next=await state();return next.globalMode===expected&&Object.values(next.panels).every(panel=>panel.visible===(expected!=='hidden')&&(expected==='hidden'||panel.locked===(expected==='locked')));},`header cycle applies ${expected} to all four panels`);
+                await until(async()=>{
+                    const next=await state();
+                    return next.globalMode===expected&&next.panels.todo.visible===false&&
+                        ['parse','map','intel','timers'].every(id=>next.panels[id].visible===(expected!=='hidden')&&
+                            (expected==='hidden'||next.panels[id].locked===(expected==='locked')));
+                },`header cycle applies ${expected} to four default panels and leaves private tasks hidden`);
                 await until(async()=>execute(owner,expected=>{const button=document.querySelector('#open-native-overlays');return button.dataset.overlayMode===expected&&!button.disabled&&button.getAttribute('aria-label').includes(expected[0].toUpperCase()+expected.slice(1));},expected),'header current-state label and accessible action');
             };
             assert.equal((await state()).globalMode,'hidden');

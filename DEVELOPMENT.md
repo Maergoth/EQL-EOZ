@@ -1,5 +1,7 @@
 # Developing Eye of Zomm
 
+Run `node tests/todo.mjs` and `node tests/native-overlays.mjs` for the private list. The main process checks account and list version before updating one wiki option. The UI only gets display fields. The overlay uses a directed reply with an indexed completion command. Linked character reads are on demand and equipment changes open a wiki draft.
+
 The main process in `desktop/wiki-device.cjs` keeps one P-256 key per
 profile, using OS encryption when available, an owner-only file otherwise,
 and a session-only key on storage failure. The existing userinfo sync

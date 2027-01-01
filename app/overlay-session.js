@@ -205,10 +205,12 @@ export function createOverlaySession({ api, storage = globalThis.localStorage, g
                 notice={id:`waypoint-${now()}-${sequence}`,at:now(),panel:text(command.panel,16),message:text(result.waypointNotice),status:'waypoint'};
             }
             if (command.requestId) await api?.reply?.(command.requestId, result || {});
+            if(command.action==='session:todo')return;
             await publish();
         } catch (error) {
             const message = text(error?.message || 'The overlay action could not complete.');
             if (command.requestId) await api?.reply?.(command.requestId, null, message);
+            if(command.action==='session:todo')return;
             notice = { id:`notice-${now()}-${sequence}`, at:now(), panel:text(command.panel, 16), message, status:'error' };
             notify(message); await publish();
         }

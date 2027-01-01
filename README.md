@@ -6,6 +6,10 @@ wiki after publishing. Existing article eras and saved browsing selections stay
 unchanged. Please proofread automatic submissions and coordinate in the wiki Discord.
 
 **Eye of Zomm** is a Windows and Linux app for **EverQuest Legends**.
+
+Open **To-do list** to add a reminder, track a quest or find equipment. You can also save a result from **Upgrade Suggestions**. **Show overlay** puts your list on screen, including in screen shares. Hide it individually to take it out of the overlay hotkey cycle.
+
+Sign in to use your wiki list. **Use local list** switches back to this device's separate list. Local entries stay on this device. Use **Refresh** after an edit elsewhere and manage rich notes on the wiki. Under **Wiki characters**, choose a published character and open a slot for review on your own wiki page. Saving there is public. Sharing a fresh game snapshot can replace manual changes for the same character.
 Follow your game log, explore maps and wiki loot, compare combatants, make
 reminders, and build a Character sheet to share on EQLWiki.
 

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const { OverlayHost, PANEL_IDS, RECOVERY_SHORTCUT, clampBounds, normalizePreferences, sessionCommand, globalOverlayMode, snapTriggersBounds } = require('../desktop/overlay-host.cjs');
+const { OverlayHost, PANEL_IDS, DEFAULT_PANELS, RECOVERY_SHORTCUT, clampBounds, normalizePreferences, sessionCommand, globalOverlayMode, snapTriggersBounds } = require('../desktop/overlay-host.cjs');
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
 const display = (x = 0, y = 0, width = 1920, height = 1040) => ({ workArea:{ x, y, width, height } });
@@ -117,7 +117,7 @@ test('global cycle resolves mixed states and changes every known panel atomicall
     for(const expected of ['unlocked','locked','hidden','unlocked']){
         const state=await host.handleMainRequest(mainEvent,'control',{action:'cycle-all'});
         assert.equal(state.globalMode,expected);
-        for(const id of PANEL_IDS){const prefs=state.panels[id],win=host.windows.get(id);assert.equal(prefs.visible,expected!=='hidden',`${id} visibility in ${expected}`);if(expected!=='hidden')assert.equal(prefs.locked,expected==='locked');assert.equal(win.resizable,false,'transparent windows use explicit renderer resize regions');assert.equal(win.movable,!prefs.locked);assert.equal(win.nativeCalls.some(call=>call[0]==='focus'),false);assert.deepEqual(prefs.bounds,preserved[id].bounds);assert.equal(prefs.passThrough,preserved[id].passThrough);assert.equal(prefs.fontScale,preserved[id].fontScale);assert.equal(prefs.backgroundOpacity,preserved[id].backgroundOpacity);}
+        for(const id of DEFAULT_PANELS){const prefs=state.panels[id],win=host.windows.get(id);assert.equal(prefs.visible,expected!=='hidden',`${id} visibility in ${expected}`);if(expected!=='hidden')assert.equal(prefs.locked,expected==='locked');assert.equal(win.resizable,false,'transparent windows use explicit renderer resize regions');assert.equal(win.movable,!prefs.locked);assert.equal(win.nativeCalls.some(call=>call[0]==='focus'),false);assert.deepEqual(prefs.bounds,preserved[id].bounds);assert.equal(prefs.passThrough,preserved[id].passThrough);assert.equal(prefs.fontScale,preserved[id].fontScale);assert.equal(prefs.backgroundOpacity,preserved[id].backgroundOpacity);}
         assert.equal(writes.at(-1).panels.map.visible,expected!=='hidden','one saved owner state includes panels that were never individually opened');
     }
     await host.control('cycle-all');await host.control('hide','map');assert.equal(host.getState().globalMode,'locked','a partially visible locked set resolves deterministically');
@@ -125,7 +125,7 @@ test('global cycle resolves mixed states and changes every known panel atomicall
     await host.control('pass-through','parse',true);await host.control('cycle-all');assert.equal(host.getState().globalMode,'locked');assert.equal(host.getState().panels.parse.passThrough,true,'locking retains explicit Ignore mouse');
     await host.control('cycle-all');assert.equal(host.getState().globalMode,'hidden');assert.equal(host.getState().panels.parse.passThrough,true,'hiding retains explicit Ignore mouse');
     await host.control('cycle-all');assert.equal(host.getState().globalMode,'unlocked');assert(Object.values(host.getState().panels).every(panel=>panel.passThrough===false),'global layout editing restores mouse input on all four panels');
-    assert.deepEqual([...host.windows.keys()],PANEL_IDS);assert.equal(nativeWindows.length,4,'cycles reuse existing windows');
+    assert.deepEqual([...host.windows.keys()],DEFAULT_PANELS);assert.equal(nativeWindows.length,4,'cycles reuse existing windows');
 }));
 
 test('global mode ignores unknown panel IDs and hidden takes precedence over old lock settings',()=>{
@@ -175,6 +175,7 @@ test('all-panel docks persist, share touching dimensions, follow resize chains a
     await host.handleOverlayRequest(overlayEvent('parse'),'resize',{width:500,height:260});
     assert.deepEqual(win('timers').getBounds(),{x:400,y:460,width:500,height:64});assert.deepEqual(win('map').getBounds(),{x:900,y:200,width:300,height:260});assert.deepEqual(win('intel').getBounds(),{x:900,y:460,width:300,height:200});
     const restored=normalizePreferences(host.getState(),host.displays());assert.deepEqual(restored.panels.intel.dock,{targetId:'map',edge:'below'});assert.deepEqual(restored.panels.timers.dock,{targetId:'parse',edge:'below'});
+    await host.control('show','todo');
     const before=Object.fromEntries(PANEL_IDS.map(id=>[id,win(id).getBounds()]));
     await host.handleOverlayRequest(overlayEvent('parse'),'resize',{width:500,height:1000});
     for(const id of PANEL_IDS)assert.deepEqual(win(id).getBounds(),before[id],'a group that cannot fit does not jump/clamp followers or partially resize');
@@ -192,7 +193,7 @@ const savedDragGroup={panels:{
 }};
 
 test('a gentle title drag detaches only incident docks and preserves every peer and the selected size',()=>fixture(async({host,overlayEvent,mainEvent,writes})=>{
-    const before=Object.fromEntries(PANEL_IDS.map(id=>[id,host.windows.get(id).getBounds()]));
+    const before=Object.fromEntries(DEFAULT_PANELS.map(id=>[id,host.windows.get(id).getBounds()]));
     const event=overlayEvent('parse');
     assert.deepEqual(await host.handleOverlayRequest(event,'move-start'),{ok:true,bounds:before.parse});
     assert.equal(host.preferences.panels.timers.dock,undefined,'the selected parent releases its direct children immediately');
@@ -492,6 +493,7 @@ test('explicit show recovers only the crashed panel at its trusted URL without r
 
 test('reset positions applies the same four-corner defaults and restores editing and mouse input', () => fixture(async ({ host, screen }) => {
     await host.control('show-all');
+    await host.control('show','todo');
     await host.control('pass-through', 'parse', true);
     await host.control('reset-layout');
     const fresh = normalizePreferences({}, screen.displays).panels;
@@ -503,10 +505,50 @@ test('reset positions applies the same four-corner defaults and restores editing
     }
 }, { saved:{ panels:{ parse:{ visible:true, bounds:{ x:300, y:300, width:700, height:600 } } } } }));
 
+test('an unopened list does not displace the docked timers during hide, restore or restart',()=>fixture(async({host,screen})=>{
+    const dock={targetId:'parse',edge:'below'};
+    const panels={parse:{bounds:{x:100,y:80,width:420,height:260}},
+        timers:{bounds:{x:100,y:340,width:420,height:100},dock},
+        map:{bounds:{x:520,y:80,width:300,height:260},dock:{targetId:'parse',edge:'right'}},
+        intel:{bounds:{x:520,y:340,width:300,height:200},dock:{targetId:'map',edge:'below'}}};
+    for(const height of [700,720,768,1040]){
+        screen.displays=[display(0,0,1280,height)];
+        const initial=normalizePreferences({panels},screen.displays);
+        assert.deepEqual(initial.panels.timers.dock,dock);
+        host.preferences=initial;
+        await host.control('show-all');
+        await host.control('hide-all');
+        assert.deepEqual(host.getState().panels.timers.dock,dock);
+        await host.control('cycle-all');
+        assert.deepEqual(host.getState().panels.timers.dock,dock);
+        assert.equal(host.windows.has('todo'),false);
+    }
+    const linked=normalizePreferences({panels:{parse:panels.parse,todo:{...panels.timers,optedIn:true,bounds:{...panels.timers.bounds,height:160}}}},screen.displays);
+    assert.deepEqual(linked.panels.todo.dock,dock);
+}));
+
+test('private list overlay requires an explicit opt-in and bounded commands',()=>fixture(async({host})=>{
+    await host.control('show-all');
+    assert.equal(host.windows.has('todo'),false);
+    await host.control('show','todo');
+    await host.control('hide-all');
+    await host.control('show-all');
+    assert.equal(host.getState().panels.todo.visible,true);
+    await host.control('hide','todo');
+    await host.control('show-all');
+    assert.equal(host.getState().panels.todo.visible,false);
+    for(const value of [{command:'list',notes:true},{command:'complete',revision:2,index:-1,done:true},{command:'remove'}]){
+        assert.throws(()=>sessionCommand('session:todo',value),/Invalid to-do/);
+    }
+}));
+
 test('every panel is a separate hardened native window without a parent', () => fixture(async ({ host, nativeWindows, overlayEvent }) => {
     assert.equal(nativeWindows.length, 0, 'native panels are opt-in on the first launch');
     await host.control('show-all');
     assert.equal(nativeWindows.length, 4);
+    assert.deepEqual([...host.windows.keys()],DEFAULT_PANELS);
+    await host.control('show','todo');
+    assert.equal(nativeWindows.length, 5);
     assert.deepEqual([...host.windows.keys()], PANEL_IDS);
     for (const [id, win] of host.windows) {
         assert.equal(win.options.parent, undefined);

@@ -5,6 +5,12 @@ start with the [user guide](README.md); the app's **Settings → About Eye of
 Zomm → What's new** also retains the illustrated release archive. Older entries
 describe behavior at that release, including workflows replaced in later versions.
 
+## 1.1.19 - Your to-do list in game
+
+- Track reminders, related quests and equipment from the local catalog. Save a comparison from Upgrade Suggestions with its slot, gain and sources.
+- Sign in to sync the wiki list, or keep a separate list on this device. Show a private to-do overlay explicitly and check off tasks as you play.
+- Review published wiki characters and open their equipment on the wiki. Game imports stay separate.
+
 ## 1.1.18 - Weapon ratings by slot
 
 - Upgrade Suggestions counts combined weapon rating in Primary and Secondary. A weapon worn as an earring keeps its passive stats and earns no damage points.

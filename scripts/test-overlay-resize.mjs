@@ -132,7 +132,8 @@ async function run({root,temporary,fixtureWorkArea,scaleFactor}){
         const timerHeight=native('timers').getBounds().height;assert.ok(Math.abs(timerHeight-100)<=2,'native rounding remains bounded');let intelHeight=native('intel').getBounds().height;
         assert.deepEqual(host.getState().panels.timers.dock,{targetId:'parse',edge:'below'});assert.deepEqual(host.getState().panels.map.dock,{targetId:'parse',edge:'right'});
         assert.deepEqual(host.getState().panels.intel.dock,{targetId:'map',edge:'below'});
-        const layout=()=>Object.fromEntries(Object.entries(host.getState().panels).map(([id,prefs])=>[id,{visible:prefs.visible,locked:prefs.locked,bounds:prefs.bounds,dock:prefs.dock,native:native(id).getBounds()}]));
+        assert.equal(host.windows.has('todo'),false,'The four-panel dock fixture never opens the private to-do list.');
+        const layout=()=>Object.fromEntries(Object.entries(host.getState().panels).filter(([id])=>id!=='todo').map(([id,prefs])=>[id,{visible:prefs.visible,locked:prefs.locked,bounds:prefs.bounds,dock:prefs.dock,native:native(id).getBounds()}]));
         const compactFit=()=>{for(const [id,panel]of Object.entries(layout())){const bounds=panel.native;assert.ok(bounds.x>=area.x&&bounds.y>=area.y&&bounds.x+bounds.width<=area.x+Math.min(1024,area.width)&&bounds.y+bounds.height<=area.y+Math.min(700,area.height),`${id} fixture fits a compact CI work area: ${JSON.stringify({bounds,workArea:area})}`);}};
         compactFit();
         const beforeResize=layout(),resizeReply=await execute(native('parse'),()=>window.eyeOfZommOverlay.action('resize',{width:420,height:260}));
@@ -169,7 +170,7 @@ async function run({root,temporary,fixtureWorkArea,scaleFactor}){
                 const current=win.getBounds();
                 win.webContents.sendInputEvent({type,button:'left',clickCount:1,x:globalX-current.x,y:globalY-current.y,globalX,globalY});
             };
-            const unchangedPeers=()=>{const state=host.getState().panels;for(const [peer,prefs]of Object.entries(beforeState)){if(peer===id)continue;assert.deepEqual(native(peer).getBounds(),beforeNative[peer],`${id} drag keeps ${peer} native bounds fixed`);assert.deepEqual(state[peer].bounds,prefs.bounds,`${id} drag keeps ${peer} saved bounds fixed`);const expectedDock=prefs.dock?.targetId===id?undefined:prefs.dock;assert.deepEqual(state[peer].dock,expectedDock,`${id} drag changes only incident dock relations`);}};
+            const unchangedPeers=()=>{const state=host.getState().panels;for(const [peer,prefs]of Object.entries(beforeState)){if(peer===id)continue;if(peer==='todo'){assert.equal(host.windows.has(peer),false);assert.deepEqual(state[peer],prefs);continue;}assert.deepEqual(native(peer).getBounds(),beforeNative[peer],`${id} drag keeps ${peer} native bounds fixed`);assert.deepEqual(state[peer].bounds,prefs.bounds,`${id} drag keeps ${peer} saved bounds fixed`);const expectedDock=prefs.dock?.targetId===id?undefined:prefs.dock;assert.deepEqual(state[peer].dock,expectedDock,`${id} drag changes only incident dock relations`);}};
             try{
                 await send('mouseMove',{x:0,y:0});await send('mouseDown',{x:0,y:0});await until(()=>execute(win,()=>document.body.classList.contains('is-moving')&&window.__moveTrusted),`${id} trusted drag begins`);
                 if(checkDetached)await until(()=>!host.getState().panels[id].dock&&Object.values(host.getState().panels).every(prefs=>prefs.dock?.targetId!==id),`${id} detaches as soon as the grip is pressed`);

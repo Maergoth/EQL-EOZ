@@ -120,6 +120,7 @@ contextBridge.exposeInMainWorld('eyeOfZommObservations',{
     configure:value=>ipcRenderer.invoke('eye-of-zomm:observations','configure',value)
 });
 contextBridge.exposeInMainWorld('eyeOfZommWiki', {
+    todo:value=>ipcRenderer.invoke('eye-of-zomm:wiki','todo',value),
     characterScreenshot:value=>ipcRenderer.invoke('eye-of-zomm:wiki','character-screenshot',value),
     prepareCharacterScreenshot:value=>ipcRenderer.invoke('eye-of-zomm:wiki','prepare-character-screenshot',value),
     removeCharacterScreenshot:value=>ipcRenderer.invoke('eye-of-zomm:wiki','remove-character-screenshot',value),

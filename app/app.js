@@ -68,6 +68,7 @@ import { createCrawlMode } from './crawl-mode.js';
 const CLASSES = ['WAR','CLR','PAL','RNG','SHD','DRU','MNK','BRD','ROG','SHM','NEC','WIZ','MAG','ENC','BST','BER'];
 const ERAS = ['Classic','Kunark','Velious','Luclin','Planes of Power','Legacy of Ykesha','Lost Dungeons of Norrath','Gates of Discord','Omens of War'];
 
+import {mountTodo} from './todo.js';
 const parser = new EQLogParser({getPack:()=>pack});
 let pack = { meta:{}, zones:[], npcs:[], items:[] };
 let basePack=pack,liveEntrySnapshot={schemaVersion:1,entries:[]},liveEntriesTimer=null;
@@ -984,6 +985,10 @@ function overlaySessionSnapshot() {
 
 async function handleOverlayCommand({ action, panel, payload = {} }) {
     if(!featureEnabled('overlays')||!featureEnabled(featureForPanel(panel))||['session:route','session:map-data','session:map-focus','session:cancel-route'].includes(action)&&!featureEnabled('map'))throw Error('This feature is disabled in Settings.');
+    if(action==='session:todo'){
+        if(panel!=='todo')throw Error('Open the To-do overlay.');
+        return todos.overlay(payload);
+    }
     if (action === 'session:new-session') { startNewSession(); return; }
     if(action==='session:crawl-mode'){
         crawlMode.context(crawlContext());crawlMode.setEnabled(payload.enabled);renderAll();return crawlMode.snapshot();
@@ -1066,7 +1071,7 @@ async function handleOverlayCommand({ action, panel, payload = {} }) {
         return pathToNpc(npc.name,{openMain:false,raidInstance:raidVariant(npc)});
     }
     if (action === 'session:open') {
-        if (!['map', 'items', 'npcs', 'combat', 'timers', 'settings'].includes(payload.view)) return;
+        if (!['map', 'items', 'npcs', 'combat', 'timers', 'todo', 'settings'].includes(payload.view)) return;
         if(!featureEnabled(featureForView(payload.view)))throw Error('This feature is disabled in Settings.');
         const npc = payload.npc ? resolveNpc() : null;
         const item = payload.item ? itemRecord(payload.item) : null;
@@ -1909,6 +1914,7 @@ function renderMapReadiness(s = state()) {
 
 function renderViewPanel(view, s, profile) {
     if(!featureEnabled(featureForView(view)))return;
+    if(view==='todo'){todos.catalogChanged();return;}
     if (view === 'map') {
         renderMapLootPane(s,profile);
     } else if (view === 'overview') {
@@ -1970,6 +1976,7 @@ function renderAll() {
 
 function applyFeatureAvailability(next){
     const previous=features;featureState=next;features=normalizeFeatures(next.features);
+    if(['character','contributions','dropObservations'].some(id=>previous[id]!==features[id]))todos.invalidate();
     if(needsLog(previous)!==needsLog(features)){
         clearTimeout(pollTimer);mapDataRevision++;logOffset=0;partialLine='';discardingOversizedLogLine=false;
         if(needsLog(features))schedulePoll(0);
@@ -2026,6 +2033,7 @@ function setView(view, options = {}) {
     $$('.nav-button').forEach(b => b.classList.toggle('is-active', b.dataset.view === view));
     $$('[data-view-panel]').forEach(p => p.classList.toggle('is-active', p.dataset.viewPanel === view));
     document.body.classList.toggle('map-active', view === 'map');
+    todos.show(view==='todo');
     if (options.remember !== false) {
         settings.lastView = view === 'map' ? 'overview' : view;
         prefs.save(settings);
@@ -3140,7 +3148,16 @@ const planning = mountPlanningWorkspace({
         overlaySession.requestPublish();
     }
 });
+const todos=mountTodo($('#todo-workspace'),{
+    storage:preferences.storage,wiki:window.eyeOfZommWiki,wikiUrl,getPack:()=>pack,lookup:itemRecord,icon:itemIconSource,
+    canSync:()=>Boolean(window.eyeOfZommWiki?.todo)&&['character','contributions','dropObservations'].some(featureEnabled),
+    canOverlay:()=>featureEnabled('overlays')&&Boolean(window.eyeOfZommOverlays?.control),
+    showOverlay:()=>window.eyeOfZommOverlays.control('show','todo'),notify:showNotice,confirm:message=>window.confirm(message)
+});
+window.addEventListener('focus',todos.refresh);
+window.addEventListener('pagehide',todos.dispose,{once:true});
 const upgrades=mountUpgradeSuggestions($('#upgrade-suggestions'),{
+    track:todos.trackUpgrade,
     plans:planning.plans,eraAllowed,itemIconHtml,wikiUrl,
     cachedWeights:window.eyeOfZommWiki?.cachedStatWeights,
     refreshWeights:window.eyeOfZommWiki?.refreshStatWeights,
