@@ -1,6 +1,6 @@
 # Eye of Zomm — Product and UX Vision
 
-The to-do list groups private planning in one place. One action tracks a quest or an upgrade. The overlay appears only on request. Public wiki characters open separately for review before a player saves anything.
+In 1.1.19 the to-do list groups private planning in one place. One action tracks a quest or an upgrade. The overlay appears only on request. Public wiki characters open separately for review before a player saves anything.
 
 In 1.1.18 the comparison explains the score for the selected slot. The same item can contribute weapon rating in a hand and only passive stats and effects in an ear. Range counts weapon damage only for builds with Ranger.
 
